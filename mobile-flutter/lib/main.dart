@@ -4,11 +4,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+const String kDefaultServerUrl = String.fromEnvironment(
+  'KADR_API_URL',
+  defaultValue: 'http://10.0.2.2:4173',
+);
+
 void main() {
   runApp(const KadrApp());
 }
 
-/// إعدادات العملات المدعومة
 class CurrencyOption {
   final String code;
   final String symbol;
@@ -46,11 +50,65 @@ const List<Map<String, String>> kCategories = [
   {'id': 'events', 'label': 'فعاليات وحفلات'},
 ];
 
+String normalizeServerUrl(String raw) {
+  var u = raw.trim();
+  if (u.isEmpty) return kDefaultServerUrl;
+  while (u.endsWith('/')) {
+    u = u.substring(0, u.length - 1);
+  }
+  if (!u.startsWith('http://') && !u.startsWith('https://')) {
+    final isLocal = u.startsWith('10.') || u.startsWith('192.168.') || u.startsWith('127.') || u.startsWith('localhost');
+    u = '${isLocal ? 'http' : 'https'}://$u';
+  }
+  return u;
+}
+
+class LocalConfigStore {
+  static File get _file {
+    return File('${Directory.systemTemp.path}${Platform.pathSeparator}kadr_mobile_config.json');
+  }
+
+  static Future<Map<String, dynamic>> load() async {
+    try {
+      final f = _file;
+      if (await f.exists()) {
+        final txt = await f.readAsString();
+        if (txt.isNotEmpty) {
+          return Map<String, dynamic>.from(jsonDecode(txt) as Map);
+        }
+      }
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  static Future<void> save({String? baseUrl, String? token}) async {
+    try {
+      final existing = await load();
+      if (baseUrl != null) existing['base_url'] = baseUrl;
+      if (token != null) {
+        if (token.isEmpty) {
+          existing.remove('token');
+        } else {
+          existing['token'] = token;
+        }
+      }
+      await _file.writeAsString(jsonEncode(existing));
+    } catch (_) {}
+  }
+}
+
 class ApiClient {
   String baseUrl;
   String? token;
 
-  ApiClient({this.baseUrl = 'http://10.0.2.2:4173'});
+  ApiClient({this.baseUrl = kDefaultServerUrl});
+
+  String resolveMediaUrl(String? path) {
+    if (path == null || path.isEmpty) return '';
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    final clean = path.startsWith('./') ? path.substring(2) : (path.startsWith('/') ? path.substring(1) : path);
+    return '$baseUrl/$clean';
+  }
 
   Future<Map<String, dynamic>> request(
     String path, {
@@ -58,7 +116,7 @@ class ApiClient {
     Map<String, dynamic>? body,
   }) async {
     final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 6);
+    client.connectionTimeout = const Duration(seconds: 8);
     try {
       final uri = Uri.parse('$baseUrl$path');
       final req = await client.openUrl(method, uri);
@@ -182,7 +240,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   bool _loading = true;
-  bool _offlineFallback = false;
+  bool _connected = false;
   String _category = 'all';
   String _query = '';
   List<Map<String, dynamic>> _photographers = [];
@@ -190,7 +248,27 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _bootstrap();
+  }
+
+  Future<void> _bootstrap() async {
+    final cfg = await LocalConfigStore.load();
+    final savedUrl = cfg['base_url'] as String?;
+    final savedToken = cfg['token'] as String?;
+    if (savedUrl != null && savedUrl.isNotEmpty) {
+      widget.api.baseUrl = savedUrl;
+    }
+    if (savedToken != null && savedToken.isNotEmpty) {
+      widget.api.token = savedToken;
+      try {
+        final me = await widget.api.request('/api/auth/me');
+        widget.onUserChanged(Map<String, dynamic>.from(me['user'] as Map));
+      } catch (_) {
+        widget.api.token = null;
+        await LocalConfigStore.save(token: '');
+      }
+    }
+    await _loadData();
   }
 
   List<Map<String, dynamic>> _sampleFallback() => [
@@ -256,7 +334,7 @@ class _HomeShellState extends State<HomeShell> {
       if (!mounted) return;
       setState(() {
         _photographers = list;
-        _offlineFallback = false;
+        _connected = true;
         _loading = false;
       });
     } catch (_) {
@@ -267,7 +345,7 @@ class _HomeShellState extends State<HomeShell> {
           final matchQ = _query.isEmpty || p['name'].toString().contains(_query);
           return matchCat && matchQ;
         }).toList();
-        _offlineFallback = true;
+        _connected = false;
         _loading = false;
       });
     }
@@ -281,6 +359,7 @@ class _HomeShellState extends State<HomeShell> {
           summary: summary,
           formatPrice: widget.formatPrice,
           currentUser: widget.currentUser,
+          onDataChanged: _loadData,
         ),
       ),
     );
@@ -289,22 +368,43 @@ class _HomeShellState extends State<HomeShell> {
   Widget _buildExploreTab() {
     return Column(
       children: [
-        if (_offlineFallback)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Text(
-              'وضع المعاينة المحلي: شغّل السيرفر وحدّث رابط API من الإعدادات للربط المباشر بقاعدة البيانات.',
-              style: TextStyle(fontSize: 12),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: InkWell(
+            onTap: () => setState(() => _tab = 2),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: _connected
+                    ? Colors.green.withValues(alpha: 0.12)
+                    : Theme.of(context).colorScheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    _connected ? Icons.cloud_done : Icons.cloud_off,
+                    size: 18,
+                    color: _connected ? Colors.green : Theme.of(context).colorScheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _connected
+                          ? 'متصل لحظياً بالسيرفر (${widget.api.baseUrl})'
+                          : 'وضع معاينة محلي — اضغط هنا لوضع رابط موقعك وربط التطبيق بقاعدة البيانات.',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
+        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: TextField(
             decoration: InputDecoration(
               hintText: 'ابحث باسم المصور أو التخصص...',
@@ -354,68 +454,86 @@ class _HomeShellState extends State<HomeShell> {
                     itemBuilder: (_, idx) {
                       final p = _photographers[idx];
                       final minPrice = (p['min_price_egp'] as num?)?.toInt() ?? 0;
+                      final coverUrl = _connected ? widget.api.resolveMediaUrl(p['cover']?.toString()) : '';
                       return Card(
-                        margin: const EdgeInsets.only(bottom: 12),
+                        clipBehavior: Clip.antiAlias,
+                        margin: const EdgeInsets.only(bottom: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(18),
                           onTap: () => _openProfile(p),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        p['name'].toString(),
-                                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                                      ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (coverUrl.isNotEmpty)
+                                AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: Image.network(
+                                    coverUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(
+                                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                                      child: const Center(child: Icon(Icons.photo_camera, size: 36)),
                                     ),
-                                    Chip(
-                                      avatar: const Icon(Icons.star, size: 16, color: Colors.amber),
-                                      label: Text('${p['rating']} (${p['review_count']})'),
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                                Text(
-                                  '${p['specialty_label']} · ${p['city']}',
-                                  style: TextStyle(color: Theme.of(context).colorScheme.outline),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  p['bio']?.toString() ?? '',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            p['name'].toString(),
+                                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                                          ),
+                                        ),
+                                        Chip(
+                                          avatar: const Icon(Icons.star, size: 16, color: Colors.amber),
+                                          label: Text('${p['rating']} (${p['review_count']})'),
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                      ],
+                                    ),
                                     Text(
-                                      'تبدأ من ${widget.formatPrice(minPrice)}',
-                                      style: const TextStyle(fontWeight: FontWeight.w800),
+                                      '${p['specialty_label']} · ${p['city']}',
+                                      style: TextStyle(color: Theme.of(context).colorScheme.outline),
                                     ),
-                                    TextButton.icon(
-                                      onPressed: () {
-                                        Clipboard.setData(ClipboardData(text: p['phone_display'].toString()));
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text('تم نسخ الرقم: ${p['phone_display']}')),
-                                        );
-                                      },
-                                      icon: const Icon(Icons.phone, size: 16),
-                                      label: Directionality(
-                                        textDirection: TextDirection.ltr,
-                                        child: Text(p['phone_display'].toString()),
-                                      ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      p['bio']?.toString() ?? '',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'تبدأ من ${widget.formatPrice(minPrice)}',
+                                          style: const TextStyle(fontWeight: FontWeight.w800),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: () {
+                                            Clipboard.setData(ClipboardData(text: p['phone_display'].toString()));
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(content: Text('تم نسخ الرقم: ${p['phone_display']}')),
+                                            );
+                                          },
+                                          icon: const Icon(Icons.phone, size: 16),
+                                          label: Directionality(
+                                            textDirection: TextDirection.ltr,
+                                            child: Text(p['phone_display'].toString()),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       );
@@ -429,97 +547,40 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _buildDashboardTab() {
     if (widget.currentUser == null) {
-      return LoginPromptView(api: widget.api, onLoggedIn: widget.onUserChanged);
+      return LoginPromptView(
+        api: widget.api,
+        onLoggedIn: (user) async {
+          await LocalConfigStore.save(token: widget.api.token ?? '');
+          widget.onUserChanged(user);
+        },
+      );
     }
     return DashboardScreen(
       api: widget.api,
       user: widget.currentUser!,
       formatPrice: widget.formatPrice,
+      onRefreshCatalog: _loadData,
       onLogout: () async {
         try {
           await widget.api.request('/api/auth/logout', method: 'POST');
         } catch (_) {}
         widget.api.token = null;
+        await LocalConfigStore.save(token: '');
         widget.onUserChanged(null);
       },
     );
   }
 
   Widget _buildSettingsTab() {
-    final brandCtrl = TextEditingController(text: widget.brandName);
-    final urlCtrl = TextEditingController(text: widget.api.baseUrl);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text('تخصيص الاسم والألوان والعملة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 14),
-        TextField(
-          controller: brandCtrl,
-          decoration: const InputDecoration(labelText: 'اسم المنصة', border: OutlineInputBorder()),
-          onSubmitted: (v) => widget.onSettingsChanged(brand: v.trim()),
-        ),
-        const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
-          initialValue: widget.currencyCode,
-          decoration: const InputDecoration(labelText: 'العملة', border: OutlineInputBorder()),
-          items: kCurrencies.values
-              .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.label} (${c.symbol})')))
-              .toList(),
-          onChanged: (v) async {
-            if (v == null) return;
-            widget.onSettingsChanged(currency: v);
-            try {
-              await widget.api.request('/api/settings', method: 'PUT', body: {'currency': v});
-            } catch (_) {}
-          },
-        ),
-        const SizedBox(height: 14),
-        const Text('لون الهوية', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 10,
-          children: kThemes.entries.map((entry) {
-            final selected = entry.key == widget.themeId;
-            return GestureDetector(
-              onTap: () => widget.onSettingsChanged(theme: entry.key),
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: entry.value,
-                  shape: BoxShape.circle,
-                  border: selected ? Border.all(width: 3, color: Theme.of(context).colorScheme.onSurface) : null,
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 14),
-        SwitchListTile(
-          title: const Text('الوضع الداكن'),
-          value: widget.darkMode,
-          onChanged: (v) => widget.onSettingsChanged(dark: v),
-        ),
-        const Divider(height: 28),
-        TextField(
-          controller: urlCtrl,
-          decoration: const InputDecoration(
-            labelText: 'رابط السيرفر (FastAPI API URL)',
-            helperText: 'للمحاكي Android: http://10.0.2.2:4173',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(
-          onPressed: () {
-            widget.api.baseUrl = urlCtrl.text.trim();
-            widget.onSettingsChanged(brand: brandCtrl.text.trim());
-            _loadData();
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ الإعدادات وتحديث البيانات')));
-          },
-          child: const Text('حفظ وتحديث'),
-        ),
-      ],
+    return SettingsAndLinkView(
+      api: widget.api,
+      brandName: widget.brandName,
+      currencyCode: widget.currencyCode,
+      themeId: widget.themeId,
+      darkMode: widget.darkMode,
+      connected: _connected,
+      onSettingsChanged: widget.onSettingsChanged,
+      onReconnect: _loadData,
     );
   }
 
@@ -550,11 +611,199 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+class SettingsAndLinkView extends StatefulWidget {
+  final ApiClient api;
+  final String brandName;
+  final String currencyCode;
+  final String themeId;
+  final bool darkMode;
+  final bool connected;
+  final void Function({String? brand, String? currency, String? theme, bool? dark}) onSettingsChanged;
+  final Future<void> Function() onReconnect;
+
+  const SettingsAndLinkView({
+    super.key,
+    required this.api,
+    required this.brandName,
+    required this.currencyCode,
+    required this.themeId,
+    required this.darkMode,
+    required this.connected,
+    required this.onSettingsChanged,
+    required this.onReconnect,
+  });
+
+  @override
+  State<SettingsAndLinkView> createState() => _SettingsAndLinkViewState();
+}
+
+class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
+  late TextEditingController _brandCtrl;
+  late TextEditingController _urlCtrl;
+  bool _testing = false;
+  String? _statusMsg;
+  bool _statusOk = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _brandCtrl = TextEditingController(text: widget.brandName);
+    _urlCtrl = TextEditingController(text: widget.api.baseUrl);
+    _statusOk = widget.connected;
+  }
+
+  Future<void> _connectAndSave() async {
+    final normalized = normalizeServerUrl(_urlCtrl.text);
+    _urlCtrl.text = normalized;
+    setState(() {
+      _testing = true;
+      _statusMsg = null;
+    });
+    widget.api.baseUrl = normalized;
+    await LocalConfigStore.save(baseUrl: normalized);
+
+    try {
+      await widget.api.request('/api/health');
+      final newBrand = _brandCtrl.text.trim();
+      await widget.api.request('/api/settings', method: 'PUT', body: {
+        if (newBrand.isNotEmpty) 'brand_name': newBrand,
+        'currency': widget.currencyCode,
+        'theme': widget.themeId,
+      });
+      widget.onSettingsChanged(brand: newBrand.isNotEmpty ? newBrand : null);
+      await widget.onReconnect();
+      if (!mounted) return;
+      setState(() {
+        _statusOk = true;
+        _statusMsg = 'تم الربط بالموقع بنجاح! التطبيق والموقع يعملان الآن لحظياً على نفس قاعدة البيانات.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusOk = false;
+        _statusMsg = 'تعذر الوصول للرابط ($normalized) — تأكد أن السيرفر يعمل أونلاين.';
+      });
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('ربط التطبيق بالموقع (السيرفر الحي)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                const Text(
+                  'ضع رابط موقعك على Render أو Hugging Face أو استضافة Python، ثم اضغط فحص وحفظ للربط اللحظي.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _urlCtrl,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'رابط الموقع / السيرفر',
+                    hintText: 'https://kadr-photographers.onrender.com',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_statusMsg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _statusMsg!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _statusOk ? Colors.green : Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _testing ? null : _connectAndSave,
+                    icon: const Icon(Icons.link),
+                    label: Text(_testing ? 'جاري الفحص والربط...' : 'فحص وربط بالموقع الآن'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text('تخصيص الاسم والألوان والعملة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _brandCtrl,
+          decoration: const InputDecoration(labelText: 'اسم المنصة', border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: widget.currencyCode,
+          decoration: const InputDecoration(labelText: 'العملة', border: OutlineInputBorder()),
+          items: kCurrencies.values
+              .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.label} (${c.symbol})')))
+              .toList(),
+          onChanged: (v) async {
+            if (v == null) return;
+            widget.onSettingsChanged(currency: v);
+            try {
+              await widget.api.request('/api/settings', method: 'PUT', body: {'currency': v});
+            } catch (_) {}
+          },
+        ),
+        const SizedBox(height: 14),
+        const Text('لون الهوية', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          children: kThemes.entries.map((entry) {
+            final selected = entry.key == widget.themeId;
+            return GestureDetector(
+              onTap: () async {
+                widget.onSettingsChanged(theme: entry.key);
+                try {
+                  await widget.api.request('/api/settings', method: 'PUT', body: {'theme': entry.key});
+                } catch (_) {}
+              },
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: entry.value,
+                  shape: BoxShape.circle,
+                  border: selected ? Border.all(width: 3, color: Theme.of(context).colorScheme.onSurface) : null,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          title: const Text('الوضع الداكن'),
+          value: widget.darkMode,
+          onChanged: (v) => widget.onSettingsChanged(dark: v),
+        ),
+      ],
+    );
+  }
+}
+
 class ProfileScreen extends StatefulWidget {
   final ApiClient api;
   final Map<String, dynamic> summary;
   final String Function(int) formatPrice;
   final Map<String, dynamic>? currentUser;
+  final Future<void> Function() onDataChanged;
 
   const ProfileScreen({
     super.key,
@@ -562,6 +811,7 @@ class ProfileScreen extends StatefulWidget {
     required this.summary,
     required this.formatPrice,
     required this.currentUser,
+    required this.onDataChanged,
   });
 
   @override
@@ -625,7 +875,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 });
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال طلب الحجز بنجاح!')));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال وحفظ طلب الحجز أونلاين!')));
                 }
               } catch (e) {
                 if (mounted) {
@@ -640,11 +890,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _addReview() async {
+    final nameCtrl = TextEditingController(text: widget.currentUser?['name']?.toString() ?? '');
+    final commentCtrl = TextEditingController();
+    int stars = 5;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('أضف تقييمك للمصور'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(5, (idx) {
+                  final val = idx + 1;
+                  return IconButton(
+                    onPressed: () => setDialogState(() => stars = val),
+                    icon: Icon(Icons.star, color: val <= stars ? Colors.amber : Colors.grey),
+                  );
+                }),
+              ),
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسمك')),
+              TextField(controller: commentCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'رأيك في التصوير والمواعيد')),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  final res = await widget.api.request('/api/photographers/${_data['id']}/reviews', method: 'POST', body: {
+                    'author': nameCtrl.text.trim(),
+                    'rating': stars,
+                    'comment': commentCtrl.text.trim(),
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    setState(() => _data = Map<String, dynamic>.from(res['photographer'] as Map));
+                    await widget.onDataChanged();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ تقييمك على السيرفر!')));
+                    }
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                  }
+                }
+              },
+              child: const Text('نشر'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final packages = (_data['packages'] as List<dynamic>? ?? []);
     final reviews = (_data['reviews'] as List<dynamic>? ?? []);
     final avails = (_data['availability'] as List<dynamic>? ?? []);
+    final portfolio = (_data['portfolio'] as List<dynamic>? ?? []);
 
     return Scaffold(
       appBar: AppBar(title: Text(_data['name'].toString())),
@@ -665,6 +975,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     subtitle: Text('${_data['city']} · التقييم ${_data['rating']} ★ (${_data['review_count']})'),
                   ),
                 ),
+                if (portfolio.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  const Text('معرض الأعمال', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 150,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: portfolio.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (_, idx) {
+                        final item = Map<String, dynamic>.from(portfolio[idx] as Map);
+                        final url = widget.api.resolveMediaUrl(item['src']?.toString());
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.network(
+                            url,
+                            width: 200,
+                            height: 150,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              width: 200,
+                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                              child: const Icon(Icons.image),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 const Text('قائمة الأسعار', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
@@ -694,7 +1035,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         }).toList(),
                 ),
                 const SizedBox(height: 16),
-                const Text('تقييمات العملاء', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('تقييمات العملاء', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    TextButton.icon(onPressed: _addReview, icon: const Icon(Icons.rate_review), label: const Text('أضف تقييم')),
+                  ],
+                ),
                 const SizedBox(height: 6),
                 ...reviews.map((raw) {
                   final r = Map<String, dynamic>.from(raw as Map);
@@ -713,7 +1060,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 class LoginPromptView extends StatefulWidget {
   final ApiClient api;
-  final void Function(Map<String, dynamic>) onLoggedIn;
+  final Future<void> Function(Map<String, dynamic>) onLoggedIn;
 
   const LoginPromptView({super.key, required this.api, required this.onLoggedIn});
 
@@ -734,7 +1081,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
         'password': _pass.text,
       });
       widget.api.token = res['token'] as String?;
-      widget.onLoggedIn(Map<String, dynamic>.from(res['user'] as Map));
+      await widget.onLoggedIn(Map<String, dynamic>.from(res['user'] as Map));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -751,7 +1098,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Text('تسجيل الدخول إلى لوحة المصور', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const Text('تسجيل الدخول إلى المنصة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 16),
           TextField(controller: _email, decoration: const InputDecoration(labelText: 'البريد الإلكتروني', border: OutlineInputBorder())),
           const SizedBox(height: 10),
@@ -774,6 +1121,7 @@ class DashboardScreen extends StatefulWidget {
   final ApiClient api;
   final Map<String, dynamic> user;
   final String Function(int) formatPrice;
+  final Future<void> Function() onRefreshCatalog;
   final VoidCallback onLogout;
 
   const DashboardScreen({
@@ -781,6 +1129,7 @@ class DashboardScreen extends StatefulWidget {
     required this.api,
     required this.user,
     required this.formatPrice,
+    required this.onRefreshCatalog,
     required this.onLogout,
   });
 
@@ -799,53 +1148,117 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _load() async {
-    if (widget.user['role'] != 'photographer') {
-      setState(() => _loading = false);
-      return;
-    }
+    setState(() => _loading = true);
     try {
-      final res = await widget.api.request('/api/me/photographer');
-      if (mounted) {
-        setState(() {
-          _dash = res;
-          _loading = false;
-        });
+      if (widget.user['role'] == 'photographer') {
+        final res = await widget.api.request('/api/me/photographer');
+        if (mounted) setState(() => _dash = res);
+      } else if (widget.user['role'] == 'admin') {
+        final res = await widget.api.request('/api/admin/overview');
+        if (mounted) setState(() => _dash = res);
+      } else {
+        final res = await widget.api.request('/api/bookings');
+        if (mounted) setState(() => _dash = res);
       }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
+    } catch (_) {}
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _addPackageDialog() async {
+    final nameCtrl = TextEditingController();
+    final priceCtrl = TextEditingController(text: '3500');
+    final durCtrl = TextEditingController(text: '3 ساعات');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إضافة باقة سعرية جديدة'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم الباقة')),
+            TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر (ج.م)')),
+            TextField(controller: durCtrl, decoration: const InputDecoration(labelText: 'المدة')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await widget.api.request('/api/me/packages', method: 'POST', body: {
+                  'name': nameCtrl.text.trim(),
+                  'price_egp': int.tryParse(priceCtrl.text.trim()) ?? 2000,
+                  'duration': durCtrl.text.trim(),
+                  'featured': false,
+                  'features': ['صور معدلة بأعلى جودة', 'تسليم إلكتروني سريع'],
+                });
+                if (ctx.mounted) Navigator.pop(ctx);
+                await _load();
+                await widget.onRefreshCatalog();
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+              }
+            },
+            child: const Text('حفظ الباقة'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     final bookings = (_dash?['bookings'] as List<dynamic>? ?? []);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('أهلاً ${widget.user['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            TextButton(onPressed: widget.onLogout, child: const Text('تسجيل خروج')),
+    final isPhotog = widget.user['role'] == 'photographer';
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(child: Text('أهلاً ${widget.user['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              TextButton(onPressed: widget.onLogout, child: const Text('تسجيل خروج')),
+            ],
+          ),
+          if (isPhotog) ...[
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _addPackageDialog,
+              icon: const Icon(Icons.add),
+              label: const Text('إضافة باقة سعرية (تظهر فوراً على الموقع)'),
+            ),
           ],
-        ),
-        const SizedBox(height: 12),
-        const Text('طلبات الحجز الواردة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        if (bookings.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد طلبات حجز حتى الآن.')))
-        else
-          ...bookings.map((raw) {
-            final b = Map<String, dynamic>.from(raw as Map);
-            return Card(
-              child: ListTile(
-                title: Text('${b['client_name']} — ${b['package_name']}'),
-                subtitle: Text('${b['booking_date']} · ${widget.formatPrice((b['price_egp'] as num).toInt())} · ${b['status']}'),
-              ),
-            );
-          }),
-      ],
+          const SizedBox(height: 14),
+          const Text('الحجوزات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          if (bookings.isEmpty)
+            const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد حجوزات حتى الآن.')))
+          else
+            ...bookings.map((raw) {
+              final b = Map<String, dynamic>.from(raw as Map);
+              return Card(
+                child: ListTile(
+                  title: Text('${b['client_name'] ?? b['photographer_name']} — ${b['package_name']}'),
+                  subtitle: Text('${b['booking_date']} · ${widget.formatPrice((b['price_egp'] as num).toInt())} · ${b['status']}'),
+                  trailing: isPhotog && b['status'] == 'pending'
+                      ? TextButton(
+                          onPressed: () async {
+                            await widget.api.request('/api/bookings/${b['id']}/status', method: 'PUT', body: {'status': 'confirmed'});
+                            await _load();
+                          },
+                          child: const Text('تأكيد'),
+                        )
+                      : null,
+                ),
+              );
+            }),
+        ],
+      ),
     );
   }
 }

@@ -28,9 +28,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "kadr.db"
-UPLOAD_DIR = BASE_DIR / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
+DB_PATH = Path(os.environ.get("KADR_DB_PATH", str(BASE_DIR / "kadr.db")))
+UPLOAD_DIR = Path(os.environ.get("KADR_UPLOAD_DIR", str(BASE_DIR / "uploads")))
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_CURRENCIES = {
     "EGP": {"code": "EGP", "symbol": "ج.م", "label": "جنيه مصري", "rate": 1.0},
@@ -1343,4 +1344,5 @@ init_db()
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=4173)
+    port = int(os.environ.get("PORT", "4173"))
+    uvicorn.run(app, host="0.0.0.0", port=port)
