@@ -2,9 +2,21 @@
 
 منصة متكاملة لعرض أعمال المصورين المحترفين، قوائم الأسعار، أرقام التواصل، التقييمات، مواعيد التوفر، ولوحات تحكم للمدير والمصور.
 
+## النشر المجاني الفوري على Render (بضغطة واحدة)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Montaser84/kadr-photographers-platform)
+
 ## المكونات
 - **`web-backend/`**: سيرفر **FastAPI + SQLite** مع واجهة ويب عربية (`RTL`) وتطبيق ويب قابل للتثبيت (`PWA`).
 - **`mobile-flutter/`**: تطبيق موبايل مستقل بـ **Flutter** لنظامي Android وiOS.
+
+## ربط تطبيق الأندرويد بالموقع
+1. بعد نشر السيرفر على Render ستحصل على رابط مثل: `https://kadr-photographers.onrender.com`
+2. افتح تطبيق **كادر** على الموبايل ← تبويب **الهوية والعملة** ← ضع الرابط واضغط **فحص وربط بالموقع الآن**.
+3. أو لبناء نسخة APK مربوطة مسبقاً بالرابط:
+```bash
+cd mobile-flutter
+flutter build apk --release --target-platform android-arm64 --dart-define=KADR_API_URL=https://YOUR-SITE.onrender.com
+```
 
 ## التشغيل المحلي (مجاناً)
 ### 1. السيرفر والموقع
@@ -20,10 +32,6 @@ python3 server.py
 cd mobile-flutter
 flutter pub get
 flutter run
-```
-أو لبناء ملف أندرويد APK:
-```bash
-flutter build apk --release --target-platform android-arm64
 ```
 
 ## حسابات التجربة الجاهزة

@@ -256,7 +256,9 @@ class _HomeShellState extends State<HomeShell> {
     final savedUrl = cfg['base_url'] as String?;
     final savedToken = cfg['token'] as String?;
     if (savedUrl != null && savedUrl.isNotEmpty) {
-      widget.api.baseUrl = savedUrl;
+      if (kDefaultServerUrl == 'http://10.0.2.2:4173' || savedUrl != 'http://10.0.2.2:4173') {
+        widget.api.baseUrl = savedUrl;
+      }
     }
     if (savedToken != null && savedToken.isNotEmpty) {
       widget.api.token = savedToken;
