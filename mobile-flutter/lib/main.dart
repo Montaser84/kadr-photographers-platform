@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
-  defaultValue: 'http://10.0.2.2:4173',
+  defaultValue: 'https://kadrphotographersplatform-fli3rbmi.back4.app',
 );
 
 void main() {
