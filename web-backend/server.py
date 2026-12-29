@@ -1312,8 +1312,10 @@ app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 @app.get("/download/kadr-app-release.apk")
 def download_apk():
+    from fastapi.responses import RedirectResponse
     candidates = [
         BASE_DIR.parent / "kadr-app-release.apk",
+        BASE_DIR.parent / "releases" / "kadr-app-release.apk",
         BASE_DIR.parent / "kadr_flutter" / "build" / "app" / "outputs" / "flutter-apk" / "app-release.apk",
     ]
     for fp in candidates:
@@ -1323,7 +1325,9 @@ def download_apk():
                 media_type="application/vnd.android.package-archive",
                 filename="kadr-app-release.apk",
             )
-    raise HTTPException(status_code=404, detail="ملف APK غير موجود")
+    return RedirectResponse(
+        url="https://github.com/Montaser84/kadr-photographers-platform/raw/main/releases/kadr-app-release.apk"
+    )
 
 
 @app.get("/")
