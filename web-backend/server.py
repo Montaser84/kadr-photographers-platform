@@ -1,0 +1,1346 @@
+#!/usr/bin/env python3
+"""
+Kadr Photographers Platform — FastAPI + SQLite Backend
+Features:
+- Real SQLite persistence (users, sessions, photographers, packages, portfolio, availability, bookings, reviews, settings)
+- Secure scrypt password hashing + token authentication
+- Real image upload endpoint saved to ./uploads/
+- Full Photographer Dashboard CRUD (profile, packages, portfolio photos, availability calendar, booking status)
+- Client auth, online booking requests, double-booking prevention, live reviews & ratings
+- Platform branding / accent theme / currency settings (EGP, SAR, AED)
+- Serves the static web/PWA frontend on the same origin
+"""
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, List, Optional
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "kadr.db"
+UPLOAD_DIR = BASE_DIR / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+ALLOWED_CURRENCIES = {
+    "EGP": {"code": "EGP", "symbol": "ج.م", "label": "جنيه مصري", "rate": 1.0},
+    "SAR": {"code": "SAR", "symbol": "ر.س", "label": "ريال سعودي", "rate": 0.076},
+    "AED": {"code": "AED", "symbol": "د.إ", "label": "درهم إماراتي", "rate": 0.074},
+}
+
+ALLOWED_THEMES = {
+    "bronze": {"id": "bronze", "label": "برونزي كلاسيكي", "accent": "#b87c32", "accent_dark": "#d9a056"},
+    "emerald": {"id": "emerald", "label": "زمردي هادئ", "accent": "#1b7a5a", "accent_dark": "#34b88a"},
+    "sapphire": {"id": "sapphire", "label": "أزرق عصري", "accent": "#2557a7", "accent_dark": "#5c92eb"},
+    "terracotta": {"id": "terracotta", "label": "تراكوتا دافئ", "accent": "#b2503b", "accent_dark": "#e07b65"},
+}
+
+CATEGORY_LABELS = {
+    "weddings": "أفراح ومناسبات",
+    "portrait": "بورتريه وفاشون",
+    "products": "منتجات وتجاري",
+    "family": "أطفال وعائلات",
+    "architecture": "عقارات ومعمار",
+    "events": "فعاليات وحفلات",
+}
+
+ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB
+
+
+@contextmanager
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def hash_password(password: str, salt: Optional[str] = None) -> str:
+    salt_hex = salt or secrets.token_hex(16)
+    dk = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=bytes.fromhex(salt_hex),
+        n=16384,
+        r=8,
+        p=1,
+        dklen=32,
+    )
+    return f"{salt_hex}:{dk.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        salt_hex, hash_hex = stored.split(":", 1)
+        expected = hash_password(password, salt=salt_hex).split(":", 1)[1]
+        return hmac.compare_digest(expected, hash_hex)
+    except Exception:
+        return False
+
+
+def normalize_phone(raw: str) -> tuple[str, str]:
+    digits = re.sub(r"\D", "", raw or "")
+    if len(digits) < 8:
+        raise HTTPException(status_code=400, detail="رقم الموبايل غير صحيح")
+    if digits.startswith("20"):
+        phone_raw = digits
+    elif digits.startswith("0") and len(digits) == 11:
+        phone_raw = "2" + digits
+    elif digits.startswith("966") or digits.startswith("971"):
+        phone_raw = digits
+    else:
+        phone_raw = "20" + digits
+    if digits.startswith("0") and len(digits) == 11:
+        phone_display = f"{digits[:3]} {digits[3:7]} {digits[7:]}"
+    else:
+        phone_display = raw.strip()
+    return phone_display, phone_raw
+
+
+def init_db():
+    with get_db() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL CHECK(role IN ('client', 'photographer', 'admin')),
+                phone TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                expires_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS photographers (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER UNIQUE,
+                name TEXT NOT NULL,
+                specialty TEXT NOT NULL,
+                specialty_label TEXT NOT NULL,
+                city TEXT NOT NULL,
+                area TEXT DEFAULT '',
+                phone_display TEXT NOT NULL,
+                phone_raw TEXT NOT NULL,
+                years_exp INTEGER DEFAULT 3,
+                shoots_completed INTEGER DEFAULT 0,
+                response_time TEXT DEFAULT 'خلال ساعة',
+                verified INTEGER DEFAULT 0,
+                bio TEXT DEFAULT '',
+                gear TEXT DEFAULT '',
+                cover_url TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS packages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photographer_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                price_egp INTEGER NOT NULL,
+                duration TEXT DEFAULT 'ساعتان',
+                featured INTEGER DEFAULT 0,
+                features_json TEXT DEFAULT '[]',
+                FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS portfolio_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photographer_id TEXT NOT NULL,
+                image_url TEXT NOT NULL,
+                title TEXT DEFAULT 'صورة من معرض الأعمال',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS availability (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photographer_id TEXT NOT NULL,
+                date TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('available', 'busy', 'booked')),
+                note TEXT DEFAULT '',
+                UNIQUE(photographer_id, date),
+                FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photographer_id TEXT NOT NULL,
+                user_id INTEGER,
+                author TEXT NOT NULL,
+                rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+                comment TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS bookings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photographer_id TEXT NOT NULL,
+                package_id INTEGER,
+                package_name TEXT NOT NULL,
+                price_egp INTEGER NOT NULL,
+                client_user_id INTEGER,
+                client_name TEXT NOT NULL,
+                client_phone TEXT NOT NULL,
+                booking_date TEXT NOT NULL,
+                location TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'confirmed', 'completed', 'cancelled')),
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE CASCADE,
+                FOREIGN KEY (client_user_id) REFERENCES users(id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            """
+        )
+
+        # Default platform settings
+        defaults = {
+            "brand_name": "كادر",
+            "brand_subtitle": "منصة المصورين",
+            "currency": "EGP",
+            "theme": "bronze",
+        }
+        for k, v in defaults.items():
+            conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
+
+        # Ensure demo admin account always exists
+        now_admin = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        conn.execute(
+            "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, 'admin', ?, ?)",
+            ("مدير المنصة", "admin@kadr.demo", hash_password("admin123"), "010 0000 0001", now_admin),
+        )
+
+        # Seed only if empty
+        count = conn.execute("SELECT COUNT(*) FROM photographers").fetchone()[0]
+        if count == 0:
+            seed_data(conn)
+
+
+def seed_data(conn: sqlite3.Connection):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.now(timezone.utc).date()
+
+    # Demo Client Account
+    conn.execute(
+        "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ("أحمد العميل", "client@kadr.demo", hash_password("123456"), "client", "010 5555 1234", now),
+    )
+
+    seed_photographers = [
+        {
+            "id": "youssef-mansoury",
+            "email": "youssef@kadr.demo",
+            "name": "يوسف المنصوري",
+            "specialty": "weddings",
+            "city": "القاهرة",
+            "area": "التجمع الخامس",
+            "phone_display": "010 2847 9315",
+            "phone_raw": "201028479315",
+            "years_exp": 8,
+            "shoots_completed": 215,
+            "response_time": "خلال ساعة",
+            "verified": 1,
+            "bio": "مصور أفراح وكتب كتاب بأسلوب وثائقي دافئ يركز على اللحظات العفوية والإضاءة الطبيعية في الأماكن التاريخية والفنادق المفتوحة.",
+            "gear": "Sony A7R V, FE 85mm f/1.4 GM, FE 35mm f/1.4 GM, Godox AD400Pro",
+            "cover": "./assets/wedding_hero.webp",
+            "portfolio": [
+                ("./assets/wedding_hero.webp", "جلسة فرح كلاسيكية — القاهرة التاريخية"),
+                ("./assets/wedding_detail.webp", "تفاصيل العروسين وسط إضاءة الغروب"),
+                ("./assets/wedding_bw.webp", "تعديل فيلمي أبيض وأسود كلاسيكي"),
+                ("./assets/wedding_film.webp", "درجات لونية دافئة بطابع سينمائي"),
+            ],
+            "packages": [
+                ("باقة كتب الكتاب", 4500, "3 ساعات", 0, ["100 صورة معدلة بالكامل بأعلى جودة", "تغطية كتب الكتاب وجلسة تصوير العروسين", "رابط تسليم سحابي خلال 5 أيام عمل", "مصور مساعد لتنظيم الإضاءة"]),
+                ("باقة الفرح الكاملة", 9500, "8 ساعات", 1, ["300 صورة معدلة باحترافية", "فوتوسيشن خارجي قبل الحفل + تغطية الحفل", "ألبوم مطبوع فاخر 30×40 سم", "تسليم أولي (20 صورة) خلال 48 ساعة"]),
+                ("باقة VIP مع فيديو", 16500, "يوم كامل", 0, ["500 صورة + تغطية بمصورَين", "برومو فيديو سينمائي 3 دقائق", "ألبومين (للعروسين والأهل)", "تسليم كامل خلال 7 أيام"]),
+            ],
+            "reviews": [
+                ("أحمد ومحمود سالم", 5, "2026-11-18", "تعامل راقٍ جداً والتزام بالمواعيد، الصور طلعت طبيعية ودافئة بشكل فاق توقعاتنا."),
+                ("ندى حسن", 5, "2026-10-29", "أكتر حاجة عجبتني إنه بيسيبكم على طبيعتكم فالصور بتطلع حقيقية ومش مصطنعة."),
+                ("كريم فؤاد", 4, "2026-10-02", "جودة ممتازة وتسليم سريع، السعر واضح من البداية من غير أي مصاريف مفاجئة."),
+            ],
+        },
+        {
+            "id": "salma-abdelrahman",
+            "email": "salma@kadr.demo",
+            "name": "سلمى عبدالرحمن",
+            "specialty": "portrait",
+            "city": "الإسكندرية",
+            "area": "كفر عبده",
+            "phone_display": "012 7610 4482",
+            "phone_raw": "201276104482",
+            "years_exp": 6,
+            "shoots_completed": 184,
+            "response_time": "خلال ساعتين",
+            "verified": 1,
+            "bio": "مصورة بورتريه وبراندات أزياء محلية، أعمل على إظهار الشخصية والهوية البصرية بإضاءة ناعمة وزوايا مجلات عصرية.",
+            "gear": "Canon EOS R5, RF 50mm f/1.2L, RF 28-70mm f/2L, Profoto B10",
+            "cover": "./assets/portrait_hero.webp",
+            "portfolio": [
+                ("./assets/portrait_hero.webp", "إطلالة تحريرية على بحر الإسكندرية"),
+                ("./assets/portrait_detail.webp", "بورتريه مقرب بإضاءة طبيعية ناعمة"),
+                ("./assets/portrait_bw.webp", "نسخة مونكروم فنية للكتالوج"),
+                ("./assets/portrait_film.webp", "معالجة لونية دافئة بطابع فيلم"),
+            ],
+            "packages": [
+                ("جلسة بورتريه شخصية", 1800, "ساعتان", 0, ["25 صورة معدلة بدقة عالية", "تغيير إطلالتين (Outfits)", "اختيار لوكيشن خارجي أو ستوديو", "تسليم خلال 3 أيام عمل"]),
+                ("باقة صناع المحتوى", 3400, "4 ساعات", 1, ["60 صورة جاهزة للسوشيال ميديا", "4 إطلالات مختلفة + توجيه كامل", "نسخ مقصوصة للريلز والقصص", "تسليم خلال 4 أيام عمل"]),
+                ("تصوير كولكشن فاشون", 7800, "يوم تصوير", 0, ["120 صورة لوك بوك وإعلانات", "تجهيز الإضاءة ومساعد ستايلنج", "ترخيص استخدام تجاري كامل", "تسليم أولي خلال 48 ساعة"]),
+            ],
+            "reviews": [
+                ("لينا الشافعي", 5, "2026-11-24", "سلمى بتريحك جداً قدام الكاميرا، أول مرة أحب كل صوري في السيشن بدون استثناء!"),
+                ("براند رمال", 5, "2026-11-05", "صوّرنا معاها كولكشن الشتاء والمبيعات زادت بشكل ملحوظ بسبب نقاء الصور."),
+            ],
+        },
+        {
+            "id": "karim-shennawy",
+            "email": "karim@kadr.demo",
+            "name": "كريم الشناوي",
+            "specialty": "products",
+            "city": "الجيزة",
+            "area": "الشيخ زايد",
+            "phone_display": "010 9532 1170",
+            "phone_raw": "201095321170",
+            "years_exp": 7,
+            "shoots_completed": 310,
+            "response_time": "خلال 30 دقيقة",
+            "verified": 1,
+            "bio": "ستوديو متخصص في تصوير المنتجات الفاخرة، العطور، الأطعمة، ومتاجر التجارة الإلكترونية مع عناية دقيقة بالخامات والانعكاسات.",
+            "gear": "Fujifilm GFX 100S, GF 120mm Macro, GF 80mm f/1.7, Godox QT600II",
+            "cover": "./assets/product_hero.webp",
+            "portfolio": [
+                ("./assets/product_hero.webp", "تصوير إعلاني لعطر على حجر الترافرتين"),
+                ("./assets/product_detail.webp", "لقطة ماكرو للزجاج والانعكاسات الضوئية"),
+                ("./assets/product_bw.webp", "تباين أحادي لإبراز ملمس الخامة"),
+                ("./assets/product_film.webp", "تكوين تجاري بألوان برونزية دافئة"),
+            ],
+            "packages": [
+                ("باقة المتجر الصغير", 2500, "10 منتجات", 0, ["20 صورة بخلفية نظيفة أو ديكور بسيط", "إزالة الانعكاسات وتنسيق الإضاءة", "مقاسات جاهزة للمتجر وإنستجرام", "تسليم خلال 3 أيام عمل"]),
+                ("باقة الحملة الإعلانية", 5500, "25 صورة إبداعية", 1, ["إكسسوارات وديكور مخصص", "معالجة ريتاتش إعلاني متقدم", "صلاحية استخدام في الإعلانات الممولة", "مراجعة أولية مع العميل"]),
+                ("إنتاج شهري للبراندات", 11000, "شهرياً", 0, ["50 صورة منتج ولايف ستايل", "مقطعا فيديو قصيران للمنتجات", "أولوية في مواعيد الاستوديو", "تسليم على دفعتين"]),
+            ],
+            "reviews": [
+                ("دار عطور العنبر", 5, "2026-12-01", "أعلى مستوى تفاصيل في الزجاج والظلال اتعاملنا معاه في مصر. دقة وتنظيم رائع."),
+                ("محمد الجندي", 5, "2026-11-12", "استلمت الصور جاهزة للمتجر الإلكتروني بجودة عالية جداً."),
+            ],
+        },
+        {
+            "id": "mariam-hossam",
+            "email": "mariam@kadr.demo",
+            "name": "مريم حسام",
+            "specialty": "family",
+            "city": "القاهرة",
+            "area": "المعادي",
+            "phone_display": "011 4208 6693",
+            "phone_raw": "201142086693",
+            "years_exp": 5,
+            "shoots_completed": 162,
+            "response_time": "خلال ساعة",
+            "verified": 1,
+            "bio": "جلسات منزلية وفي الحدائق للعائلات والأطفال حديثي الولادة بإضاءة طبيعية هادئة تحفظ ذكريات البيت بكل صدق ودفء.",
+            "gear": "Nikon Z8, NIKKOR Z 35mm f/1.4, NIKKOR Z 85mm f/1.8, Natural Light Kit",
+            "cover": "./assets/family_hero.webp",
+            "portfolio": [
+                ("./assets/family_hero.webp", "جلسة عائلية منزلية في إضاءة الصباح"),
+                ("./assets/family_detail.webp", "ضحكات ولحظات عفوية مع الأطفال"),
+                ("./assets/family_bw.webp", "ذكريات كلاسيكية بالأبيض والأسود"),
+                ("./assets/family_film.webp", "تلوين كريمي دافئ وناعم"),
+            ],
+            "packages": [
+                ("جلسة ميني عائلية", 1600, "ساعة واحدة", 0, ["20 صورة معدلة بألوان هادئة", "مناسبة للآباء مع طفل أو طفلين", "إمكانية التصوير في منزلك", "تسليم خلال 4 أيام"]),
+                ("باقة الذكريات الكاملة", 2900, "ساعتان ونصف", 1, ["45 صورة معدلة بالكامل", "شاملة العائلة الكبيرة", "10 صور مطبوعة مقاس 15×20 سم", "ألبوم رقمي سريع"]),
+                ("باقة البيبي + العائلة", 4200, "3 ساعات مرنة", 0, ["60 صورة مع استراحات مريحة للطفل", "إكسسوارات ألوان محايدة معقمة", "ألبوم مطبوع صغير هدية", "تسليم خلال 5 أيام"]),
+            ],
+            "reviews": [
+                ("هبة طارق", 5, "2026-11-28", "صبورة جداً مع الأطفال وعرفت تاخد ضحكات طبيعية من غير ما الولد يمل خالص."),
+                ("رامي عادل", 4, "2026-10-14", "الصور في البيت طلعت أحلى بكتير من الاستوديو. بالتأكيد هنكرر التجربة."),
+            ],
+        },
+        {
+            "id": "omar-farouk",
+            "email": "omar@kadr.demo",
+            "name": "عمر فاروق",
+            "specialty": "architecture",
+            "city": "الساحل الشمالي",
+            "area": "سيدي عبدالرحمن",
+            "phone_display": "015 5190 3844",
+            "phone_raw": "201551903844",
+            "years_exp": 9,
+            "shoots_completed": 142,
+            "response_time": "خلال ساعتين",
+            "verified": 1,
+            "bio": "تصوير معماري وفندقي للفيلات والمنتجعات وشركات التطوير العقاري بتقنيات HDR متوازنة وإضاءة الشفق الأزرق.",
+            "gear": "Sony A7 IV, FE 12-24mm f/2.8 GM, TS-E 24mm Tilt-Shift, DJI Mavic 3 Pro",
+            "cover": "./assets/arch_hero.webp",
+            "portfolio": [
+                ("./assets/arch_hero.webp", "فيلا ساحلية وقت الشفق مع المسبح"),
+                ("./assets/arch_detail.webp", "تفاصيل الواجهة المائية والخطوط المعمارية"),
+                ("./assets/arch_bw.webp", "دراسة معمارية بالأبيض والأسود"),
+                ("./assets/arch_film.webp", "تناغم الإضاءة الدافئة والخشب الطبيعي"),
+            ],
+            "packages": [
+                ("شقة أو وحدة سكنية", 3000, "ساعتان", 0, ["18 صورة داخلية بتصحيح خطوط", "معالجة HDR متوازنة", "مناسبة للإعلانات العقارية", "تسليم خلال 48 ساعة"]),
+                ("فيلا فاخرة (مع درون)", 6500, "4 ساعات", 1, ["35 صورة داخلية وخارجية وشفق", "8 لقطات جوية بالدرون", "ترتيب الأثاث البسيط", "تسليم خلال 3 أيام"]),
+                ("تغطية منتجع أو مشروع", 14500, "يومين عمل", 0, ["70 صورة معمارية وفندقية شاملة", "فيديو جولة عقارية 4K", "ترخيص إعلاني كامل", "تسليم منظم حسب المرافق"]),
+            ],
+            "reviews": [
+                ("المهندس وائل زكي", 5, "2026-11-19", "عمر بيفهم الزوايا المعمارية والخطوط المستقيمة صح، صور المشروع اتباعت بيها الوحدات بسرعة."),
+                ("ساحل فيلاز", 5, "2026-09-22", "لقطات الغروب والدرون كانت خرافية والتزام عالي جداً بالجدول."),
+            ],
+        },
+        {
+            "id": "nour-tarek",
+            "email": "nour@kadr.demo",
+            "name": "نورالدين طارق",
+            "specialty": "events",
+            "city": "شرم الشيخ",
+            "area": "خليج نعمة",
+            "phone_display": "010 6621 5098",
+            "phone_raw": "201066215098",
+            "years_exp": 6,
+            "shoots_completed": 198,
+            "response_time": "خلال ساعة",
+            "verified": 1,
+            "bio": "تغطية سينمائية للمؤتمرات، حفلات العشاء الخاصة، الفعاليات السياحية وتجمعات الشركات في شرم الشيخ والقاهرة والجونة.",
+            "gear": "Sony A7S III, Sony A7 IV, 24-70mm f/2.8 GM II, 70-200mm f/2.8 GM II",
+            "cover": "./assets/events_hero.webp",
+            "portfolio": [
+                ("./assets/events_hero.webp", "حفل عشاء خاص تحت أضواء الجبل والبحر"),
+                ("./assets/events_detail.webp", "أجواء الضيوف وتفاصيل الطاولة المضيئة"),
+                ("./assets/events_bw.webp", "توثيق ليلي بأسلوب الصحافة المصورة"),
+                ("./assets/events_film.webp", "أجواء شفقية دافئة بالبحر الأحمر"),
+            ],
+            "packages": [
+                ("تغطية فعالية قصيرة", 3800, "3 ساعات", 0, ["100 صورة معدلة جاهزة للنشر", "تغطية المتحدثين والضيوف", "تسليم سريع خلال 48 ساعة", "نسخ للصحافة والسوشيال"]),
+                ("باقة المؤتمرات والحفلات", 7200, "6 ساعات", 1, ["220 صورة تغطية شاملة", "إرسال 15 صورة فورية أثناء الفعالية", "إضاءة إضافية", "رابط معرض خاص للعميل"]),
+                ("باقة الفعاليات الكبرى", 15000, "يوم كامل", 0, ["400+ صورة بفريق مصورَين", "ملخص فيديو Highlights 90 ثانية", "أرشفة عالية الدقة لمدة سنة", "إمكانية السفر لجميع المحافظات"]),
+            ],
+            "reviews": [
+                ("شركة أفق للفعاليات", 5, "2026-12-03", "اشتغلنا مع نور في 4 مؤتمرات السنة دي، دايماً حاضر في اللحظة الصح وبعتلنا الصور في نفس الليلة."),
+                ("دينا مجدي", 5, "2026-10-17", "تصويره لحفلة العشاء على البحر طلع كأنه فيلم. الألوان والجو العام تحفة."),
+            ],
+        },
+    ]
+
+    import json
+    for idx, p in enumerate(seed_photographers):
+        cur = conn.execute(
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (p["name"], p["email"], hash_password("123456"), "photographer", p["phone_display"], now),
+        )
+        user_id = cur.lastrowid
+        conn.execute(
+            """
+            INSERT INTO photographers
+            (id, user_id, name, specialty, specialty_label, city, area, phone_display, phone_raw,
+             years_exp, shoots_completed, response_time, verified, bio, gear, cover_url, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                p["id"],
+                user_id,
+                p["name"],
+                p["specialty"],
+                CATEGORY_LABELS[p["specialty"]],
+                p["city"],
+                p["area"],
+                p["phone_display"],
+                p["phone_raw"],
+                p["years_exp"],
+                p["shoots_completed"],
+                p["response_time"],
+                p["verified"],
+                p["bio"],
+                p["gear"],
+                p["cover"],
+                now,
+            ),
+        )
+        for img_url, title in p["portfolio"]:
+            conn.execute(
+                "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at) VALUES (?, ?, ?, ?)",
+                (p["id"], img_url, title, now),
+            )
+        for pk_name, price, dur, feat, feats in p["packages"]:
+            conn.execute(
+                "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
+                (p["id"], pk_name, price, dur, feat, json.dumps(feats, ensure_ascii=False)),
+            )
+        for author, rating, dt, comment in p["reviews"]:
+            conn.execute(
+                "INSERT INTO reviews (photographer_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)",
+                (p["id"], author, rating, comment, dt),
+            )
+        # Seed a couple of busy dates for realistic availability calendar
+        busy_d1 = (today + timedelta(days=3 + idx)).isoformat()
+        busy_d2 = (today + timedelta(days=9 + idx)).isoformat()
+        conn.execute(
+            "INSERT OR IGNORE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
+            (p["id"], busy_d1, "حجز خارجي"),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
+            (p["id"], busy_d2, "يوم راحة"),
+        )
+
+    # Seed one sample booking for the demo client and first photographer
+    sample_date = (today + timedelta(days=14)).isoformat()
+    client_row = conn.execute("SELECT id FROM users WHERE email = 'client@kadr.demo'").fetchone()
+    pkg_row = conn.execute("SELECT id, name, price_egp FROM packages WHERE photographer_id = 'youssef-mansoury' AND featured = 1").fetchone()
+    if client_row and pkg_row:
+        conn.execute(
+            """
+            INSERT INTO bookings
+            (photographer_id, package_id, package_name, price_egp, client_user_id, client_name, client_phone, booking_date, location, notes, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
+            """,
+            (
+                "youssef-mansoury",
+                pkg_row["id"],
+                pkg_row["name"],
+                pkg_row["price_egp"],
+                client_row["id"],
+                "أحمد العميل",
+                "010 5555 1234",
+                sample_date,
+                "القاهرة الجديدة",
+                "فوتوسيشن قبل الفرح بساعتين في حديقة الفندق",
+                now,
+            ),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'booked', ?)",
+            ("youssef-mansoury", sample_date, "حجز مؤكد"),
+        )
+
+
+def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False) -> dict[str, Any]:
+    import json
+
+    pid = row["id"]
+    rev_stats = conn.execute(
+        "SELECT COUNT(*) AS cnt, COALESCE(AVG(rating), 5.0) AS avg_r FROM reviews WHERE photographer_id = ?",
+        (pid,),
+    ).fetchone()
+    min_pkg = conn.execute(
+        "SELECT COALESCE(MIN(price_egp), 0) AS mp FROM packages WHERE photographer_id = ?",
+        (pid,),
+    ).fetchone()
+    data = {
+        "id": pid,
+        "user_id": row["user_id"],
+        "name": row["name"],
+        "specialty": row["specialty"],
+        "specialty_label": row["specialty_label"],
+        "city": row["city"],
+        "area": row["area"] or "",
+        "phone_display": row["phone_display"],
+        "phone_raw": row["phone_raw"],
+        "years_exp": row["years_exp"],
+        "shoots_completed": row["shoots_completed"],
+        "response_time": row["response_time"],
+        "verified": bool(row["verified"]),
+        "bio": row["bio"],
+        "gear": [g.strip() for g in (row["gear"] or "").split(",") if g.strip()],
+        "cover": row["cover_url"],
+        "rating": round(float(rev_stats["avg_r"] or 5.0), 1),
+        "review_count": int(rev_stats["cnt"]),
+        "min_price_egp": int(min_pkg["mp"]),
+    }
+    if include_details:
+        p_items = conn.execute(
+            "SELECT id, image_url, title, created_at FROM portfolio_items WHERE photographer_id = ? ORDER BY id DESC",
+            (pid,),
+        ).fetchall()
+        pkgs = conn.execute(
+            "SELECT id, name, price_egp, duration, featured, features_json FROM packages WHERE photographer_id = ? ORDER BY price_egp ASC",
+            (pid,),
+        ).fetchall()
+        revs = conn.execute(
+            "SELECT id, author, rating, comment, created_at FROM reviews WHERE photographer_id = ? ORDER BY id DESC",
+            (pid,),
+        ).fetchall()
+        avails = conn.execute(
+            "SELECT date, status, note FROM availability WHERE photographer_id = ? ORDER BY date ASC",
+            (pid,),
+        ).fetchall()
+        data["portfolio"] = [
+            {"id": x["id"], "src": x["image_url"], "title": x["title"], "created_at": x["created_at"]}
+            for x in p_items
+        ]
+        data["packages"] = [
+            {
+                "id": x["id"],
+                "name": x["name"],
+                "price_egp": int(x["price_egp"]),
+                "duration": x["duration"],
+                "featured": bool(x["featured"]),
+                "features": json.loads(x["features_json"] or "[]"),
+            }
+            for x in pkgs
+        ]
+        data["reviews"] = [
+            {"id": x["id"], "author": x["author"], "rating": int(x["rating"]), "comment": x["comment"], "date": x["created_at"]}
+            for x in revs
+        ]
+        data["availability"] = [
+            {"date": x["date"], "status": x["status"], "note": x["note"]}
+            for x in avails
+        ]
+    return data
+
+
+# ---- FastAPI App ----
+app = FastAPI(title="Kadr Photographers API", version="2.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def get_current_user(authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="يلزم تسجيل الدخول أولاً")
+    token = authorization.split(" ", 1)[1].strip()
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT u.id, u.name, u.email, u.role, u.phone, p.id AS photographer_id
+            FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            LEFT JOIN photographers p ON p.user_id = u.id
+            WHERE s.token = ? AND s.expires_at > ?
+            """,
+            (token, datetime.now(timezone.utc).isoformat()),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=401, detail="انتهت الجلسة، سجل الدخول مرة أخرى")
+    return dict(row)
+
+
+def get_optional_user(authorization: Optional[str] = Header(default=None)) -> Optional[dict[str, Any]]:
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    try:
+        return get_current_user(authorization)
+    except HTTPException:
+        return None
+
+
+def create_session(conn: sqlite3.Connection, user_id: int) -> str:
+    token = secrets.token_urlsafe(32)
+    expires = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    conn.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", (token, user_id, expires))
+    return token
+
+
+# ---- Schemas ----
+class RegisterReq(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str
+    password: str = Field(min_length=4, max_length=100)
+    role: str = "client"
+    phone: str = ""
+    specialty: str = "weddings"
+    city: str = "القاهرة"
+    area: str = ""
+    bio: str = ""
+    basic_price_egp: int = 2000
+
+
+class LoginReq(BaseModel):
+    email: str
+    password: str
+
+
+class ProfileUpdateReq(BaseModel):
+    name: Optional[str] = None
+    specialty: Optional[str] = None
+    city: Optional[str] = None
+    area: Optional[str] = None
+    phone: Optional[str] = None
+    years_exp: Optional[int] = None
+    response_time: Optional[str] = None
+    bio: Optional[str] = None
+    gear: Optional[List[str]] = None
+    cover_url: Optional[str] = None
+
+
+class PackageReq(BaseModel):
+    name: str = Field(min_length=2)
+    price_egp: int = Field(ge=50)
+    duration: str = "ساعتان"
+    featured: bool = False
+    features: List[str] = []
+
+
+class PortfolioAddReq(BaseModel):
+    image_url: str
+    title: str = "صورة من معرض الأعمال"
+
+
+class AvailabilityReq(BaseModel):
+    date: str
+    status: str  # 'available' | 'busy'
+    note: str = ""
+
+
+class ReviewCreateReq(BaseModel):
+    author: Optional[str] = None
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(min_length=2, max_length=1000)
+
+
+class BookingCreateReq(BaseModel):
+    photographer_id: str
+    package_id: Optional[int] = None
+    package_name: str
+    price_egp: int
+    client_name: str
+    client_phone: str
+    booking_date: str
+    location: str = ""
+    notes: str = ""
+
+
+class BookingStatusReq(BaseModel):
+    status: str  # pending | confirmed | completed | cancelled
+
+
+class SettingsUpdateReq(BaseModel):
+    brand_name: Optional[str] = None
+    brand_subtitle: Optional[str] = None
+    currency: Optional[str] = None
+    theme: Optional[str] = None
+
+
+# ---- API Routes ----
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "service": "kadr-api"}
+
+
+@app.get("/api/settings")
+def get_settings():
+    with get_db() as conn:
+        rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    data = {r["key"]: r["value"] for r in rows}
+    data["currencies"] = ALLOWED_CURRENCIES
+    data["themes"] = ALLOWED_THEMES
+    return data
+
+
+@app.put("/api/settings")
+def update_settings(req: SettingsUpdateReq):
+    with get_db() as conn:
+        if req.brand_name is not None and req.brand_name.strip():
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('brand_name', ?)", (req.brand_name.strip()[:30],))
+        if req.brand_subtitle is not None:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('brand_subtitle', ?)", (req.brand_subtitle.strip()[:40],))
+        if req.currency and req.currency in ALLOWED_CURRENCIES:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('currency', ?)", (req.currency,))
+        if req.theme and req.theme in ALLOWED_THEMES:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('theme', ?)", (req.theme,))
+        rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    data = {r["key"]: r["value"] for r in rows}
+    data["currencies"] = ALLOWED_CURRENCIES
+    data["themes"] = ALLOWED_THEMES
+    return data
+
+
+@app.post("/api/auth/register")
+def register(req: RegisterReq):
+    email = req.email.strip().lower()
+    if "@" not in email:
+        raise HTTPException(status_code=400, detail="البريد الإلكتروني غير صحيح")
+    role = "photographer" if req.role == "photographer" else "client"
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    with get_db() as conn:
+        if conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
+            raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")
+
+        phone_display, phone_raw = ("010 0000 0000", "201000000000")
+        if req.phone.strip():
+            phone_display, phone_raw = normalize_phone(req.phone)
+
+        cur = conn.execute(
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (req.name.strip(), email, hash_password(req.password), role, phone_display, now),
+        )
+        user_id = cur.lastrowid
+        photographer_id = None
+
+        if role == "photographer":
+            slug = re.sub(r"[^a-z0-9]+", "-", email.split("@")[0]).strip("-") or "photographer"
+            photographer_id = f"{slug}-{user_id}"
+            spec = req.specialty if req.specialty in CATEGORY_LABELS else "portrait"
+            cover_map = {
+                "weddings": "./assets/wedding_hero.webp",
+                "portrait": "./assets/portrait_hero.webp",
+                "products": "./assets/product_hero.webp",
+                "family": "./assets/family_hero.webp",
+                "architecture": "./assets/arch_hero.webp",
+                "events": "./assets/events_hero.webp",
+            }
+            cover = cover_map[spec]
+            conn.execute(
+                """
+                INSERT INTO photographers
+                (id, user_id, name, specialty, specialty_label, city, area, phone_display, phone_raw,
+                 years_exp, shoots_completed, response_time, verified, bio, gear, cover_url, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
+                """,
+                (
+                    photographer_id,
+                    user_id,
+                    req.name.strip(),
+                    spec,
+                    CATEGORY_LABELS[spec],
+                    req.city,
+                    req.area.strip(),
+                    phone_display,
+                    phone_raw,
+                    req.bio.strip() or f"مصور متخصص في {CATEGORY_LABELS[spec]} — تواصل معي للحجز والاستفسار.",
+                    cover,
+                    now,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at) VALUES (?, ?, ?, ?)",
+                (photographer_id, cover, f"أعمال {req.name.strip()}", now),
+            )
+            import json
+            base = max(500, int(req.basic_price_egp or 2000))
+            conn.execute(
+                "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
+                (photographer_id, "الباقة الأساسية", base, "ساعتان", 0, json.dumps(["25 صورة معدلة", "تسليم رقمي سريع"], ensure_ascii=False)),
+            )
+            conn.execute(
+                "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
+                (photographer_id, "الباقة المميزة", int(base * 2), "4 ساعات", 1, json.dumps(["60 صورة معدلة بالكامل", "تعديل ألوان احترافي"], ensure_ascii=False)),
+            )
+
+        token = create_session(conn, user_id)
+        return {
+            "token": token,
+            "user": {
+                "id": user_id,
+                "name": req.name.strip(),
+                "email": email,
+                "role": role,
+                "phone": phone_display,
+                "photographer_id": photographer_id,
+            },
+        }
+
+
+@app.post("/api/auth/login")
+def login(req: LoginReq):
+    email = req.email.strip().lower()
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.phone, p.id AS photographer_id
+            FROM users u
+            LEFT JOIN photographers p ON p.user_id = u.id
+            WHERE u.email = ?
+            """,
+            (email,),
+        ).fetchone()
+        if not row or not verify_password(req.password, row["password_hash"]):
+            raise HTTPException(status_code=401, detail="البريد الإلكتروني أو كلمة المرور غير صحيحة")
+        token = create_session(conn, row["id"])
+        return {
+            "token": token,
+            "user": {
+                "id": row["id"],
+                "name": row["name"],
+                "email": row["email"],
+                "role": row["role"],
+                "phone": row["phone"],
+                "photographer_id": row["photographer_id"],
+            },
+        }
+
+
+@app.post("/api/auth/logout")
+def logout(authorization: Optional[str] = Header(default=None)):
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        with get_db() as conn:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(user: dict[str, Any] = Depends(get_current_user)):
+    return {"user": user}
+
+
+@app.post("/api/upload")
+async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depends(get_current_user)):
+    ext = Path(file.filename or "photo.jpg").suffix.lower()
+    if ext not in ALLOWED_EXTS:
+        raise HTTPException(status_code=400, detail="يُسمح فقط بصور JPG أو PNG أو WebP")
+    content = await file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="حجم الصورة يجب ألا يتجاوز 8 ميجابايت")
+    filename = f"{secrets.token_hex(12)}{ext}"
+    out_path = UPLOAD_DIR / filename
+    out_path.write_bytes(content)
+    return {"url": f"./uploads/{filename}", "filename": filename}
+
+
+@app.get("/api/photographers")
+def list_photographers(
+    q: str = Query(default=""),
+    category: str = Query(default="all"),
+    city: str = Query(default="الكل"),
+    sort: str = Query(default="rating"),
+):
+    with get_db() as conn:
+        rows = conn.execute("SELECT * FROM photographers").fetchall()
+        items = [serialize_photographer(conn, r, include_details=False) for r in rows]
+
+    if category and category != "all":
+        items = [x for x in items if x["specialty"] == category]
+    if city and city != "الكل":
+        items = [x for x in items if x["city"] == city]
+    q_low = q.strip().lower()
+    if q_low:
+        items = [
+            x for x in items
+            if q_low in f"{x['name']} {x['specialty_label']} {x['city']} {x['area']} {x['bio']}".lower()
+        ]
+
+    if sort == "price-asc":
+        items.sort(key=lambda x: x["min_price_egp"])
+    elif sort == "price-desc":
+        items.sort(key=lambda x: x["min_price_egp"], reverse=True)
+    elif sort == "exp":
+        items.sort(key=lambda x: x["years_exp"], reverse=True)
+    elif sort == "reviews":
+        items.sort(key=lambda x: x["review_count"], reverse=True)
+    else:
+        items.sort(key=lambda x: (x["rating"], x["review_count"]), reverse=True)
+
+    return {"photographers": items}
+
+
+@app.get("/api/photographers/{photographer_id}")
+def get_photographer(photographer_id: str):
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+@app.post("/api/photographers/{photographer_id}/reviews")
+def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
+    author = (req.author or (user["name"] if user else "")).strip()
+    if not author:
+        raise HTTPException(status_code=400, detail="من فضلك اكتب اسمك")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with get_db() as conn:
+        if not conn.execute("SELECT id FROM photographers WHERE id = ?", (photographer_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        conn.execute(
+            "INSERT INTO reviews (photographer_id, user_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (photographer_id, user["id"] if user else None, author, req.rating, req.comment.strip(), now),
+        )
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+# ---- Bookings ----
+@app.post("/api/bookings")
+def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with get_db() as conn:
+        p = conn.execute("SELECT id, name, phone_raw FROM photographers WHERE id = ?", (req.photographer_id,)).fetchone()
+        if not p:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        avail = conn.execute(
+            "SELECT status FROM availability WHERE photographer_id = ? AND date = ?",
+            (req.photographer_id, req.booking_date),
+        ).fetchone()
+        if avail and avail["status"] in ("busy", "booked"):
+            raise HTTPException(status_code=409, detail="هذا اليوم محجوز أو غير متاح لدى المصور، اختر موعداً آخر")
+
+        cur = conn.execute(
+            """
+            INSERT INTO bookings
+            (photographer_id, package_id, package_name, price_egp, client_user_id, client_name, client_phone,
+             booking_date, location, notes, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            """,
+            (
+                req.photographer_id,
+                req.package_id,
+                req.package_name,
+                req.price_egp,
+                user["id"] if user else None,
+                req.client_name.strip(),
+                req.client_phone.strip(),
+                req.booking_date,
+                req.location.strip(),
+                req.notes.strip(),
+                now,
+            ),
+        )
+        booking_id = cur.lastrowid
+        b = conn.execute(
+            """
+            SELECT b.*, p.name AS photographer_name, p.phone_raw
+            FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+            WHERE b.id = ?
+            """,
+            (booking_id,),
+        ).fetchone()
+        return {"booking": dict(b)}
+
+
+@app.get("/api/bookings")
+def list_my_bookings(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        if user["role"] == "photographer" and user.get("photographer_id"):
+            rows = conn.execute(
+                """
+                SELECT b.*, p.name AS photographer_name, p.phone_raw
+                FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+                WHERE b.photographer_id = ?
+                ORDER BY b.id DESC
+                """,
+                (user["photographer_id"],),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT b.*, p.name AS photographer_name, p.phone_raw
+                FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+                WHERE b.client_user_id = ?
+                ORDER BY b.id DESC
+                """,
+                (user["id"],),
+            ).fetchall()
+    return {"bookings": [dict(r) for r in rows]}
+
+
+@app.put("/api/bookings/{booking_id}/status")
+def update_booking_status(booking_id: int, req: BookingStatusReq, user: dict[str, Any] = Depends(get_current_user)):
+    if req.status not in ("pending", "confirmed", "completed", "cancelled"):
+        raise HTTPException(status_code=400, detail="حالة غير صالحة")
+    with get_db() as conn:
+        b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b:
+            raise HTTPException(status_code=404, detail="الحجز غير موجود")
+        is_owner_photographer = user.get("photographer_id") == b["photographer_id"]
+        is_owner_client = user["id"] == b["client_user_id"] and req.status == "cancelled"
+        if not (is_owner_photographer or is_owner_client):
+            raise HTTPException(status_code=403, detail="غير مصرح بتعديل هذا الحجز")
+
+        conn.execute("UPDATE bookings SET status = ? WHERE id = ?", (req.status, booking_id))
+        if req.status == "confirmed":
+            conn.execute(
+                "INSERT OR REPLACE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'booked', ?)",
+                (b["photographer_id"], b["booking_date"], f"حجز مؤكد: {b['client_name']}"),
+            )
+        elif req.status == "cancelled":
+            conn.execute(
+                "DELETE FROM availability WHERE photographer_id = ? AND date = ? AND status = 'booked'",
+                (b["photographer_id"], b["booking_date"]),
+            )
+        return {"ok": True, "status": req.status}
+
+
+# ---- Photographer Dashboard API ----
+def require_photographer(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    if user["role"] != "photographer" or not user.get("photographer_id"):
+        raise HTTPException(status_code=403, detail="هذه الصفحة مخصصة لحسابات المصورين فقط")
+    return user
+
+
+@app.get("/api/me/photographer")
+def get_my_photographer(user: dict[str, Any] = Depends(require_photographer)):
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (user["photographer_id"],)).fetchone()
+        bookings = conn.execute(
+            """
+            SELECT b.*, p.name AS photographer_name, p.phone_raw
+            FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+            WHERE b.photographer_id = ?
+            ORDER BY b.id DESC
+            """,
+            (user["photographer_id"],),
+        ).fetchall()
+        return {
+            "photographer": serialize_photographer(conn, row, include_details=True),
+            "bookings": [dict(b) for b in bookings],
+        }
+
+
+@app.put("/api/me/photographer")
+def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        name = (req.name or row["name"]).strip()
+        spec = req.specialty if req.specialty in CATEGORY_LABELS else row["specialty"]
+        city = req.city or row["city"]
+        area = req.area if req.area is not None else row["area"]
+        phone_display, phone_raw = (row["phone_display"], row["phone_raw"])
+        if req.phone:
+            phone_display, phone_raw = normalize_phone(req.phone)
+        years = req.years_exp if req.years_exp is not None else row["years_exp"]
+        resp_time = req.response_time or row["response_time"]
+        bio = req.bio if req.bio is not None else row["bio"]
+        gear = ", ".join(req.gear) if req.gear is not None else row["gear"]
+        cover = req.cover_url or row["cover_url"]
+
+        conn.execute(
+            """
+            UPDATE photographers
+            SET name=?, specialty=?, specialty_label=?, city=?, area=?, phone_display=?, phone_raw=?,
+                years_exp=?, response_time=?, bio=?, gear=?, cover_url=?
+            WHERE id=?
+            """,
+            (name, spec, CATEGORY_LABELS[spec], city, area, phone_display, phone_raw, years, resp_time, bio, gear, cover, pid),
+        )
+        conn.execute("UPDATE users SET name=? WHERE id=?", (name, user["id"]))
+        updated = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, updated, include_details=True)}
+
+
+@app.post("/api/me/packages")
+def create_package(req: PackageReq, user: dict[str, Any] = Depends(require_photographer)):
+    import json
+    pid = user["photographer_id"]
+    with get_db() as conn:
+        if req.featured:
+            conn.execute("UPDATE packages SET featured = 0 WHERE photographer_id = ?", (pid,))
+        conn.execute(
+            "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
+            (pid, req.name.strip(), req.price_egp, req.duration.strip(), int(req.featured), json.dumps(req.features, ensure_ascii=False)),
+        )
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+@app.put("/api/me/packages/{pkg_id}")
+def update_package(pkg_id: int, req: PackageReq, user: dict[str, Any] = Depends(require_photographer)):
+    import json
+    pid = user["photographer_id"]
+    with get_db() as conn:
+        if req.featured:
+            conn.execute("UPDATE packages SET featured = 0 WHERE photographer_id = ?", (pid,))
+        res = conn.execute(
+            "UPDATE packages SET name=?, price_egp=?, duration=?, featured=?, features_json=? WHERE id=? AND photographer_id=?",
+            (req.name.strip(), req.price_egp, req.duration.strip(), int(req.featured), json.dumps(req.features, ensure_ascii=False), pkg_id, pid),
+        )
+        if res.rowcount == 0:
+            raise HTTPException(status_code=404, detail="الباقة غير موجودة")
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+@app.delete("/api/me/packages/{pkg_id}")
+def delete_package(pkg_id: int, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    with get_db() as conn:
+        conn.execute("DELETE FROM packages WHERE id = ? AND photographer_id = ?", (pkg_id, pid))
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+@app.post("/api/me/portfolio")
+def add_portfolio_photo(req: PortfolioAddReq, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at) VALUES (?, ?, ?, ?)",
+            (pid, req.image_url, req.title.strip() or "عمل جديد", now),
+        )
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+@app.delete("/api/me/portfolio/{item_id}")
+def delete_portfolio_photo(item_id: int, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    with get_db() as conn:
+        conn.execute("DELETE FROM portfolio_items WHERE id = ? AND photographer_id = ?", (item_id, pid))
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+@app.post("/api/me/availability")
+def set_availability(req: AvailabilityReq, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", req.date):
+        raise HTTPException(status_code=400, detail="تنسيق التاريخ يجب أن يكون YYYY-MM-DD")
+    with get_db() as conn:
+        if req.status == "available":
+            conn.execute("DELETE FROM availability WHERE photographer_id = ? AND date = ?", (pid, req.date))
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
+                (pid, req.date, req.note.strip() or "غير متاح"),
+            )
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+
+
+# ---- Admin Control Panel API ----
+def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="هذه اللوحة مخصصة لمدير الموقع فقط")
+    return user
+
+
+@app.get("/api/admin/overview")
+def admin_overview(user: dict[str, Any] = Depends(require_admin)):
+    with get_db() as conn:
+        stats = {
+            "users_count": conn.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+            "photographers_count": conn.execute("SELECT COUNT(*) FROM photographers").fetchone()[0],
+            "bookings_count": conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],
+            "pending_bookings": conn.execute("SELECT COUNT(*) FROM bookings WHERE status = 'pending'").fetchone()[0],
+            "reviews_count": conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0],
+        }
+        photographers = [
+            serialize_photographer(conn, r, include_details=False)
+            for r in conn.execute("SELECT * FROM photographers ORDER BY created_at DESC").fetchall()
+        ]
+        bookings = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT b.*, p.name AS photographer_name, p.phone_raw
+                FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+                ORDER BY b.id DESC
+                """
+            ).fetchall()
+        ]
+        reviews = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT r.id, r.photographer_id, p.name AS photographer_name, r.author, r.rating, r.comment, r.created_at
+                FROM reviews r JOIN photographers p ON p.id = r.photographer_id
+                ORDER BY r.id DESC
+                """
+            ).fetchall()
+        ]
+        return {"stats": stats, "photographers": photographers, "bookings": bookings, "reviews": reviews}
+
+
+@app.put("/api/admin/photographers/{photographer_id}/verify")
+def admin_toggle_verify(photographer_id: str, user: dict[str, Any] = Depends(require_admin)):
+    with get_db() as conn:
+        row = conn.execute("SELECT verified FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        new_val = 0 if row["verified"] else 1
+        conn.execute("UPDATE photographers SET verified = ? WHERE id = ?", (new_val, photographer_id))
+        return {"ok": True, "verified": bool(new_val)}
+
+
+@app.delete("/api/admin/photographers/{photographer_id}")
+def admin_delete_photographer(photographer_id: str, user: dict[str, Any] = Depends(require_admin)):
+    with get_db() as conn:
+        conn.execute("DELETE FROM photographers WHERE id = ?", (photographer_id,))
+        return {"ok": True}
+
+
+@app.delete("/api/admin/reviews/{review_id}")
+def admin_delete_review(review_id: int, user: dict[str, Any] = Depends(require_admin)):
+    with get_db() as conn:
+        conn.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
+        return {"ok": True}
+
+
+@app.put("/api/admin/bookings/{booking_id}/status")
+def admin_update_booking(booking_id: int, req: BookingStatusReq, user: dict[str, Any] = Depends(require_admin)):
+    if req.status not in ("pending", "confirmed", "completed", "cancelled"):
+        raise HTTPException(status_code=400, detail="حالة غير صالحة")
+    with get_db() as conn:
+        conn.execute("UPDATE bookings SET status = ? WHERE id = ?", (req.status, booking_id))
+        return {"ok": True, "status": req.status}
+
+
+# ---- Static Assets & SPA Serving ----
+app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="assets")
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
+
+@app.get("/download/kadr-app-release.apk")
+def download_apk():
+    candidates = [
+        BASE_DIR.parent / "kadr-app-release.apk",
+        BASE_DIR.parent / "kadr_flutter" / "build" / "app" / "outputs" / "flutter-apk" / "app-release.apk",
+    ]
+    for fp in candidates:
+        if fp.exists():
+            return FileResponse(
+                fp,
+                media_type="application/vnd.android.package-archive",
+                filename="kadr-app-release.apk",
+            )
+    raise HTTPException(status_code=404, detail="ملف APK غير موجود")
+
+
+@app.get("/")
+def serve_index():
+    return FileResponse(BASE_DIR / "index.html")
+
+
+@app.get("/{filename}")
+def serve_root_file(filename: str):
+    if filename in ("style.css", "app.js", "data.js", "manifest.json", "sw.js", "favicon.ico"):
+        fp = BASE_DIR / filename
+        if fp.exists():
+            return FileResponse(fp)
+    return FileResponse(BASE_DIR / "index.html")
+
+
+init_db()
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=4173)

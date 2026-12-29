@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.db
+uploads/*
+!uploads/.gitkeep
+build/
+.dart_tool/
+.gradle/
+android/.gradle/
+android/local.properties
+*.apk
+.DS_Store

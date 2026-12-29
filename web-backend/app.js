@@ -1,0 +1,1165 @@
+(() => {
+  const LS_TOKEN = "kadr_token_v2";
+  const LS_FAVS = "kadr_favorites_v2";
+  const LS_THEME_MODE = "kadr_dark_v2";
+
+  const CATEGORIES = [
+    { id: "all", label: "الكل" },
+    { id: "weddings", label: "أفراح ومناسبات" },
+    { id: "portrait", label: "بورتريه وفاشون" },
+    { id: "products", label: "منتجات وتجاري" },
+    { id: "family", label: "أطفال وعائلات" },
+    { id: "architecture", label: "عقارات ومعمار" },
+    { id: "events", label: "فعاليات وحفلات" }
+  ];
+
+  const CITIES = ["الكل", "القاهرة", "الجيزة", "الإسكندرية", "الساحل الشمالي", "شرم الشيخ", "المنصورة", "الرياض", "دبي"];
+
+  const STATUS_MAP = {
+    pending: { label: "قيد الانتظار", cls: "status-pending" },
+    confirmed: { label: "مؤكد", cls: "status-confirmed" },
+    completed: { label: "مكتمل", cls: "status-completed" },
+    cancelled: { label: "ملغي", cls: "status-cancelled" }
+  };
+
+  const ICONS = {
+    star: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`,
+    heart: (f) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="${f ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+    pin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
+    phone: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+    whatsapp: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`,
+    verified: `<svg class="verified-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 14.8 4.2l3.5-.1 1 3.4 2.9 2-1.1 3.3 1.1 3.3-2.9 2-1 3.4-3.5-.1L12 22l-2.8-2.2-3.5.1-1-3.4-2.9-2L2.9 11.2 1.8 7.9l2.9-2 1-3.4 3.5.1L12 2Zm-1.1 13.7 5.2-5.2-1.4-1.4-3.8 3.8-1.9-1.9-1.4 1.4 3.3 3.3Z"/></svg>`,
+    check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>`,
+    search: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+    copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
+    back: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>`,
+    clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
+    camera: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`
+  };
+
+  const state = {
+    view: "explore",
+    selectedId: null,
+    selectedProfile: null,
+    profileTab: "portfolio",
+    dashTab: "profile",
+    adminTab: "photographers",
+    query: "",
+    category: "all",
+    city: "الكل",
+    sort: "rating",
+    token: localStorage.getItem(LS_TOKEN) || "",
+    user: null,
+    photographers: [],
+    bookings: [],
+    dashData: null,
+    adminData: null,
+    favorites: new Set(JSON.parse(localStorage.getItem(LS_FAVS) || "[]")),
+    settings: {
+      brand_name: "كادر",
+      brand_subtitle: "منصة المصورين",
+      currency: "EGP",
+      theme: "bronze",
+      currencies: {
+        EGP: { code: "EGP", symbol: "ج.م", rate: 1.0 },
+        SAR: { code: "SAR", symbol: "ر.س", rate: 0.076 },
+        AED: { code: "AED", symbol: "د.إ", rate: 0.074 }
+      },
+      themes: {
+        bronze: { accent: "#b87c32", accent_dark: "#d9a056" },
+        emerald: { accent: "#1b7a5a", accent_dark: "#34b88a" },
+        sapphire: { accent: "#2557a7", accent_dark: "#5c92eb" },
+        terracotta: { accent: "#b2503b", accent_dark: "#e07b65" }
+      }
+    },
+    draftTheme: "bronze",
+    draftStars: 5,
+    bookingTarget: null,
+    lightboxItems: [],
+    lightboxIndex: 0
+  };
+
+  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  function currencyMeta() {
+    return state.settings.currencies?.[state.settings.currency] || { symbol: "ج.م", rate: 1 };
+  }
+
+  function convertPrice(egp) {
+    return Math.round((Number(egp) || 0) * currencyMeta().rate);
+  }
+
+  function fmtPricePlain(egp) {
+    return new Intl.NumberFormat("en-US").format(convertPrice(egp)) + " " + currencyMeta().symbol;
+  }
+
+  function fmtPriceHtml(egp) {
+    const val = new Intl.NumberFormat("en-US").format(convertPrice(egp));
+    return `<span class="ltr-num">${val}</span> ${esc(currencyMeta().symbol)}`;
+  }
+
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+    if (opts.body && !(opts.body instanceof FormData)) {
+      headers["Content-Type"] = "application/json";
+    }
+    const res = await fetch(path, {
+      ...opts,
+      headers,
+      body: opts.body instanceof FormData ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    let data = {};
+    try { data = await res.json(); } catch {}
+    if (!res.ok) throw new Error(data.detail || "حدث خطأ غير متوقع");
+    return data;
+  }
+
+  function applySettings() {
+    const isDark = document.documentElement.classList.contains("dark");
+    const theme = state.settings.themes?.[state.settings.theme] || { accent: "#b87c32", accent_dark: "#d9a056" };
+    document.documentElement.style.setProperty("--accent", isDark ? theme.accent_dark : theme.accent);
+    document.getElementById("brand-title-text").textContent = state.settings.brand_name || "كادر";
+    document.getElementById("brand-subtitle-text").textContent = state.settings.brand_subtitle || "منصة المصورين";
+    document.getElementById("footer-brand-name").textContent = state.settings.brand_name || "كادر";
+    document.getElementById("header-currency").value = state.settings.currency || "EGP";
+    document.title = `${state.settings.brand_name || "كادر"} — ${state.settings.brand_subtitle || "منصة المصورين"}`;
+  }
+
+  function syncChrome() {
+    applySettings();
+    document.getElementById("fav-count-badge").textContent = String(state.favorites.size);
+    document.getElementById("booking-count-badge").textContent = String(state.bookings.length);
+
+    const isPhotog = state.user?.role === "photographer";
+    const isAdmin = state.user?.role === "admin";
+    document.getElementById("nav-dashboard-btn").hidden = !isPhotog;
+    document.getElementById("nav-admin-btn").hidden = !isAdmin;
+    document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
+    document.getElementById("mob-auth-label").textContent = state.user ? "خروج" : "حسابي";
+
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === state.view && !state.selectedId);
+    });
+  }
+
+  async function loadInitial() {
+    try {
+      const s = await api("/api/settings");
+      state.settings = s;
+    } catch {}
+    if (state.token) {
+      try {
+        const res = await api("/api/auth/me");
+        state.user = res.user;
+        await loadBookings();
+      } catch {
+        state.token = "";
+        localStorage.removeItem(LS_TOKEN);
+      }
+    }
+    await loadPhotographers();
+    render();
+  }
+
+  async function loadPhotographers() {
+    const params = new URLSearchParams({
+      q: state.query,
+      category: state.category,
+      city: state.city,
+      sort: state.sort
+    });
+    const res = await api(`/api/photographers?${params.toString()}`);
+    state.photographers = res.photographers || [];
+  }
+
+  async function loadBookings() {
+    if (!state.token) { state.bookings = []; return; }
+    try {
+      const res = await api("/api/bookings");
+      state.bookings = res.bookings || [];
+    } catch { state.bookings = []; }
+  }
+
+  async function loadDashboard() {
+    if (state.user?.role !== "photographer") { state.dashData = null; return; }
+    const res = await api("/api/me/photographer");
+    state.dashData = res;
+    state.bookings = res.bookings || [];
+  }
+
+  function renderCard(p) {
+    const faved = state.favorites.has(p.id);
+    const wa = encodeURIComponent(`أهلاً ${p.name}، شفت شغلك وأسعارك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
+    return `
+      <article class="photographer-card">
+        <div class="card-media" data-open-profile="${esc(p.id)}">
+          <img src="${esc(p.cover)}" alt="${esc(p.name)}" loading="lazy" />
+          <div class="media-overlay-top">
+            <span class="media-tag">${esc(p.specialty_label)}</span>
+            <button type="button" class="fav-btn ${faved ? "active" : ""}" data-toggle-fav="${esc(p.id)}" aria-label="حفظ">${ICONS.heart(faved)}</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-head">
+            <div>
+              <h2 class="card-name" data-open-profile="${esc(p.id)}">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h2>
+              <div class="card-location">${ICONS.pin}<span>${esc(p.city)}${p.area ? " — " + esc(p.area) : ""}</span></div>
+            </div>
+            <div class="rating-pill">${ICONS.star}<span class="ltr-num">${Number(p.rating).toFixed(1)}</span><span class="rating-count">(${p.review_count})</span></div>
+          </div>
+          <p class="card-bio">${esc(p.bio)}</p>
+          <div class="card-info-row">
+            <div>
+              <span class="price-label">الأسعار تبدأ من</span>
+              <span class="price-value">${fmtPriceHtml(p.min_price_egp)}</span>
+            </div>
+            <a href="tel:+${esc(p.phone_raw)}" class="phone-mini ltr-num">${ICONS.phone}<span>${esc(p.phone_display)}</span></a>
+          </div>
+          <div class="card-footer">
+            <button type="button" class="btn btn-primary btn-sm" data-open-profile="${esc(p.id)}">البروفايل والأسعار</button>
+            <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" aria-label="واتساب">${ICONS.whatsapp}</a>
+            <button type="button" class="btn btn-outline btn-sm" data-copy-phone="${esc(p.phone_display)}" aria-label="نسخ">${ICONS.copy}</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderDirectory() {
+    const isFav = state.view === "favorites";
+    const list = isFav ? state.photographers.filter((p) => state.favorites.has(p.id)) : state.photographers;
+    const totalReviews = state.photographers.reduce((s, p) => s + p.review_count, 0);
+    const avg = state.photographers.length ? (state.photographers.reduce((s, p) => s + p.rating, 0) / state.photographers.length).toFixed(1) : "0.0";
+
+    document.getElementById("app-main").innerHTML = `
+      <section class="hero">
+        <div class="hero-layout">
+          <div>
+            <h1 class="hero-title">${isFav ? "المصورون في مفضلتك" : "اكتشف مصورك، قارن الأسعار، واحجز موعدك أونلاين"}</h1>
+            <p class="hero-desc">متصل مباشرة بقاعدة بيانات حقيقية (SQLite) — كل مصور ليه بروفايل، معرض أعمال، قائمة أسعار، رقم موبايل، تقييمات، ولوحة تحكم لإدارة باقاته ومواعيده.</p>
+          </div>
+          <div class="hero-stats">
+            <div class="stat-item"><span class="stat-value ltr-num">${state.photographers.length}</span><span class="stat-label">مصور مسجل</span></div>
+            <div class="stat-item"><span class="stat-value ltr-num">${avg} ★</span><span class="stat-label">متوسط التقييم</span></div>
+            <div class="stat-item"><span class="stat-value ltr-num">${totalReviews}</span><span class="stat-label">تقييم محفوظ</span></div>
+          </div>
+        </div>
+
+        <div class="filters-panel">
+          <div class="filters-top">
+            <div class="search-box">
+              ${ICONS.search}
+              <input id="search-input" type="search" class="input" placeholder="ابحث بالاسم، التخصص، المدينة..." value="${esc(state.query)}" />
+            </div>
+            <select id="city-filter" class="select">${CITIES.map((c) => `<option value="${esc(c)}" ${state.city === c ? "selected" : ""}>${c === "الكل" ? "كل المدن" : esc(c)}</option>`).join("")}</select>
+            <select id="sort-select" class="select">
+              <option value="rating" ${state.sort === "rating" ? "selected" : ""}>الأعلى تقييماً</option>
+              <option value="price-asc" ${state.sort === "price-asc" ? "selected" : ""}>الأقل سعراً</option>
+              <option value="price-desc" ${state.sort === "price-desc" ? "selected" : ""}>الأعلى سعراً</option>
+              <option value="exp" ${state.sort === "exp" ? "selected" : ""}>الأكثر خبرة</option>
+            </select>
+          </div>
+          <div class="category-strip">
+            ${CATEGORIES.map((c) => `<button type="button" class="chip ${state.category === c.id ? "active" : ""}" data-cat="${c.id}">${esc(c.label)}</button>`).join("")}
+          </div>
+        </div>
+      </section>
+
+      <div class="directory-meta">
+        <span>عرض ${list.length} مصور</span>
+        ${state.query || state.category !== "all" || state.city !== "الكل" ? `<button type="button" class="btn btn-outline btn-sm" id="reset-filters-btn">مسح التصفية</button>` : ""}
+      </div>
+
+      ${list.length
+        ? `<section class="cards-grid">${list.map(renderCard).join("")}</section>`
+        : `<div class="empty-state"><h3>${isFav ? "لسه ما حفظتش أي مصور" : "لا توجد نتائج مطابقة"}</h3><p>${isFav ? "اضغط على القلب لحفظ المصورين هنا." : "جرّب مسح التصفية."}</p></div>`}
+    `;
+
+    let searchTimer;
+    document.getElementById("search-input").addEventListener("input", (e) => {
+      state.query = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(async () => {
+        await loadPhotographers();
+        const pos = document.getElementById("search-input")?.selectionStart || 0;
+        renderDirectory();
+        const nx = document.getElementById("search-input");
+        if (nx) { nx.focus(); nx.setSelectionRange(pos, pos); }
+      }, 180);
+    });
+    document.getElementById("city-filter").addEventListener("change", async (e) => { state.city = e.target.value; await loadPhotographers(); renderDirectory(); });
+    document.getElementById("sort-select").addEventListener("change", async (e) => { state.sort = e.target.value; await loadPhotographers(); renderDirectory(); });
+    document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", async () => { state.category = b.dataset.cat; await loadPhotographers(); renderDirectory(); }));
+    document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.city = "الكل"; await loadPhotographers(); renderDirectory(); });
+    bindCardActions();
+  }
+
+  function renderProfile(p) {
+    const faved = state.favorites.has(p.id);
+    const wa = encodeURIComponent(`أهلاً ${p.name}، شفت بروفايلك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
+    const counts = [5, 4, 3, 2, 1].map((s) => ({ s, c: p.reviews.filter((r) => Math.round(r.rating) === s).length }));
+    const busyDates = (p.availability || []).filter((a) => a.status !== "available");
+
+    const portfolioHtml = `
+      <div class="gallery-grid">
+        ${(p.portfolio || []).map((it, i) => `
+          <button type="button" class="gallery-item" data-lb="${i}">
+            <img src="${esc(it.src)}" alt="${esc(it.title)}" loading="lazy" />
+            <span class="gallery-caption">${esc(it.title)}</span>
+          </button>
+        `).join("")}
+      </div>
+    `;
+
+    const pricingHtml = `
+      <div class="pricing-grid">
+        ${(p.packages || []).map((pk, i) => `
+          <article class="price-card ${pk.featured ? "featured" : ""}">
+            ${pk.featured ? `<span class="price-card-badge">الأكثر طلباً</span>` : ""}
+            <h3 style="margin:0;">${esc(pk.name)}</h3>
+            <div class="price-amount">${fmtPriceHtml(pk.price_egp)} <small>· ${esc(pk.duration)}</small></div>
+            <ul class="price-features">${(pk.features || []).map((f) => `<li>${ICONS.check}<span>${esc(f)}</span></li>`).join("")}</ul>
+            <button type="button" class="btn ${pk.featured ? "btn-accent" : "btn-primary"}" data-book-pkg="${i}">احجز هذه الباقة</button>
+          </article>
+        `).join("")}
+      </div>
+    `;
+
+    const availHtml = `
+      <div class="panel-card">
+        <h3 class="panel-title">مواعيد التوفر والأيام المشغولة</h3>
+        <p style="font-size:0.88rem; color:var(--text-secondary); margin:0 0 12px;">كل الأيام غير المدرجة أدناه متاحة للحجز الفوري. النظام يمنع الحجز المزدوج تلقائياً.</p>
+        ${busyDates.length
+          ? `<div class="avail-grid">${busyDates.map((a) => `<span class="avail-chip ${a.status === "booked" ? "booked" : "busy"}"><span class="ltr-num">${esc(a.date)}</span> · ${a.status === "booked" ? "محجوز" : "مشغول"} (${esc(a.note || "")})</span>`).join("")}</div>`
+          : `<span class="avail-chip open">كل الأيام القادمة متاحة للحجز!</span>`}
+      </div>
+    `;
+
+    const reviewsHtml = `
+      <div class="reviews-layout">
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="review-summary-card">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div class="big-rating ltr-num">${Number(p.rating).toFixed(1)}</div>
+              <div>
+                <div class="stars-row">${[1,2,3,4,5].map((s) => `<span style="opacity:${s <= Math.round(p.rating) ? 1 : 0.25}">${ICONS.star}</span>`).join("")}</div>
+                <div style="font-size:0.82rem; color:var(--text-muted);">بناءً على ${p.review_count} تقييم محفوظ</div>
+              </div>
+            </div>
+            <div class="rating-bars">
+              ${counts.map((c) => {
+                const pct = p.review_count ? Math.round((c.c / p.review_count) * 100) : 0;
+                return `<div class="rating-bar-row"><span>${c.s} نجوم</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div><span class="ltr-num">${c.c}</span></div>`;
+              }).join("")}
+            </div>
+          </div>
+
+          <form id="review-form" class="review-form-card">
+            <h3 style="margin:0 0 10px; font-size:1.02rem;">أضف تقييمك (يُحفظ في قاعدة البيانات)</h3>
+            <div class="form-field">
+              <div class="star-picker">${[1,2,3,4,5].map((s) => `<button type="button" class="star-pick-btn ${s <= state.draftStars ? "active" : ""}" data-star="${s}">★</button>`).join("")}</div>
+            </div>
+            <div class="form-field"><input id="rev-author" class="input" placeholder="اسمك" value="${esc(state.user?.name || "")}" required /></div>
+            <div class="form-field"><textarea id="rev-comment" rows="3" class="textarea" placeholder="رأيك في الشغل، المواعيد، والأسعار..." required></textarea></div>
+            <button type="submit" class="btn btn-accent" style="width:100%;">إرسال التقييم</button>
+          </form>
+        </div>
+        <div class="review-list">
+          ${(p.reviews || []).map((r) => `
+            <article class="review-item">
+              <div class="review-head">
+                <div><strong>${esc(r.author)}</strong><div class="stars-row" style="display:flex; margin-top:2px;">${[1,2,3,4,5].map((s) => `<span style="opacity:${s <= r.rating ? 1 : 0.2}">${ICONS.star}</span>`).join("")}</div></div>
+                <span class="ltr-num" style="font-size:0.78rem; color:var(--text-muted);">${esc(r.date)}</span>
+              </div>
+              <p style="margin:0; font-size:0.9rem; color:var(--text-secondary);">${esc(r.comment)}</p>
+            </article>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("app-main").innerHTML = `
+      <section class="profile-view">
+        <div class="profile-topbar">
+          <button type="button" class="btn btn-outline btn-sm" id="back-btn">${ICONS.back}<span>رجوع للمصورين</span></button>
+          <button type="button" class="btn btn-outline btn-sm" data-toggle-fav="${esc(p.id)}">${ICONS.heart(faved)}<span>${faved ? "محفوظ" : "حفظ"}</span></button>
+        </div>
+        <div class="profile-hero-grid">
+          <div class="profile-main-card">
+            <div class="profile-cover"><img src="${esc(p.cover)}" alt="${esc(p.name)}" /></div>
+            <div class="profile-info">
+              <div class="profile-title-row">
+                <h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h1>
+                <span class="profile-specialty">${esc(p.specialty_label)}</span>
+              </div>
+              <div class="profile-meta-list">
+                <span class="profile-meta-item">${ICONS.pin}${esc(p.city)}${p.area ? " — " + esc(p.area) : ""}</span>
+                <span class="profile-meta-item">${ICONS.clock}الرد ${esc(p.response_time)}</span>
+                <span class="profile-meta-item">${ICONS.camera}${p.years_exp} سنوات خبرة</span>
+              </div>
+              <p class="profile-bio">${esc(p.bio)}</p>
+              <div class="gear-list">${(p.gear || []).map((g) => `<span class="gear-tag ltr-num">${esc(g)}</span>`).join("")}</div>
+            </div>
+          </div>
+
+          <aside class="contact-card">
+            <div class="contact-rating-box">
+              <div>
+                <span style="font-size:0.78rem; color:var(--text-muted); font-weight:700;">التقييم العام</span>
+                <div class="stars-row" style="display:flex; margin-top:3px;">${[1,2,3,4,5].map((s) => `<span style="opacity:${s <= Math.round(p.rating) ? 1 : 0.25}">${ICONS.star}</span>`).join("")}</div>
+                <span style="font-size:0.78rem; color:var(--text-muted);">${p.review_count} تقييم</span>
+              </div>
+              <div class="big-rating ltr-num">${Number(p.rating).toFixed(1)}</div>
+            </div>
+            <div class="phone-box">
+              <div><span class="phone-box-label">رقم الموبايل</span><span class="phone-box-value ltr-num">${esc(p.phone_display)}</span></div>
+              <button type="button" class="icon-btn" data-copy-phone="${esc(p.phone_display)}">${ICONS.copy}</button>
+            </div>
+            <div class="contact-actions">
+              <a href="tel:+${esc(p.phone_raw)}" class="btn btn-primary">${ICONS.phone}<span>اتصال</span></a>
+              <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp">${ICONS.whatsapp}<span>واتساب</span></a>
+            </div>
+            <div class="quick-facts">
+              <div class="fact-cell"><strong>${fmtPriceHtml(p.min_price_egp)}</strong><span>يبدأ السعر</span></div>
+              <div class="fact-cell"><strong class="ltr-num">+${p.shoots_completed}</strong><span>جلسة منفّذة</span></div>
+            </div>
+          </aside>
+        </div>
+
+        <div class="tabs-bar">
+          <button type="button" class="tab-btn ${state.profileTab === "portfolio" ? "active" : ""}" data-ptab="portfolio">معرض الأعمال (${p.portfolio.length})</button>
+          <button type="button" class="tab-btn ${state.profileTab === "pricing" ? "active" : ""}" data-ptab="pricing">قائمة الأسعار (${p.packages.length})</button>
+          <button type="button" class="tab-btn ${state.profileTab === "availability" ? "active" : ""}" data-ptab="availability">مواعيد التوفر</button>
+          <button type="button" class="tab-btn ${state.profileTab === "reviews" ? "active" : ""}" data-ptab="reviews">التقييمات (${p.review_count})</button>
+        </div>
+
+        ${state.profileTab === "portfolio" ? portfolioHtml : state.profileTab === "pricing" ? pricingHtml : state.profileTab === "availability" ? availHtml : reviewsHtml}
+      </section>
+    `;
+
+    document.getElementById("back-btn").addEventListener("click", () => { state.selectedId = null; state.selectedProfile = null; render(); });
+    document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { state.profileTab = b.dataset.ptab; renderProfile(p); }));
+    document.querySelectorAll("[data-lb]").forEach((b) => b.addEventListener("click", () => {
+      state.lightboxItems = p.portfolio; state.lightboxIndex = Number(b.dataset.lb); openLightbox();
+    }));
+    document.querySelectorAll("[data-book-pkg]").forEach((b) => b.addEventListener("click", () => openBookingModal(p, p.packages[Number(b.dataset.bookPkg)])));
+    document.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", () => {
+      state.draftStars = Number(b.dataset.star);
+      document.querySelectorAll("[data-star]").forEach((x) => x.classList.toggle("active", Number(x.dataset.star) <= state.draftStars));
+    }));
+    document.getElementById("review-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api(`/api/photographers/${p.id}/reviews`, {
+          method: "POST",
+          body: { author: document.getElementById("rev-author").value.trim(), rating: state.draftStars, comment: document.getElementById("rev-comment").value.trim() }
+        });
+        state.selectedProfile = res.photographer;
+        state.draftStars = 5;
+        toast("تم حفظ تقييمك في قاعدة البيانات!");
+        await loadPhotographers();
+        renderProfile(res.photographer);
+      } catch (err) { toast(err.message); }
+    });
+    bindCardActions();
+  }
+
+  function renderBookings() {
+    if (!state.user) {
+      document.getElementById("app-main").innerHTML = `
+        <section class="hero"><h1 class="hero-title">الحجوزات</h1></section>
+        <div class="empty-state">
+          <h3>سجّل الدخول لمتابعة حجوزاتك أونلاين</h3>
+          <p>يمكنك التجربة فوراً بحساب العميل (أحمد) أو حساب المصور (يوسف).</p>
+          <button type="button" class="btn btn-accent" id="bk-login-btn">تسجيل الدخول</button>
+        </div>
+      `;
+      document.getElementById("bk-login-btn").addEventListener("click", () => openModal("auth-modal"));
+      return;
+    }
+    const isPhotog = state.user.role === "photographer";
+    document.getElementById("app-main").innerHTML = `
+      <section class="hero">
+        <h1 class="hero-title">${isPhotog ? "طلبات الحجز الواردة إليك" : "حجوزاتي"}</h1>
+        <p class="hero-desc">كل الحجوزات محفوظة في قاعدة البيانات مع منع الحجز المزدوج للأيام المؤكدة.</p>
+      </section>
+      ${state.bookings.length
+        ? `<section class="bookings-list">${state.bookings.map((b) => {
+            const st = STATUS_MAP[b.status] || STATUS_MAP.pending;
+            const wa = encodeURIComponent(`أهلاً، بخصوص حجز "${b.package_name}" (${fmtPricePlain(b.price_egp)}) يوم ${b.booking_date}.`);
+            return `
+              <article class="booking-card">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span class="status-pill ${st.cls}">${st.label}</span>
+                  <span class="ltr-num" style="font-size:0.78rem; color:var(--text-muted);">${esc(b.created_at)}</span>
+                </div>
+                <h2 style="margin:0; font-size:1.05rem;">${esc(isPhotog ? b.client_name : b.photographer_name)} — ${esc(b.package_name)}</h2>
+                <div style="font-size:0.88rem; color:var(--text-secondary);">
+                  <div>السعر: <strong>${fmtPriceHtml(b.price_egp)}</strong></div>
+                  <div>التاريخ: <strong class="ltr-num">${esc(b.booking_date)}</strong> ${b.location ? "· " + esc(b.location) : ""}</div>
+                  <div>الموبايل: <span class="ltr-num">${esc(b.client_phone)}</span></div>
+                  ${b.notes ? `<div>ملاحظات: ${esc(b.notes)}</div>` : ""}
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto; padding-top:8px;">
+                  ${isPhotog && b.status === "pending" ? `<button type="button" class="btn btn-accent btn-sm" data-bk-status="confirmed" data-bk-id="${b.id}">تأكيد الحجز</button>` : ""}
+                  ${isPhotog && b.status === "confirmed" ? `<button type="button" class="btn btn-outline btn-sm" data-bk-status="completed" data-bk-id="${b.id}">تم التنفيذ</button>` : ""}
+                  ${b.status !== "cancelled" && b.status !== "completed" ? `<button type="button" class="btn btn-danger btn-sm" data-bk-status="cancelled" data-bk-id="${b.id}">إلغاء</button>` : ""}
+                  <a href="https://wa.me/${esc(b.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">${ICONS.whatsapp}<span>واتساب</span></a>
+                </div>
+              </article>
+            `;
+          }).join("")}</section>`
+        : `<div class="empty-state"><h3>لا توجد حجوزات حتى الآن</h3><p>افتح بروفايل أي مصور واختر باقة لإرسال طلب حجز.</p></div>`}
+    `;
+    document.querySelectorAll("[data-bk-status]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await api(`/api/bookings/${btn.dataset.bkId}/status`, { method: "PUT", body: { status: btn.dataset.bkStatus } });
+          toast("تم تحديث حالة الحجز!");
+          await loadBookings();
+          if (state.dashData) await loadDashboard();
+          render();
+        } catch (err) { toast(err.message); }
+      });
+    });
+  }
+
+  function renderDashboard() {
+    if (!state.user || state.user.role !== "photographer") {
+      document.getElementById("app-main").innerHTML = `
+        <section class="hero"><h1 class="hero-title">لوحة تحكم المصور</h1></section>
+        <div class="empty-state">
+          <h3>سجّل الدخول بحساب مصور لإدارة بروفايلك</h3>
+          <p>يمكنك تجربة لوحة التحكم فوراً بحساب يوسف المنصوري (أو إنشاء حساب مصور جديد مجاناً).</p>
+          <button type="button" class="btn btn-accent" id="dash-login-btn">دخول كمصور</button>
+        </div>
+      `;
+      document.getElementById("dash-login-btn").addEventListener("click", () => openModal("auth-modal"));
+      return;
+    }
+    const d = state.dashData;
+    if (!d) {
+      document.getElementById("app-main").innerHTML = `<div class="empty-state"><p>جاري تحميل بيانات لوحة التحكم...</p></div>`;
+      return;
+    }
+    const p = d.photographer;
+    const pendingCount = (d.bookings || []).filter((b) => b.status === "pending").length;
+
+    const profilePane = `
+      <form id="dash-profile-form" class="panel-card">
+        <h2 class="panel-title">بيانات البروفايل الأساسية</h2>
+        <div class="form-grid">
+          <div class="form-field"><label>الاسم / الاستوديو</label><input id="dp-name" class="input" value="${esc(p.name)}" required /></div>
+          <div class="form-field"><label>رقم الموبايل</label><input id="dp-phone" class="input ltr-num" value="${esc(p.phone_display)}" required /></div>
+          <div class="form-field"><label>التخصص</label><select id="dp-spec" class="select">${CATEGORIES.filter((c) => c.id !== "all").map((c) => `<option value="${c.id}" ${p.specialty === c.id ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></div>
+          <div class="form-field"><label>المدينة</label><select id="dp-city" class="select">${CITIES.filter((c) => c !== "الكل").map((c) => `<option value="${esc(c)}" ${p.city === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+          <div class="form-field"><label>المنطقة</label><input id="dp-area" class="input" value="${esc(p.area)}" /></div>
+          <div class="form-field"><label>سنوات الخبرة</label><input id="dp-exp" type="number" min="0" class="input ltr-num" value="${p.years_exp}" /></div>
+        </div>
+        <div class="form-field"><label>النبذة التعريفية</label><textarea id="dp-bio" rows="3" class="textarea">${esc(p.bio)}</textarea></div>
+        <div class="form-field"><label>المعدات (مفصولة بفاصلة)</label><input id="dp-gear" class="input ltr-num" value="${esc((p.gear || []).join(", "))}" /></div>
+        <button type="submit" class="btn btn-accent">حفظ التعديلات</button>
+      </form>
+    `;
+
+    const packagesPane = `
+      <div class="panel-card">
+        <h2 class="panel-title">إضافة باقة سعرية جديدة</h2>
+        <form id="dash-add-pkg-form">
+          <div class="form-grid">
+            <div class="form-field"><label>اسم الباقة</label><input id="np-name" class="input" required placeholder="مثال: باقة خطوبة" /></div>
+            <div class="form-field"><label>السعر بالجنيه المصري (يُحوّل تلقائياً)</label><input id="np-price" type="number" min="100" step="50" class="input ltr-num" required value="3000" /></div>
+            <div class="form-field"><label>المدة</label><input id="np-dur" class="input" value="3 ساعات" /></div>
+            <div class="form-field" style="justify-content:center;"><label style="display:flex; align-items:center; gap:6px;"><input id="np-feat" type="checkbox" /> تمييز كـ "الأكثر طلباً"</label></div>
+          </div>
+          <div class="form-field"><label>المميزات (ميزة في كل سطر)</label><textarea id="np-features" rows="3" class="textarea" placeholder="50 صورة معدلة&#10;تسليم خلال 3 أيام"></textarea></div>
+          <button type="submit" class="btn btn-accent">+ إضافة الباقة</button>
+        </form>
+      </div>
+      <div class="pricing-grid">
+        ${(p.packages || []).map((pk) => `
+          <article class="price-card ${pk.featured ? "featured" : ""}">
+            ${pk.featured ? `<span class="price-card-badge">الأكثر طلباً</span>` : ""}
+            <h3 style="margin:0;">${esc(pk.name)}</h3>
+            <div class="price-amount">${fmtPriceHtml(pk.price_egp)} <small>· ${esc(pk.duration)}</small></div>
+            <ul class="price-features">${(pk.features || []).map((f) => `<li>${ICONS.check}<span>${esc(f)}</span></li>`).join("")}</ul>
+            <button type="button" class="btn btn-danger btn-sm" data-del-pkg="${pk.id}">حذف الباقة</button>
+          </article>
+        `).join("")}
+      </div>
+    `;
+
+    const photosPane = `
+      <div class="panel-card">
+        <h2 class="panel-title">رفع صورة حقيقية إلى معرض أعمالك</h2>
+        <form id="dash-upload-form" class="form-grid" style="align-items:end;">
+          <div class="form-field" style="margin:0;"><label>اختر الصورة (JPG / PNG / WebP)</label><input id="up-file" type="file" accept="image/*" class="input" required /></div>
+          <div class="form-field" style="margin:0;"><label>عنوان الصورة</label><input id="up-title" class="input" placeholder="مثال: جلسة تصوير في القاهرة" /></div>
+          <button type="submit" class="btn btn-accent">رفع الصورة للسيرفر</button>
+        </form>
+        <div class="dash-portfolio-grid">
+          ${(p.portfolio || []).map((it) => `
+            <div class="dash-photo-tile">
+              <img src="${esc(it.src)}" alt="${esc(it.title)}" />
+              <button type="button" class="dash-photo-del" data-del-photo="${it.id}" title="حذف الصورة">✕</button>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    const availPane = `
+      <div class="panel-card">
+        <h2 class="panel-title">إدارة مواعيد التوفر</h2>
+        <form id="dash-avail-form" style="display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-bottom:16px;">
+          <div class="form-field" style="margin:0;"><label>التاريخ</label><input id="av-date" type="date" class="input" required /></div>
+          <div class="form-field" style="margin:0; flex:1; min-width:160px;"><label>ملاحظة</label><input id="av-note" class="input" placeholder="مثال: حجز خارجي أو إجازة" /></div>
+          <button type="submit" class="btn btn-accent">إغلاق اليوم (مشغول)</button>
+        </form>
+        <div class="avail-grid">
+          ${(p.availability || []).map((a) => `
+            <span class="avail-chip ${a.status === "booked" ? "booked" : "busy"}">
+              <span class="ltr-num">${esc(a.date)}</span> · ${esc(a.note || a.status)}
+              ${a.status !== "booked" ? `<button type="button" data-open-date="${esc(a.date)}" style="border:0; background:none; color:inherit; font-weight:800; padding:0 3px;" title="فتح اليوم">✕</button>` : ""}
+            </span>
+          `).join("") || `<span class="avail-chip open">كل الأيام متاحة حالياً</span>`}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("app-main").innerHTML = `
+      <section class="hero">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <div>
+            <h1 class="hero-title">لوحة تحكم المصور — ${esc(p.name)}</h1>
+            <p class="hero-desc">عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة بروفايلي العام</button>
+        </div>
+      </section>
+
+      <div class="dash-stats">
+        <div class="dash-stat"><strong class="ltr-num">${Number(p.rating).toFixed(1)} ★</strong><span>تقييمك العام (${p.review_count})</span></div>
+        <div class="dash-stat"><strong class="ltr-num">${p.packages.length}</strong><span>الباقات المنشورة</span></div>
+        <div class="dash-stat"><strong class="ltr-num">${p.portfolio.length}</strong><span>صور المعرض</span></div>
+        <div class="dash-stat"><strong class="ltr-num">${pendingCount}</strong><span>حجوزات بانتظار التأكيد</span></div>
+      </div>
+
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn ${state.dashTab === "profile" ? "active" : ""}" data-dtab="profile">البيانات الأساسية</button>
+        <button type="button" class="tab-btn ${state.dashTab === "packages" ? "active" : ""}" data-dtab="packages">الباقات والأسعار</button>
+        <button type="button" class="tab-btn ${state.dashTab === "photos" ? "active" : ""}" data-dtab="photos">رفع وإدارة الصور</button>
+        <button type="button" class="tab-btn ${state.dashTab === "availability" ? "active" : ""}" data-dtab="availability">مواعيد التوفر</button>
+      </div>
+
+      ${state.dashTab === "profile" ? profilePane : state.dashTab === "packages" ? packagesPane : state.dashTab === "photos" ? photosPane : availPane}
+    `;
+
+    document.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => { state.dashTab = b.dataset.dtab; renderDashboard(); }));
+    document.querySelector("[data-open-profile]")?.addEventListener("click", async () => { await openProfile(p.id); });
+
+    document.getElementById("dash-profile-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/me/photographer", {
+          method: "PUT",
+          body: {
+            name: document.getElementById("dp-name").value.trim(),
+            phone: document.getElementById("dp-phone").value.trim(),
+            specialty: document.getElementById("dp-spec").value,
+            city: document.getElementById("dp-city").value,
+            area: document.getElementById("dp-area").value.trim(),
+            years_exp: Number(document.getElementById("dp-exp").value) || 1,
+            bio: document.getElementById("dp-bio").value.trim(),
+            gear: document.getElementById("dp-gear").value.split(",").map((x) => x.trim()).filter(Boolean)
+          }
+        });
+        state.dashData.photographer = res.photographer;
+        state.user.name = res.photographer.name;
+        await loadPhotographers();
+        toast("تم حفظ بيانات بروفايلك بنجاح!");
+        syncChrome();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("dash-add-pkg-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const features = document.getElementById("np-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
+        const res = await api("/api/me/packages", {
+          method: "POST",
+          body: {
+            name: document.getElementById("np-name").value.trim(),
+            price_egp: Number(document.getElementById("np-price").value) || 1000,
+            duration: document.getElementById("np-dur").value.trim(),
+            featured: document.getElementById("np-feat").checked,
+            features
+          }
+        });
+        state.dashData.photographer = res.photographer;
+        await loadPhotographers();
+        toast("تم إضافة الباقة بنجاح!");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.querySelectorAll("[data-del-pkg]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        const res = await api(`/api/me/packages/${b.dataset.delPkg}`, { method: "DELETE" });
+        state.dashData.photographer = res.photographer;
+        await loadPhotographers();
+        toast("تم حذف الباقة");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    }));
+
+    document.getElementById("dash-upload-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const file = document.getElementById("up-file").files?.[0];
+      if (!file) return;
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const up = await api("/api/upload", { method: "POST", body: fd });
+        const title = document.getElementById("up-title").value.trim() || "صورة جديدة";
+        const res = await api("/api/me/portfolio", { method: "POST", body: { image_url: up.url, title } });
+        state.dashData.photographer = res.photographer;
+        toast("تم رفع الصورة وحفظها على السيرفر!");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.querySelectorAll("[data-del-photo]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        const res = await api(`/api/me/portfolio/${b.dataset.delPhoto}`, { method: "DELETE" });
+        state.dashData.photographer = res.photographer;
+        toast("تم حذف الصورة");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    }));
+
+    document.getElementById("dash-avail-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/me/availability", {
+          method: "POST",
+          body: { date: document.getElementById("av-date").value, status: "busy", note: document.getElementById("av-note").value.trim() }
+        });
+        state.dashData.photographer = res.photographer;
+        toast("تم تحديث مواعيد التوفر!");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.querySelectorAll("[data-open-date]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/me/availability", { method: "POST", body: { date: b.dataset.openDate, status: "available" } });
+        state.dashData.photographer = res.photographer;
+        toast("تم فتح اليوم للحجز");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    }));
+  }
+
+  async function loadAdmin() {
+    if (state.user?.role !== "admin") { state.adminData = null; return; }
+    state.adminData = await api("/api/admin/overview");
+  }
+
+  function renderAdmin() {
+    if (!state.user || state.user.role !== "admin") {
+      document.getElementById("app-main").innerHTML = `
+        <section class="hero"><h1 class="hero-title">لوحة تحكم الإدارة</h1></section>
+        <div class="empty-state">
+          <h3>سجّل الدخول بحساب مدير الموقع</h3>
+          <p>تحكم كامل في توثيق وحذف المصورين، متابعة الحجوزات، وحذف التقييمات المخالفة.</p>
+          <button type="button" class="btn btn-accent" id="adm-login-btn">دخول كمدير</button>
+        </div>
+      `;
+      document.getElementById("adm-login-btn").addEventListener("click", () => openModal("auth-modal"));
+      return;
+    }
+    const d = state.adminData;
+    if (!d) {
+      document.getElementById("app-main").innerHTML = `<div class="empty-state"><p>جاري تحميل بيانات الإدارة...</p></div>`;
+      return;
+    }
+    const s = d.stats;
+
+    const photographersPane = `
+      <div class="bookings-list">
+        ${d.photographers.map((p) => `
+          <article class="booking-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${esc(p.name)} ${p.verified ? ICONS.verified : ""}</strong>
+              <span class="status-pill ${p.verified ? "status-confirmed" : "status-pending"}">${p.verified ? "موثّق" : "غير موثّق"}</span>
+            </div>
+            <div style="font-size:0.86rem; color:var(--text-secondary);">
+              <div>${esc(p.specialty_label)} · ${esc(p.city)}</div>
+              <div>الموبايل: <span class="ltr-num">${esc(p.phone_display)}</span> · التقييم: ${p.rating} ★ (${p.review_count})</div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto;">
+              <button type="button" class="btn btn-accent btn-sm" data-adm-verify="${esc(p.id)}">${p.verified ? "إلغاء التوثيق" : "توثيق المصور"}</button>
+              <button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة</button>
+              <button type="button" class="btn btn-danger btn-sm" data-adm-del-p="${esc(p.id)}">حذف</button>
+            </div>
+          </article>
+        `).join("")}
+      </div>
+    `;
+
+    const bookingsPane = `
+      <div class="bookings-list">
+        ${d.bookings.map((b) => {
+          const st = STATUS_MAP[b.status] || STATUS_MAP.pending;
+          return `
+            <article class="booking-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="status-pill ${st.cls}">${st.label}</span>
+                <span class="ltr-num" style="font-size:0.78rem; color:var(--text-muted);">${esc(b.booking_date)}</span>
+              </div>
+              <strong>${esc(b.client_name)} ← ${esc(b.photographer_name)}</strong>
+              <div style="font-size:0.85rem; color:var(--text-secondary);">${esc(b.package_name)} · ${fmtPriceHtml(b.price_egp)}</div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${b.status !== "confirmed" ? `<button type="button" class="btn btn-accent btn-sm" data-adm-bk="${b.id}" data-adm-st="confirmed">تأكيد</button>` : ""}
+                ${b.status !== "completed" ? `<button type="button" class="btn btn-outline btn-sm" data-adm-bk="${b.id}" data-adm-st="completed">إكمال</button>` : ""}
+                ${b.status !== "cancelled" ? `<button type="button" class="btn btn-danger btn-sm" data-adm-bk="${b.id}" data-adm-st="cancelled">إلغاء</button>` : ""}
+              </div>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `;
+
+    const reviewsPane = `
+      <div class="review-list">
+        ${d.reviews.map((r) => `
+          <article class="review-item" style="display:flex; justify-content:space-between; align-items:start; gap:12px;">
+            <div>
+              <strong>${esc(r.author)}</strong> على <span>${esc(r.photographer_name)}</span> · <span class="ltr-num">${r.rating} ★</span>
+              <p style="margin:4px 0 0; font-size:0.88rem; color:var(--text-secondary);">${esc(r.comment)}</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" data-adm-del-r="${r.id}">حذف</button>
+          </article>
+        `).join("")}
+      </div>
+    `;
+
+    document.getElementById("app-main").innerHTML = `
+      <section class="hero">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <div>
+            <h1 class="hero-title">لوحة تحكم مدير المنصة</h1>
+            <p class="hero-desc">تحكم كامل في المصورين، شارة التوثيق، الحجوزات، التقييمات، وهوية الموقع.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="adm-open-settings">تغيير الاسم والألوان والعملة</button>
+        </div>
+      </section>
+
+      <div class="dash-stats">
+        <div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></div>
+        <div class="dash-stat"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></div>
+        <div class="dash-stat"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></div>
+        <div class="dash-stat"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></div>
+      </div>
+
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers">المصورون (${d.photographers.length})</button>
+        <button type="button" class="tab-btn ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings">كل الحجوزات (${d.bookings.length})</button>
+        <button type="button" class="tab-btn ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews">مراقبة التقييمات (${d.reviews.length})</button>
+      </div>
+
+      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : reviewsPane}
+    `;
+
+    document.getElementById("adm-open-settings").addEventListener("click", () => document.getElementById("open-settings-btn").click());
+    document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => { state.adminTab = b.dataset.atab; renderAdmin(); }));
+    document.querySelectorAll("[data-adm-verify]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/photographers/${b.dataset.admVerify}/verify`, { method: "PUT" });
+      await loadAdmin(); await loadPhotographers(); toast("تم تحديث حالة التوثيق"); renderAdmin();
+    }));
+    document.querySelectorAll("[data-adm-del-p]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/photographers/${b.dataset.admDelP}`, { method: "DELETE" });
+      await loadAdmin(); await loadPhotographers(); toast("تم حذف المصور"); renderAdmin();
+    }));
+    document.querySelectorAll("[data-adm-del-r]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/reviews/${b.dataset.admDelR}`, { method: "DELETE" });
+      await loadAdmin(); await loadPhotographers(); toast("تم حذف التقييم"); renderAdmin();
+    }));
+    document.querySelectorAll("[data-adm-bk]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/bookings/${b.dataset.admBk}/status`, { method: "PUT", body: { status: b.dataset.admSt } });
+      await loadAdmin(); toast("تم تحديث حالة الحجز"); renderAdmin();
+    }));
+    bindCardActions();
+  }
+
+  async function openProfile(id) {
+    try {
+      const res = await api(`/api/photographers/${id}`);
+      state.selectedId = id;
+      state.selectedProfile = res.photographer;
+      state.profileTab = "portfolio";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      render();
+    } catch (err) { toast(err.message); }
+  }
+
+  function bindCardActions() {
+    document.querySelectorAll("[data-open-profile]").forEach((el) => el.addEventListener("click", () => openProfile(el.dataset.openProfile)));
+    document.querySelectorAll("[data-toggle-fav]").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.toggleFav;
+      if (state.favorites.has(id)) { state.favorites.delete(id); toast("تمت الإزالة من المفضلة"); }
+      else { state.favorites.add(id); toast("تم الحفظ في المفضلة"); }
+      localStorage.setItem(LS_FAVS, JSON.stringify([...state.favorites]));
+      render();
+    }));
+    document.querySelectorAll("[data-copy-phone]").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const phone = btn.dataset.copyPhone;
+      navigator.clipboard?.writeText(phone).then(() => toast(`تم نسخ الرقم: ${phone}`)).catch(() => toast(phone));
+    }));
+  }
+
+  function openModal(id) { document.getElementById(id).hidden = false; document.body.style.overflow = "hidden"; }
+  function closeModal(id) { document.getElementById(id).hidden = true; document.body.style.overflow = ""; }
+
+  function openBookingModal(p, pkg) {
+    state.bookingTarget = { p, pkg };
+    document.getElementById("booking-summary-box").innerHTML = `
+      <div><span class="price-label">المصور</span><strong>${esc(p.name)}</strong></div>
+      <div><span class="price-label">الباقة</span><strong>${esc(pkg.name)}</strong></div>
+      <div><span class="price-label">السعر</span><strong>${fmtPriceHtml(pkg.price_egp)}</strong></div>
+    `;
+    document.getElementById("bk-client").value = state.user?.name || "";
+    document.getElementById("bk-phone").value = state.user?.phone || "";
+    const d = new Date(); d.setDate(d.getDate() + 5);
+    const dEl = document.getElementById("bk-date");
+    dEl.value = d.toISOString().slice(0, 10);
+    checkBusyDate(dEl.value);
+    openModal("booking-modal");
+  }
+
+  function checkBusyDate(dt) {
+    const busy = (state.bookingTarget?.p?.availability || []).some((a) => a.date === dt && a.status !== "available");
+    document.getElementById("bk-date-warning").hidden = !busy;
+  }
+
+  function openLightbox() {
+    const it = state.lightboxItems[state.lightboxIndex];
+    if (!it) return;
+    document.getElementById("lightbox-img").src = it.src;
+    document.getElementById("lightbox-caption").textContent = it.title;
+    document.getElementById("lightbox-counter").textContent = `${state.lightboxIndex + 1} / ${state.lightboxItems.length}`;
+    document.getElementById("lightbox").hidden = false;
+  }
+
+  function render() {
+    syncChrome();
+    if (state.selectedId && state.selectedProfile) { renderProfile(state.selectedProfile); return; }
+    if (state.view === "bookings") renderBookings();
+    else if (state.view === "dashboard") renderDashboard();
+    else if (state.view === "admin") renderAdmin();
+    else renderDirectory();
+  }
+
+  function initEvents() {
+    document.getElementById("reg-spec").innerHTML = CATEGORIES.filter((c) => c.id !== "all").map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join("");
+    document.getElementById("reg-city").innerHTML = CITIES.filter((c) => c !== "الكل").map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+
+    document.getElementById("reg-role").addEventListener("change", (e) => {
+      document.getElementById("reg-photographer-fields").hidden = e.target.value !== "photographer";
+    });
+    document.getElementById("auth-tab-login").addEventListener("click", () => {
+      document.getElementById("auth-tab-login").classList.add("active");
+      document.getElementById("auth-tab-register").classList.remove("active");
+      document.getElementById("login-pane").hidden = false;
+      document.getElementById("register-form").hidden = true;
+    });
+    document.getElementById("auth-tab-register").addEventListener("click", () => {
+      document.getElementById("auth-tab-register").classList.add("active");
+      document.getElementById("auth-tab-login").classList.remove("active");
+      document.getElementById("login-pane").hidden = true;
+      document.getElementById("register-form").hidden = false;
+    });
+
+    async function doLogin(email, password) {
+      const res = await api("/api/auth/login", { method: "POST", body: { email, password } });
+      state.token = res.token;
+      state.user = res.user;
+      localStorage.setItem(LS_TOKEN, res.token);
+      closeModal("auth-modal");
+      await loadBookings();
+      if (state.user.role === "photographer") {
+        await loadDashboard();
+        state.view = "dashboard";
+      } else if (state.user.role === "admin") {
+        await loadAdmin();
+        state.view = "admin";
+      }
+      toast(`أهلاً بك يا ${state.user.name}!`);
+      render();
+    }
+
+    document.getElementById("demo-admin-btn").addEventListener("click", () => doLogin("admin@kadr.demo", "admin123").catch((e) => toast(e.message)));
+    document.getElementById("demo-photographer-btn").addEventListener("click", () => doLogin("youssef@kadr.demo", "123456").catch((e) => toast(e.message)));
+    document.getElementById("demo-client-btn").addEventListener("click", () => doLogin("client@kadr.demo", "123456").catch((e) => toast(e.message)));
+    document.getElementById("login-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      doLogin(document.getElementById("login-email").value.trim(), document.getElementById("login-password").value).catch((err) => toast(err.message));
+    });
+
+    document.getElementById("register-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/auth/register", {
+          method: "POST",
+          body: {
+            role: document.getElementById("reg-role").value,
+            name: document.getElementById("reg-name").value.trim(),
+            email: document.getElementById("reg-email").value.trim(),
+            password: document.getElementById("reg-password").value,
+            phone: document.getElementById("reg-phone").value.trim(),
+            specialty: document.getElementById("reg-spec").value,
+            city: document.getElementById("reg-city").value,
+            area: document.getElementById("reg-area").value.trim(),
+            basic_price_egp: Number(document.getElementById("reg-basic-price").value) || 2000,
+            bio: document.getElementById("reg-bio").value.trim()
+          }
+        });
+        state.token = res.token;
+        state.user = res.user;
+        localStorage.setItem(LS_TOKEN, res.token);
+        closeModal("auth-modal");
+        await loadPhotographers();
+        if (state.user.role === "photographer") { await loadDashboard(); state.view = "dashboard"; }
+        toast("تم إنشاء حسابك وحفظه في قاعدة البيانات!");
+        render();
+      } catch (err) { toast(err.message); }
+    });
+
+    async function handleAuthClick() {
+      if (state.user) {
+        try { await api("/api/auth/logout", { method: "POST" }); } catch {}
+        state.token = ""; state.user = null; state.dashData = null; state.bookings = [];
+        localStorage.removeItem(LS_TOKEN);
+        state.view = "explore";
+        toast("تم تسجيل الخروج");
+        render();
+      } else {
+        openModal("auth-modal");
+      }
+    }
+    document.getElementById("header-auth-btn").addEventListener("click", handleAuthClick);
+    document.getElementById("mob-auth-btn").addEventListener("click", handleAuthClick);
+
+    document.getElementById("header-currency").addEventListener("change", async (e) => {
+      try {
+        state.settings = await api("/api/settings", { method: "PUT", body: { currency: e.target.value } });
+        toast("تم تحديث العملة");
+        render();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("open-settings-btn").addEventListener("click", () => {
+      document.getElementById("set-brand-name").value = state.settings.brand_name || "كادر";
+      document.getElementById("set-brand-sub").value = state.settings.brand_subtitle || "منصة المصورين";
+      document.getElementById("set-currency").value = state.settings.currency || "EGP";
+      state.draftTheme = state.settings.theme || "bronze";
+      document.querySelectorAll(".swatch-btn").forEach((s) => s.classList.toggle("active", s.dataset.themeId === state.draftTheme));
+      openModal("settings-modal");
+    });
+    document.querySelectorAll(".swatch-btn").forEach((s) => s.addEventListener("click", () => {
+      state.draftTheme = s.dataset.themeId;
+      document.querySelectorAll(".swatch-btn").forEach((x) => x.classList.toggle("active", x.dataset.themeId === state.draftTheme));
+    }));
+    document.getElementById("settings-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        state.settings = await api("/api/settings", {
+          method: "PUT",
+          body: {
+            brand_name: document.getElementById("set-brand-name").value.trim(),
+            brand_subtitle: document.getElementById("set-brand-sub").value.trim(),
+            currency: document.getElementById("set-currency").value,
+            theme: state.draftTheme
+          }
+        });
+        closeModal("settings-modal");
+        toast("تم حفظ الهوية والألوان والعملة في قاعدة البيانات!");
+        render();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("bk-date").addEventListener("change", (e) => checkBusyDate(e.target.value));
+    document.getElementById("booking-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.bookingTarget) return;
+      const { p, pkg } = state.bookingTarget;
+      try {
+        await api("/api/bookings", {
+          method: "POST",
+          body: {
+            photographer_id: p.id,
+            package_id: pkg.id,
+            package_name: pkg.name,
+            price_egp: pkg.price_egp,
+            client_name: document.getElementById("bk-client").value.trim(),
+            client_phone: document.getElementById("bk-phone").value.trim(),
+            booking_date: document.getElementById("bk-date").value,
+            location: document.getElementById("bk-location").value.trim(),
+            notes: document.getElementById("bk-notes").value.trim()
+          }
+        });
+        closeModal("booking-modal");
+        await loadBookings();
+        toast("تم إرسال وحفظ طلب الحجز أونلاين!");
+        syncChrome();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal(b.dataset.closeModal)));
+    document.querySelectorAll(".modal-backdrop").forEach((bg) => bg.addEventListener("click", (e) => { if (e.target === bg) closeModal(bg.id); }));
+
+    document.getElementById("brand-home-btn").addEventListener("click", () => { state.view = "explore"; state.selectedId = null; render(); });
+    document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {
+      state.view = b.dataset.view; state.selectedId = null; state.selectedProfile = null;
+      if (state.view === "dashboard" && state.user?.role === "photographer") await loadDashboard();
+      if (state.view === "admin" && state.user?.role === "admin") await loadAdmin();
+      if (state.view === "bookings" && state.user) await loadBookings();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      render();
+    }));
+
+    document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+      const dark = !document.documentElement.classList.contains("dark");
+      document.documentElement.classList.toggle("dark", dark);
+      document.getElementById("theme-icon-moon").hidden = dark;
+      document.getElementById("theme-icon-sun").hidden = !dark;
+      localStorage.setItem(LS_THEME_MODE, dark ? "dark" : "light");
+      applySettings();
+    });
+
+    document.getElementById("lightbox-close").addEventListener("click", () => { document.getElementById("lightbox").hidden = true; });
+    document.getElementById("lightbox-prev").addEventListener("click", () => { state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxItems.length) % state.lightboxItems.length; openLightbox(); });
+    document.getElementById("lightbox-next").addEventListener("click", () => { state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxItems.length; openLightbox(); });
+  }
+
+  if (localStorage.getItem(LS_THEME_MODE) === "dark") {
+    document.documentElement.classList.add("dark");
+    document.getElementById("theme-icon-moon").hidden = true;
+    document.getElementById("theme-icon-sun").hidden = false;
+  }
+
+  initEvents();
+  loadInitial();
+})();
