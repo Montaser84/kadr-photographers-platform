@@ -968,9 +968,9 @@ def test_session_survives_tab_navigation_for_every_role():
     # Logged-in non-photographer gets a clear message, not a login prompt.
     assert "انت مسجل دخول بالفعل" in app_js
     assert "جلستك كما هي ولم يتم تسجيل خروجك" in app_js
-    # Photographer dashboard tab stays in place for everyone.
-    assert 'getElementById("mob-dashboard-btn").hidden = false' in app_js
-    assert 'getElementById("nav-dashboard-btn").hidden = false' in app_js
+    # Photographer dashboard stays for non-staff; staff get admin instead.
+    assert 'getElementById("mob-dashboard-btn").hidden = isAdmin' in app_js
+    assert 'getElementById("mob-admin-btn").hidden = !isAdmin' in app_js
     assert "إنشاء بروفايل مصور لحسابك" in app_js
     # Session token cleared only on explicit 401, not on network errors.
     assert "err.status === 401" in app_js
@@ -979,7 +979,7 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
 
 
-def test_owner_and_client_create_photographer_profile_same_account():
+def test_client_creates_profile_and_staff_cannot():
     # Client: creates a linked profile without a second account/session.
     headers = auth(login("client@kadr.demo", "123456"))
     before = client.get("/api/auth/me", headers=headers).json()["user"]
@@ -1014,228 +1014,57 @@ def test_owner_and_client_create_photographer_profile_same_account():
         headers=admin_headers,
         json={"specialty": "weddings", "country": "EG", "city": "الجيزة"},
     )
-    assert made.status_code == 200, made.text
-    assert made.json()["user"]["admin_role"] == admin_before["admin_role"]
-    assert "settings" in made.json()["user"]["permissions"]
-    assert client.get("/api/me/photographer", headers=admin_headers).status_code == 200
+    # Staff accounts are separate from photographer profiles.
+    assert made.status_code == 403, made.text
     assert client.get("/api/admin/overview", headers=admin_headers).status_code == 200
     assert client.get("/api/auth/me", headers=admin_headers).status_code == 200
 
 
-def test_link_existing_unlinked_profile_to_owner_and_client_rules():
-    # An existing verified, unlinked profile (like the owner's own profile
-    # created before his account was linked), with a package and a booking.
-    with server.get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO photographers
-            (id, user_id, name, specialty, specialty_label, country, city, area,
-             phone_display, phone_raw, years_exp, shoots_completed, response_time,
-             verified, is_showcase, bio, gear, cover_url, created_at)
-            VALUES ('montaser-existing', NULL, 'منتصر', 'weddings', 'أفراح ومناسبات',
-                    'EG', 'القاهرة', 'التجمع الخامس', '0100 111 2233', '201001112233',
-                    5, 40, 'خلال ساعة', 1, 0, 'مصور أفراح', 'Canon', '', '2026-12-30')
-            """
-        )
-        conn.execute(
-            "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) "
-            "VALUES ('montaser-existing', 'باقة الفرح', 9000, '6 ساعات', 1, '[]')"
-        )
-        conn.execute(
-            "INSERT INTO bookings (photographer_id, package_id, package_name, price_egp, "
-            "client_name, client_phone, booking_date, location, notes, status, created_at) "
-            "VALUES ('montaser-existing', NULL, 'باقة الفرح', 9000, 'عميل قديم', "
-            "'01099998888', ?, '', '', 'confirmed', '2026-12-30')",
-            (future(10),),
-        )
-
-    # A random client neither sees it as linkable nor can seize it.
-    stranger = _register("stranger@kadr.test", "عميل غريب")
-    stranger_h = auth(stranger["token"])
-    listed = client.get("/api/me/photographer-profile/linkable", headers=stranger_h).json()
-    assert all(p["id"] != "montaser-existing" for p in listed["linkable"])
-    seize = client.post(
-        "/api/me/photographer-profile/link",
-        headers=stranger_h,
-        json={"photographer_id": "montaser-existing"},
-    )
-    assert seize.status_code == 403, seize.text
-
-    # The owner sees it, links it, and keeps verification/packages/bookings
-    # plus owner permissions; the dashboard then opens directly.
+def test_admin_dashboard_separate_from_photographer_profile():
+    """Staff have no photographer profile/dashboard; their linked profile
+    is hidden from the public list/count but kept in the database."""
     owner_h = auth(login("montosasa84@gmail.com", "secret123"))
-    assert not client.get("/api/auth/me", headers=owner_h).json()["user"].get("photographer_id")
-    listed = client.get("/api/me/photographer-profile/linkable", headers=owner_h).json()
-    assert any(p["id"] == "montaser-existing" and p["verified"] for p in listed["linkable"])
-    linked = client.post(
-        "/api/me/photographer-profile/link",
-        headers=owner_h,
-        json={"photographer_id": "montaser-existing"},
-    )
-    assert linked.status_code == 200, linked.text
-    assert linked.json()["linked"] is True
-    assert linked.json()["user"]["admin_role"] == "owner"
-    assert "settings" in linked.json()["user"]["permissions"]
-    assert linked.json()["photographer"]["verified"] is True
-    assert len(linked.json()["photographer"]["packages"]) == 1
-    dash = client.get("/api/me/photographer", headers=owner_h)
-    assert dash.status_code == 200
-    assert dash.json()["photographer"]["id"] == "montaser-existing"
-    assert len(dash.json()["bookings"]) == 1
-    # No duplicate profile was created for the owner.
-    profiles = client.get("/api/photographers").json()["photographers"]
-    assert sum(1 for p in profiles if p["name"] == "منتصر") == 1
-    # Re-linking the same profile is idempotent; nobody else can take it.
-    again = client.post(
-        "/api/me/photographer-profile/link",
-        headers=owner_h,
-        json={"photographer_id": "montaser-existing"},
-    )
-    assert again.status_code == 200 and again.json()["linked"] is False
-    other = _register("other@kadr.test", "عميل آخر")
-    taken = client.post(
-        "/api/me/photographer-profile/link",
-        headers=auth(other["token"]),
-        json={"photographer_id": "montaser-existing"},
-    )
-    assert taken.status_code == 409, taken.text
-
-    # A client whose phone matches an unlinked profile may claim their own.
-    with server.get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO photographers
-            (id, user_id, name, specialty, specialty_label, country, city, area,
-             phone_display, phone_raw, years_exp, shoots_completed, response_time,
-             verified, is_showcase, bio, gear, cover_url, created_at)
-            VALUES ('client-own-profile', NULL, 'مصور العميل', 'portrait', 'بورتريه',
-                    'EG', 'الجيزة', '', '0105 555 1234', '201055551234',
-                    3, 10, 'خلال ساعة', 0, 0, '', '', '', '2026-12-30')
-            """
-        )
-    mine = client.post(
-        "/api/me/photographer-profile/link",
-        headers=stranger_h,
-        json={"photographer_id": "client-own-profile"},
-    )
-    assert mine.status_code == 200, mine.text
-    assert mine.json()["user"]["photographer_id"] == "client-own-profile"
-
-    # The web UI offers linking beside creating a new profile.
-    app_js = client.get("/app.js").text
-    assert "ربط بروفايل موجود" in app_js
-    assert "/api/me/photographer-profile/link" in app_js
-
-
-def test_owner_transfers_profile_linked_to_another_account():
-    """The owner's verified profile may already belong to a separate
-    photographer account he created. It must still appear in his link
-    section (with its status) and be transferable to the owner account
-    only; a regular admin or a client can neither see nor take it."""
-    # A separate photographer account holding a verified profile with a
-    # package and a booking (the owner's real situation).
-    reg = client.post("/api/auth/register", json={
-        "name": "منتصر مصور", "email": "montaser-photographer@kadr.test",
-        "password": "secret123", "role": "photographer",
-        "phone": "01001112233", "specialty": "weddings",
-        "country": "EG", "city": "القاهرة", "area": "التجمع الخامس",
-        "basic_price_egp": 9000, "bio": "مصور أفراح",
-    })
-    assert reg.status_code == 200, reg.text
-    target_id = reg.json()["user"]["photographer_id"]
-    assert target_id
-    target_h = auth(reg.json()["token"])
-    with server.get_db() as conn:
-        conn.execute("UPDATE photographers SET verified = 1 WHERE id = ?", (target_id,))
-        conn.execute(
-            "INSERT INTO bookings (photographer_id, package_id, package_name, price_egp, "
-            "client_name, client_phone, booking_date, location, notes, status, created_at) "
-            "VALUES (?, NULL, 'باقة الفرح', 9000, 'عميل النقل', '01099998888', ?, '', '', "
-            "'confirmed', '2026-12-30')",
-            (target_id, future(12)),
-        )
-
-    owner_h = auth(login("montosasa84@gmail.com", "secret123"))
-    # Owner sees every real profile with its status, including the one
-    # linked to the other account and his currently linked one.
-    listed = client.get("/api/me/photographer-profile/linkable", headers=owner_h)
-    assert listed.status_code == 200, listed.text
-    by_id = {p["id"]: p for p in listed.json()["linkable"]}
-    assert target_id in by_id
-    assert by_id[target_id]["linked"] is True
-    assert by_id[target_id]["linked_to_me"] is False
-    assert by_id[target_id]["linked_account_email"] == "montaser-photographer@kadr.test"
-    assert by_id[target_id]["verified"] is True
-    assert "youssef-mansoury" in by_id  # linked demo profile is visible too
-
-    # A regular admin and a client neither see it nor can take it.
     admin_h = auth(login("admin2@kadr.test", "secret123"))
-    admin_listed = client.get("/api/me/photographer-profile/linkable", headers=admin_h).json()
-    assert all(p["id"] != target_id for p in admin_listed["linkable"])
-    assert all(not p["linked"] for p in admin_listed["linkable"])
-    seized = client.post(
-        "/api/me/photographer-profile/link", headers=admin_h,
-        json={"photographer_id": target_id},
-    )
-    assert seized.status_code == 409, seized.text
-    client_h = auth(login("other@kadr.test", "secret123"))
-    client_listed = client.get("/api/me/photographer-profile/linkable", headers=client_h).json()
-    assert all(p["id"] != target_id for p in client_listed["linkable"])
-    seized = client.post(
-        "/api/me/photographer-profile/link", headers=client_h,
-        json={"photographer_id": target_id},
-    )
-    assert seized.status_code == 409, seized.text
-
-    # The owner transfers it: verification, packages and bookings stay,
-    # no duplicate is created, and the dashboard opens directly on
-    # every subsequent tab navigation.
-    moved = client.post(
-        "/api/me/photographer-profile/link", headers=owner_h,
-        json={"photographer_id": target_id},
-    )
-    assert moved.status_code == 200, moved.text
-    assert moved.json()["linked"] is True
-    assert moved.json()["transferred"] is True
-    assert moved.json()["user"]["admin_role"] == "owner"
-    assert moved.json()["user"]["photographer_id"] == target_id
-    assert moved.json()["photographer"]["verified"] is True
-    assert len(moved.json()["photographer"]["packages"]) >= 1
-    for _ in range(2):
-        me = client.get("/api/auth/me", headers=owner_h).json()["user"]
-        assert me["photographer_id"] == target_id
-        assert client.get("/api/bookings", headers=owner_h).status_code == 200
-        dash = client.get("/api/me/photographer", headers=owner_h)
-        assert dash.status_code == 200
-        assert dash.json()["photographer"]["id"] == target_id
-        assert any(b["client_name"] == "عميل النقل" for b in dash.json()["bookings"])
-    profiles = client.get("/api/photographers").json()["photographers"]
-    assert sum(1 for p in profiles if p["id"] == target_id) == 1
-    # The previous account no longer owns the profile.
-    old_me = client.get("/api/auth/me", headers=target_h).json()["user"]
-    assert not old_me.get("photographer_id")
-    # Link status now reports it as the owner's own profile.
-    listed = client.get("/api/me/photographer-profile/linkable", headers=owner_h).json()
-    assert listed["photographer_id"] == target_id
-    mine = {p["id"]: p for p in listed["linkable"]}[target_id]
-    assert mine["linked"] is True and mine["linked_to_me"] is True
-    # Idempotent for the owner; still untouchable for everyone else.
-    again = client.post(
-        "/api/me/photographer-profile/link", headers=owner_h,
-        json={"photographer_id": target_id},
-    )
-    assert again.status_code == 200 and again.json()["linked"] is False
-    assert client.post(
-        "/api/me/photographer-profile/link", headers=admin_h,
-        json={"photographer_id": target_id},
-    ).status_code == 409
-
-    # Web UI: status + transfer action + fresh account check on entering
-    # the dashboard, so the create form never reappears once linked.
+    # Simulate the owner's existing linked profile.
+    with server.get_db() as conn:
+        owner_id = conn.execute(
+            "SELECT id FROM users WHERE lower(email) = 'montosasa84@gmail.com'"
+        ).fetchone()[0]
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO photographers
+            (id, user_id, name, specialty, specialty_label, country, city, area,
+             phone_display, phone_raw, years_exp, shoots_completed, response_time,
+             verified, is_showcase, bio, gear, cover_url, created_at)
+            VALUES ('owner-hidden-profile', ?, 'مدير المنصة', 'weddings', 'أفراح ومناسبات',
+                    'EG', 'القاهرة', '', '0100 111 2233', '201001112233',
+                    5, 40, 'خلال ساعة', 1, 0, '', '', '', '2026-12-30')
+            """, (owner_id,))
+    public = client.get("/api/photographers").json()["photographers"]
+    assert all(p["id"] != "owner-hidden-profile" for p in public)
+    assert client.get("/api/photographers/owner-hidden-profile").status_code == 404
+    assert "owner-hidden-profile" not in client.get("/sitemap.xml").text
+    with server.get_db() as conn:  # data kept, not deleted
+        assert conn.execute("SELECT COUNT(*) FROM photographers WHERE id = 'owner-hidden-profile'").fetchone()[0] == 1
+    # Staff cannot create or link a profile; linkable is empty for them.
+    for h in (owner_h, admin_h):
+        assert client.post("/api/me/photographer-profile", headers=h, json={}).status_code == 403
+        assert client.post("/api/me/photographer-profile/link", headers=h,
+                           json={"photographer_id": "youssef-mansoury"}).status_code == 403
+        assert client.get("/api/me/photographer-profile/linkable", headers=h).json()["linkable"] == []
+        # Admin dashboard + session survive repeated tab navigation.
+        for _ in range(2):
+            assert client.get("/api/admin/overview", headers=h).status_code == 200
+            assert client.get("/api/bookings", headers=h).status_code == 200
+            assert client.get("/api/auth/me", headers=h).status_code == 200
+    # Web UI: fixed admin button in both navs, photographer dashboard
+    # hidden for staff, visible for everyone else.
+    html = client.get("/").text
+    assert 'id="mob-admin-btn"' in html and "لوحة الإدارة" in html
     app_js = client.get("/app.js").text
-    assert "مرتبط بحساب آخر" in app_js
-    assert "نقل هذا البروفايل لحسابي" in app_js
-    assert "refreshCurrentUser" in app_js
+    assert 'document.getElementById("mob-dashboard-btn").hidden = isAdmin' in app_js
+    assert 'document.getElementById("mob-admin-btn").hidden = !isAdmin' in app_js
+    assert 'state.view === "dashboard" && isStaff()' in app_js
 
 
 def test_multiple_specialties_and_area_dropdown_data():

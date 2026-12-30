@@ -658,11 +658,14 @@
     document.getElementById("booking-count-badge").textContent = String(state.bookings.length);
 
     const isAdmin = isStaff();
-    // The photographer dashboard tab stays in its place for everyone:
-    // guests, clients, photographers, and owner/admin alike.
-    document.getElementById("nav-dashboard-btn").hidden = false;
-    document.getElementById("mob-dashboard-btn").hidden = false;
+    // Admin team accounts are fully separate from photographer profiles:
+    // staff never see the photographer dashboard, and always have a
+    // fixed admin dashboard button in both navs. Guests, clients and
+    // photographers keep the photographer dashboard in its place.
+    document.getElementById("nav-dashboard-btn").hidden = isAdmin;
+    document.getElementById("mob-dashboard-btn").hidden = isAdmin;
     document.getElementById("nav-admin-btn").hidden = !isAdmin;
+    document.getElementById("mob-admin-btn").hidden = !isAdmin;
     document.getElementById("open-settings-btn").hidden = !can("settings");
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
@@ -1800,6 +1803,7 @@
     syncChrome();
     if (state.selectedId && state.selectedProfile) { renderProfile(state.selectedProfile); return; }
     if (state.view === "bookings") renderBookings();
+    else if (state.view === "dashboard" && isStaff()) { state.view = "admin"; renderAdmin(); }
     else if (state.view === "dashboard") renderDashboard();
     else if (state.view === "admin") renderAdmin();
     else renderDirectory();
@@ -2005,6 +2009,7 @@
     document.getElementById("brand-home-btn").addEventListener("click", () => { state.view = "explore"; state.selectedId = null; render(); });
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {
       state.view = b.dataset.view; state.selectedId = null; state.selectedProfile = null;
+      if (state.view === "dashboard" && isStaff()) state.view = "admin";
       if (state.view === "dashboard" && state.user) {
         await refreshCurrentUser();
         if (state.user?.photographer_id) await loadDashboard();

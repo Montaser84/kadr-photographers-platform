@@ -1451,6 +1451,20 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
     return {"url": f"./uploads/{filename}", "filename": filename}
 
 
+STAFF_LINKED_PROFILE_SQL = """
+    NOT EXISTS (
+        SELECT 1 FROM users su
+        WHERE su.id = photographers.user_id
+          AND (su.admin_role IS NOT NULL OR su.role = 'admin'
+               OR lower(su.email) = '{owner}')
+    )
+""".replace("{owner}", OWNER_EMAIL)
+
+
+def _is_staff_user(user):
+    return bool(user.get("admin_role") or user.get("role") == "admin")
+
+
 @app.get("/api/photographers")
 def list_photographers(
     q: str = Query(default=""),
@@ -1460,7 +1474,7 @@ def list_photographers(
     sort: str = Query(default="rating"),
 ):
     with get_db() as conn:
-        rows = conn.execute("SELECT * FROM photographers").fetchall()
+        rows = conn.execute(f"SELECT * FROM photographers WHERE {STAFF_LINKED_PROFILE_SQL}").fetchall()
         items = [serialize_photographer(conn, r, include_details=False) for r in rows]
 
     if category and category != "all":
@@ -1494,7 +1508,7 @@ def list_photographers(
 @app.get("/api/photographers/{photographer_id}")
 def get_photographer(photographer_id: str):
     with get_db() as conn:
-        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        row = conn.execute(f"SELECT * FROM photographers WHERE id = ? AND {STAFF_LINKED_PROFILE_SQL}", (photographer_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         return {"photographer": serialize_photographer(conn, row, include_details=True)}
@@ -1666,6 +1680,8 @@ def create_my_photographer_profile(
     """
     import json
 
+    if _is_staff_user(user):
+        raise HTTPException(status_code=403, detail="حسابات فريق الإدارة ليس لها بروفايل مصور")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     with get_db() as conn:
         existing = conn.execute(
@@ -1788,6 +1804,8 @@ def list_linkable_photographer_profiles(user: dict[str, Any] = Depends(get_curre
     ``photographer_id`` always reflects the account's current profile,
     so a stale frontend can heal itself instead of showing the create
     form to an account that is already linked."""
+    if _is_staff_user(user):
+        return {"photographer_id": None, "linkable": []}
     owner = _is_platform_owner(user)
     with get_db() as conn:
         if user.get("photographer_id") and not owner:
@@ -1845,7 +1863,10 @@ def link_existing_photographer_profile(
     duplicates the profile. Only the platform owner may transfer a
     profile that is linked to another account; a regular admin or a
     client can never take a profile linked to someone else.
+    Staff accounts have no photographer profile at all.
     """
+    if _is_staff_user(user):
+        raise HTTPException(status_code=403, detail="حسابات فريق الإدارة ليس لها بروفايل مصور")
     owner = _is_platform_owner(user)
     with get_db() as conn:
         row = conn.execute(
@@ -2247,7 +2268,7 @@ def _real_photographers(conn):
     """Real (non-showcase) photographers only — showcase profiles are
     temporary demos and must never be indexed as real people."""
     return conn.execute(
-        "SELECT * FROM photographers WHERE COALESCE(is_showcase, 0) = 0 ORDER BY created_at, id"
+        f"SELECT * FROM photographers WHERE COALESCE(is_showcase, 0) = 0 AND {STAFF_LINKED_PROFILE_SQL} ORDER BY created_at, id"
     ).fetchall()
 
 
@@ -2351,7 +2372,7 @@ def serve_photographer_page(photographer_id: str):
     title/description/structured data without executing JavaScript."""
     with get_db() as conn:
         row = conn.execute(
-            "SELECT * FROM photographers WHERE id = ? AND COALESCE(is_showcase, 0) = 0",
+            f"SELECT * FROM photographers WHERE id = ? AND COALESCE(is_showcase, 0) = 0 AND {STAFF_LINKED_PROFILE_SQL}",
             (photographer_id,),
         ).fetchone()
         if not row:

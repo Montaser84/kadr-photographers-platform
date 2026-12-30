@@ -1702,7 +1702,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      if (widget.user['role'] == 'photographer') {
+      if (!_isStaff && widget.user['role'] == 'photographer') {
         final res = await widget.api.request('/api/me/photographer');
         if (mounted) setState(() => _dash = res);
       } else if (_isStaff) {
