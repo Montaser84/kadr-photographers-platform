@@ -13,7 +13,7 @@ void main() {
   runApp(const KadrApp());
 }
 
-/// Original Kadr brand mark: slanted geometric K with a camera-lens dot
+/// Original Kadr brand mark: soft rounded K with a camera-lens dot
 /// inside viewfinder corners, blue gradient on a white rounded tile.
 /// Mirrors web-backend/assets/kadr-logo.svg.
 class KadrLogoMark extends StatelessWidget {
@@ -27,7 +27,7 @@ class KadrLogoMark extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(size * 0.22),
+        borderRadius: BorderRadius.circular(size * 0.25),
         boxShadow: const [BoxShadow(color: Color(0x2E0A2E6E), blurRadius: 5, offset: Offset(0, 1))],
       ),
       child: CustomPaint(painter: _KadrLogoPainter()),
@@ -46,28 +46,22 @@ class _KadrLogoPainter extends CustomPainter {
       colors: [Color(0xFF5ED0F5), Color(0xFF1D7FE0), Color(0xFF0A2E6E)],
       stops: [0, 0.48, 1],
     ).createShader(Offset.zero & size);
-    final fill = Paint()..shader = gradient;
-    Path poly(List<List<double>> pts) {
-      final path = Path()..moveTo(pts.first[0] * u, pts.first[1] * u);
-      for (final pt in pts.skip(1)) {
-        path.lineTo(pt[0] * u, pt[1] * u);
-      }
-      return path..close();
-    }
-
-    canvas.drawPath(poly([[176, 112], [248, 112], [218, 400], [146, 400]]), fill);
-    canvas.drawPath(poly([[218, 256], [348, 112], [430, 112], [292, 256]]), fill);
-    canvas.drawPath(poly([[292, 256], [430, 400], [348, 400], [218, 256]]), fill);
-    final corner = Paint()
+    // Soft K: thick strokes with fully rounded caps, no sharp points.
+    Paint strokePaint(double width) => Paint()
       ..shader = gradient
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 20 * u
-      ..strokeCap = StrokeCap.square;
+      ..strokeWidth = width * u
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawLine(o(212, 146), o(184, 366), strokePaint(70));
+    canvas.drawLine(o(240, 248), o(388, 148), strokePaint(64));
+    canvas.drawLine(o(254, 266), o(388, 364), strokePaint(64));
+    final corner = strokePaint(20);
     for (final pts in [
-      [o(64, 132), o(64, 84), o(84, 64), o(132, 64)],
-      [o(380, 64), o(428, 64), o(448, 84), o(448, 132)],
-      [o(448, 380), o(448, 428), o(428, 448), o(380, 448)],
-      [o(132, 448), o(84, 448), o(64, 428), o(64, 380)],
+      [o(64, 140), o(64, 104), o(66, 88), o(76, 76), o(88, 66), o(104, 64), o(140, 64)],
+      [o(372, 64), o(408, 64), o(424, 66), o(436, 76), o(446, 88), o(448, 104), o(448, 140)],
+      [o(448, 372), o(448, 408), o(446, 424), o(436, 436), o(424, 446), o(408, 448), o(372, 448)],
+      [o(140, 448), o(104, 448), o(88, 446), o(76, 436), o(66, 424), o(64, 408), o(64, 372)],
     ]) {
       canvas.drawPath(Path()..addPolygon(pts, false), corner);
     }

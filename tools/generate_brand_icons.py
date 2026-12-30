@@ -2,8 +2,9 @@
 """Regenerate every Kadr brand icon from the original geometric-K design.
 
 The mark (see web-backend/assets/kadr-logo.svg) is an original Kadr logo:
-a sharp geometric "K" in a sky-to-navy blue gradient on a white rounded
-tile, with a camera-lens dot at the K junction. It is drawn here with
+a soft rounded "K" (thick strokes, fully rounded caps, no sharp points)
+in a sky-to-navy blue gradient on a white rounded tile, with viewfinder
+corners and a camera-lens dot at the K junction. It is drawn here with
 Pillow so CI/server deploys can rebuild the binary PNGs, which the GitHub
 connector used for code pushes cannot upload.
 
@@ -46,7 +47,7 @@ def draw_mark(size, tile=True, pad_ratio=0.0):
     if tile:
         d.rounded_rectangle([8 * SS * size / 512, 8 * SS * size / 512,
                              big - 8 * SS * size / 512, big - 8 * SS * size / 512],
-                            radius=112 * SS * size / 512, fill=(255, 255, 255, 255),
+                            radius=128 * SS * size / 512, fill=(255, 255, 255, 255),
                             outline=(220, 235, 247, 255), width=max(1, round(4 * SS * size / 512)))
     # Mark mask in 512-space, optionally padded toward the centre.
     mask = Image.new("L", (big, big), 0)
@@ -57,21 +58,32 @@ def draw_mark(size, tile=True, pad_ratio=0.0):
     def pts(coords):
         return [(off + x * scale, off + y * scale) for x, y in coords]
 
-    md.polygon(pts([(176, 112), (248, 112), (218, 400), (146, 400)]), fill=255)
-    md.polygon(pts([(218, 256), (348, 112), (430, 112), (292, 256)]), fill=255)
-    md.polygon(pts([(292, 256), (430, 400), (348, 400), (218, 256)]), fill=255)
+    # Soft K: thick rounded-cap strokes instead of sharp polygons.
+    def stroke(p1, p2, width):
+        a, b = pts([p1, p2])
+        md.line([a, b], fill=255, width=max(1, round(width * scale)))
+        for cx, cy in (a, b):
+            r = width * scale / 2
+            md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
+
+    stroke((212, 146), (184, 366), 70)
+    stroke((240, 248), (388, 148), 64)
+    stroke((254, 266), (388, 364), 64)
     img.paste(_gradient(big), (0, 0), mask)
     # Viewfinder corners (photography touch), drawn over the tile.
     if tile:
         w = max(1, round(20 * scale))
         col = (29, 127, 224, 255)
         def corner(points):
-            d.line([(off + x * scale, off + y * scale) for x, y in points],
-                   fill=col, width=w, joint="curve")
-        corner([(64, 132), (64, 84), (84, 64), (132, 64)])
-        corner([(380, 64), (428, 64), (448, 84), (448, 132)])
-        corner([(448, 380), (448, 428), (428, 448), (380, 448)])
-        corner([(132, 448), (84, 448), (64, 428), (64, 380)])
+            xy = [(off + x * scale, off + y * scale) for x, y in points]
+            d.line(xy, fill=col, width=w, joint="curve")
+            for cx, cy in (xy[0], xy[-1]):  # rounded line caps
+                r = w / 2
+                d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col)
+        corner([(64, 140), (64, 104), (66, 88), (76, 76), (88, 66), (104, 64), (140, 64)])
+        corner([(372, 64), (408, 64), (424, 66), (436, 76), (446, 88), (448, 104), (448, 140)])
+        corner([(448, 372), (448, 408), (446, 424), (436, 436), (424, 446), (408, 448), (372, 448)])
+        corner([(140, 448), (104, 448), (88, 446), (76, 436), (66, 424), (64, 408), (64, 372)])
     # Camera-lens dot at the K junction.
     cx, cy = off + 252 * scale, off + 256 * scale
     for r, color in [(34, (255, 255, 255, 255)), (17, (10, 46, 110, 255))]:

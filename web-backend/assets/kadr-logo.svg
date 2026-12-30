@@ -6,20 +6,21 @@
       <stop offset="1" stop-color="#0A2E6E"/>
     </linearGradient>
   </defs>
-  <!-- Original Kadr mark: a geometric K whose junction is a camera lens. -->
-  <rect x="8" y="8" width="496" height="496" rx="112" fill="#FFFFFF"/>
-  <rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="#DCEBF7" stroke-width="4"/>
-  <!-- Viewfinder corners: the photography touch. -->
-  <g fill="none" stroke="url(#kadr-blue)" stroke-width="20" stroke-linecap="square">
-    <path d="M64 132V84a20 20 0 0 1 20-20h48"/>
-    <path d="M380 64h48a20 20 0 0 1 20 20v48"/>
-    <path d="M448 380v48a20 20 0 0 1-20 20h-48"/>
-    <path d="M132 448H84a20 20 0 0 1-20-20v-48"/>
+  <!-- Original Kadr mark: a soft rounded K whose junction is a camera lens. -->
+  <rect x="8" y="8" width="496" height="496" rx="128" fill="#FFFFFF"/>
+  <rect x="8" y="8" width="496" height="496" rx="128" fill="none" stroke="#DCEBF7" stroke-width="4"/>
+  <!-- Viewfinder corners: the photography touch, with rounded ends. -->
+  <g fill="none" stroke="url(#kadr-blue)" stroke-width="20" stroke-linecap="round">
+    <path d="M64 140V104a40 40 0 0 1 40-40h36"/>
+    <path d="M372 64h36a40 40 0 0 1 40 40v36"/>
+    <path d="M448 372v36a40 40 0 0 1-40 40h-36"/>
+    <path d="M140 448h-36a40 40 0 0 1-40-40v-36"/>
   </g>
-  <g fill="url(#kadr-blue)">
-    <path d="M176 112h72L218 400h-72z"/>
-    <path d="M218 256 348 112h82L292 256z"/>
-    <path d="M292 256l138 144h-82L218 256z"/>
+  <!-- Soft K: thick strokes with fully rounded caps and joins, no sharp points. -->
+  <g fill="none" stroke="url(#kadr-blue)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M212 146 184 366" stroke-width="70"/>
+    <path d="M240 248 388 148" stroke-width="64"/>
+    <path d="M254 266 388 364" stroke-width="64"/>
   </g>
   <circle cx="252" cy="256" r="34" fill="#FFFFFF"/>
   <circle cx="252" cy="256" r="17" fill="#0A2E6E"/>

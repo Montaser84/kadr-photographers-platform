@@ -650,6 +650,9 @@ def test_brand_logo_and_localized_app_name():
     assert 'href="./assets/kadr-logo.svg"' in index
     svg = (root / "web-backend/assets/kadr-logo.svg").read_text()
     assert "Viewfinder corners" in svg
+    # Soft mark: rounded stroke caps, no sharp polygon points.
+    assert 'stroke-linecap="round"' in svg
+    assert "<polygon" not in svg
     # Android: app name follows device language, default Kadr.
     res = root / "mobile-flutter/android/app/src/main/res"
     assert ">Kadr<" in (res / "values/strings.xml").read_text()
