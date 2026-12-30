@@ -417,7 +417,7 @@ def test_apk_download_redirects_to_latest_release(monkeypatch):
     assert res.status_code in (302, 307)
     assert res.headers["location"] == (
         "https://github.com/Montaser84/kadr-photographers-platform"
-        "/releases/download/v1.0.11/kadr-app-release.apk"
+        "/releases/download/v1.0.20/kadr-app-release.apk"
     )
 
 
@@ -630,7 +630,7 @@ def test_english_language_switcher_and_download_compatibility():
     # App version label next to the download button, from the same
     # APP_VERSION source as the download redirect.
     assert 'id="app-version-label"' in index
-    assert "نسخة التطبيق 1.0.11" in index
+    assert "نسخة التطبيق 1.0.20" in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.

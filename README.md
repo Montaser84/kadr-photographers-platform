@@ -6,12 +6,12 @@
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Montaser84/kadr-photographers-platform)
 
 ## المكونات
-- **`web-backend/`**: سيرفر **FastAPI + SQLite** مع واجهة ويب عربية (`RTL`) وإنجليزية (`LTR`) بمبدّل لغة في رأس الموقع يحفظ اختيار المستخدم، وتطبيق ويب قابل للتثبيت (`PWA`). بجانب زر تحميل تطبيق Android في التذييل رقم نسخة التطبيق الحالية (1.0.11، من ثابت `APP_VERSION` واحد في `web-backend/server.py` يغذي أيضًا رابط التحميل) ونص توافق باللغتين: يعمل على Android 7.0 فأحدث، وعلى آيفون يُضاف الموقع إلى الشاشة الرئيسية من Safari.
+- **`web-backend/`**: سيرفر **FastAPI + SQLite** مع واجهة ويب عربية (`RTL`) وإنجليزية (`LTR`) بمبدّل لغة في رأس الموقع يحفظ اختيار المستخدم، وتطبيق ويب قابل للتثبيت (`PWA`). بجانب زر تحميل تطبيق Android في التذييل رقم نسخة التطبيق الحالية (1.0.20، من ثابت `APP_VERSION` واحد في `web-backend/server.py` يغذي أيضًا رابط التحميل) ونص توافق باللغتين: يعمل على Android 7.0 فأحدث، وعلى آيفون يُضاف الموقع إلى الشاشة الرئيسية من Safari.
 - **`mobile-flutter/`**: تطبيق موبايل مستقل بـ **Flutter** لنظامي Android وiOS.
 
 ## ربط تطبيق الأندرويد بالموقع
 - التطبيق مربوط افتراضيًا بالموقع الحي: `https://kadrplatform.pythonanywhere.com` (من إصدار التطبيق 1.0.1).
-- زر «تحميل تطبيق Android (APK)» في الموقع (`/download/kadr-app-release.apk`) بيحوّل افتراضيًا لأحدث نسخة منشورة على GitHub Releases: [kadr-app-release.apk v1.0.11](https://github.com/Montaser84/kadr-photographers-platform/releases/download/v1.0.11/kadr-app-release.apk). ملف APK قديم موجود في `releases/` أو على السيرفر لا يُقدَّم أبدًا تلقائيًا؛ تقديم ملف محلي بدل الريليز بيحصل فقط لو ضبطت `KADR_APK_PATH` صراحةً على مسار الملف (للتجربة المحلية، لا تضبطه في النشر).
+- زر «تحميل تطبيق Android (APK)» في الموقع (`/download/kadr-app-release.apk`) بيحوّل افتراضيًا لأحدث نسخة منشورة على GitHub Releases: [kadr-app-release.apk v1.0.11](https://github.com/Montaser84/kadr-photographers-platform/releases/download/v1.0.20/kadr-app-release.apk). ملف APK قديم موجود في `releases/` أو على السيرفر لا يُقدَّم أبدًا تلقائيًا؛ تقديم ملف محلي بدل الريليز بيحصل فقط لو ضبطت `KADR_APK_PATH` صراحةً على مسار الملف (للتجربة المحلية، لا تضبطه في النشر).
 - لو نقلت الموقع لاستضافة تانية: افتح تطبيق **كادر** على الموبايل ← تبويب **الهوية والعملة** ← ضع الرابط الجديد واضغط **فحص وربط بالموقع الآن**.
 - أو لبناء نسخة APK مربوطة مسبقاً برابط مختلف:
 ```bash
