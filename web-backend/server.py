@@ -1544,24 +1544,29 @@ app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="asse
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 
+# The current published Android build. Downloads redirect here by default so a
+# stale APK left in the repo/server tree can never shadow the new release.
+# KADR_APK_PATH may point at a local file to serve instead (explicit opt-in,
+# e.g. offline/local testing); it is never set in production.
+APK_RELEASE_URL = (
+    "https://github.com/Montaser84/kadr-photographers-platform"
+    "/releases/download/v1.0.1/kadr-app-release.apk"
+)
+
+
 @app.get("/download/kadr-app-release.apk")
 def download_apk():
     from fastapi.responses import RedirectResponse
-    candidates = [
-        BASE_DIR.parent / "kadr-app-release.apk",
-        BASE_DIR.parent / "releases" / "kadr-app-release.apk",
-        BASE_DIR.parent / "kadr_flutter" / "build" / "app" / "outputs" / "flutter-apk" / "app-release.apk",
-    ]
-    for fp in candidates:
-        if fp.exists():
+    local_apk = os.environ.get("KADR_APK_PATH", "").strip()
+    if local_apk:
+        fp = Path(local_apk)
+        if fp.is_file():
             return FileResponse(
                 fp,
                 media_type="application/vnd.android.package-archive",
                 filename="kadr-app-release.apk",
             )
-    return RedirectResponse(
-        url="https://github.com/Montaser84/kadr-photographers-platform/raw/main/releases/kadr-app-release.apk"
-    )
+    return RedirectResponse(url=APK_RELEASE_URL)
 
 
 @app.get("/")

@@ -401,3 +401,13 @@ def test_showcase_phone_invalid_value_fails_loudly(fresh_db):
     fresh_db.setenv("KADR_SHOWCASE_PHONE", "12345")
     with pytest.raises(RuntimeError):
         server.init_db()
+
+
+def test_apk_download_redirects_to_latest_release(monkeypatch):
+    monkeypatch.delenv("KADR_APK_PATH", raising=False)
+    res = client.get("/download/kadr-app-release.apk", follow_redirects=False)
+    assert res.status_code in (302, 307)
+    assert res.headers["location"] == (
+        "https://github.com/Montaser84/kadr-photographers-platform"
+        "/releases/download/v1.0.1/kadr-app-release.apk"
+    )
