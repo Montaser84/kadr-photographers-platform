@@ -1729,6 +1729,8 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _dash;
   Map<String, dynamic>? _team;
+  Map<String, dynamic>? _accounts;
+  String _accountQuery = '';
   bool _loading = true;
 
   bool get _isStaff => widget.user['admin_role'] != null || widget.user['role'] == 'admin';
@@ -1753,10 +1755,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (_can('team')) {
           team = await widget.api.request('/api/admin/members');
         }
+        Map<String, dynamic>? accounts;
+        if (_can('accounts')) {
+          accounts = await widget.api.request('/api/admin/accounts');
+        }
         if (mounted) {
           setState(() {
             _dash = res;
             _team = team;
+            _accounts = accounts;
           });
         }
       } else {
@@ -1959,6 +1966,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
           const SizedBox(height: 14),
+          if (_can('accounts')) ...[
+            const SizedBox(height: 8),
+            const Text('الحسابات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            TextField(
+              decoration: const InputDecoration(labelText: 'ابحث بالاسم أو الإيميل', prefixIcon: Icon(Icons.search)),
+              onChanged: (v) => setState(() => _accountQuery = v.trim().toLowerCase()),
+            ),
+            const SizedBox(height: 8),
+            ...((_accounts?['accounts'] as List<dynamic>?) ?? []).where((raw) {
+              if (_accountQuery.isEmpty) return true;
+              final a = Map<String, dynamic>.from(raw as Map);
+              return a['name'].toString().toLowerCase().contains(_accountQuery) ||
+                  (a['email']?.toString().toLowerCase().contains(_accountQuery) ?? false);
+            }).map((raw) {
+              final a = Map<String, dynamic>.from(raw as Map);
+              const roleLabels = {'client': 'عميل / زائر', 'photographer': 'مصور', 'admin': 'مدير المنصة'};
+              const adminLabels = {'owner': 'المالك', 'admin': 'أدمن', 'moderator': 'مشرف', 'editor': 'محرر'};
+              final parts = <String>[
+                roleLabels[a['account_role']] ?? '${a['account_role']}',
+                if (a['admin_role'] != null) adminLabels[a['admin_role']] ?? '${a['admin_role']}',
+                if (a['email'] != null) '${a['email']}',
+                if (a['phone'] != null && a['phone'].toString().isNotEmpty) 'الموبايل: ${a['phone']}',
+                'تاريخ التسجيل: ${a['created_at'] ?? ''}',
+              ];
+              return Card(
+                child: ListTile(
+                  title: Text('${a['name']}'),
+                  subtitle: Text(parts.join(' · ')),
+                ),
+              );
+            }),
+            const SizedBox(height: 14),
+          ],
           if (_can('team')) ...[
             const SizedBox(height: 8),
             Row(

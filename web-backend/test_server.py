@@ -1159,3 +1159,44 @@ def test_dark_mode_choice_is_persisted():
     pubspec = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "pubspec.yaml"),
                    encoding="utf-8").read()
     assert "shared_preferences:" in pubspec
+
+
+def test_admin_accounts_list_permissions_and_search():
+    # Owner (registered in the team-roles test) sees full contact details.
+    owner_h = auth(login("montosasa84@gmail.com", "secret123"))
+    res = client.get("/api/admin/accounts", headers=owner_h)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["contact_details"] is True and data["total"] == len(data["accounts"]) >= 2
+    owner_row = next(a for a in data["accounts"] if a["email"] == "montosasa84@gmail.com")
+    assert owner_row["admin_role"] == "owner" and owner_row["created_at"]
+    assert all("password" not in a and "password_hash" not in a for a in data["accounts"])
+    # Search by name and by email.
+    by_name = client.get("/api/admin/accounts", params={"q": "منتصر"}, headers=owner_h).json()["accounts"]
+    assert any(a["email"] == "montosasa84@gmail.com" for a in by_name)
+    by_email = client.get("/api/admin/accounts", params={"q": "client@kadr.demo"}, headers=owner_h).json()["accounts"]
+    assert len(by_email) == 1 and by_email[0]["account_role"] == "client" and by_email[0]["phone"]
+
+    # Moderator/editor: list visible, email + mobile withheld server-side,
+    # and email search cannot be used to probe addresses.
+    client.post("/api/admin/members", json={"email": "acc-mod@kadr.test", "admin_role": "moderator"}, headers=owner_h)
+    mod = _register("acc-mod@kadr.test", "مشرف الحسابات")
+    mod_h = auth(mod["token"])
+    res = client.get("/api/admin/accounts", headers=mod_h)
+    assert res.status_code == 200, res.text
+    assert res.json()["contact_details"] is False
+    assert all(a["email"] is None and a["phone"] is None for a in res.json()["accounts"])
+    assert client.get("/api/admin/accounts", params={"q": "montosasa84@gmail.com"}, headers=mod_h).json()["accounts"] == []
+    assert client.get("/api/admin/accounts", params={"q": "مشرف الحسابات"}, headers=mod_h).json()["total"] == 1
+
+    # Regular users and guests get nothing.
+    client_h = auth(login("client@kadr.demo", "123456"))
+    assert client.get("/api/admin/accounts", headers=client_h).status_code == 403
+    assert client.get("/api/admin/accounts").status_code == 401
+
+    # UI: accounts tab + search in web and app.
+    app_js = client.get("/app.js").text
+    assert 'data-atab="accounts"' in app_js and "accounts-search" in app_js and "/api/admin/accounts" in app_js
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "/api/admin/accounts" in dart and "ابحث بالاسم أو الإيميل" in dart

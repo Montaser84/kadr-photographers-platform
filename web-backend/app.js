@@ -248,6 +248,14 @@
     "تحكم كامل في المصورين، شارة التوثيق، الحجوزات، التقييمات، وهوية الموقع.": "Full control over photographers, the verified badge, bookings, reviews and site branding.",
     "تغيير الاسم والألوان والعملة": "Change name, colors and currency",
     "إجمالي الحسابات": "Total accounts",
+    "الحسابات": "Accounts",
+    "ابحث بالاسم أو الإيميل": "Search by name or email",
+    "عميل / زائر": "Client / visitor",
+    "مصور": "Photographer",
+    "مدير المنصة": "Platform admin",
+    "تاريخ التسجيل": "Registered",
+    "الموبايل": "Mobile",
+    "لا توجد حسابات مطابقة": "No matching accounts",
     "المصورون المسجلون": "Registered photographers",
     "إجمالي التقييمات": "Total reviews",
     // Toasts & common errors (incl. server messages)
@@ -561,6 +569,8 @@
     dashData: null,
     adminData: null,
     teamData: null,
+    accountsData: null,
+    accountQuery: "",
     favorites: new Set(JSON.parse(localStorage.getItem(LS_FAVS) || "[]")),
     settings: {
       brand_name: "كادر",
@@ -1552,9 +1562,10 @@
   }
 
   async function loadAdmin() {
-    if (!isStaff()) { state.adminData = null; state.teamData = null; return; }
+    if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; return; }
     state.adminData = await api("/api/admin/overview");
     state.teamData = can("team") ? await api("/api/admin/members") : null;
+    state.accountsData = can("accounts") ? await api("/api/admin/accounts") : null;
   }
 
   function renderAdmin() {
@@ -1637,6 +1648,31 @@
     `;
 
 
+
+    const ACCOUNT_ROLE_LABELS = { client: "عميل / زائر", photographer: "مصور", admin: "مدير المنصة" };
+    const allAccounts = state.accountsData?.accounts || [];
+    const aq = state.accountQuery.trim().toLowerCase();
+    const shownAccounts = aq ? allAccounts.filter((a) => a.name.toLowerCase().includes(aq) || (a.email || "").toLowerCase().includes(aq)) : allAccounts;
+    const accountsPane = `
+      <div style="margin-bottom:12px;">
+        <input type="search" id="accounts-search" class="input" placeholder="ابحث بالاسم أو الإيميل" value="${esc(state.accountQuery)}" style="width:100%;">
+      </div>
+      <div class="bookings-list">
+        ${shownAccounts.map((a) => `
+          <article class="booking-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>${esc(a.name)}</strong>
+              <span class="status-pill status-pending">${esc(ACCOUNT_ROLE_LABELS[a.account_role] || a.account_role)}${a.admin_role ? " · " + esc(ADMIN_ROLE_LABELS[a.admin_role] || a.admin_role) : ""}</span>
+            </div>
+            <div style="font-size:0.86rem; color:var(--text-secondary);">
+              ${a.email ? `<div dir="ltr" style="text-align:right;">${esc(a.email)}</div>` : ""}
+              ${a.phone ? `<div>الموبايل: <span class="ltr-num">${esc(a.phone)}</span></div>` : ""}
+              <div>تاريخ التسجيل: <span class="ltr-num">${esc(a.created_at || "")}</span></div>
+            </div>
+          </article>
+        `).join("") || `<div class="empty-state"><p>لا توجد حسابات مطابقة</p></div>`}
+      </div>
+    `;
     const teamPane = can("team") ? `
       <div class="bookings-list">
         <article class="booking-card">
@@ -1693,10 +1729,11 @@
         <button type="button" class="tab-btn ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers">المصورون (${d.photographers.length})</button>
         <button type="button" class="tab-btn ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings">كل الحجوزات (${d.bookings.length})</button>
         <button type="button" class="tab-btn ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews">مراقبة التقييمات (${d.reviews.length})</button>
+        ${can("accounts") ? `<button type="button" class="tab-btn ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">الحسابات (${(state.accountsData?.accounts || []).length})</button>` : ""}
         ${can("team") ? `<button type="button" class="tab-btn ${state.adminTab === "team" ? "active" : ""}" data-atab="team">فريق الإدارة</button>` : ""}
       </div>
 
-      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "team" ? teamPane : reviewsPane}
+      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : reviewsPane}
     `;
 
     document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
@@ -1725,6 +1762,13 @@
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => { state.adminTab = b.dataset.atab; renderAdmin(); }));
+    document.getElementById("accounts-search")?.addEventListener("input", (e) => {
+      state.accountQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      renderAdmin();
+      const input = document.getElementById("accounts-search");
+      if (input) { input.focus(); input.setSelectionRange(pos, pos); }
+    });
     document.querySelectorAll("[data-adm-verify]").forEach((b) => b.addEventListener("click", async () => {
       await api(`/api/admin/photographers/${b.dataset.admVerify}/verify`, { method: "PUT" });
       await loadAdmin(); await loadPhotographers(); toast("تم تحديث حالة التوثيق"); renderAdmin();

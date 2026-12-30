@@ -218,10 +218,10 @@ ADMIN_ROLES = ("owner", "admin", "moderator", "editor")
 #   editor      : view + edit photographer content only (no delete,
 #                 no verification, no settings, no team management)
 ROLE_PERMISSIONS = {
-    "owner": {"overview", "settings", "team", "verify", "delete", "bookings", "edit"},
-    "admin": {"overview", "settings", "team", "verify", "delete", "bookings", "edit"},
-    "moderator": {"overview", "verify", "delete", "bookings", "edit"},
-    "editor": {"overview", "edit"},
+    "owner": {"overview", "settings", "team", "accounts", "verify", "delete", "bookings", "edit"},
+    "admin": {"overview", "settings", "team", "accounts", "verify", "delete", "bookings", "edit"},
+    "moderator": {"overview", "accounts", "verify", "delete", "bookings", "edit"},
+    "editor": {"overview", "accounts", "edit"},
 }
 
 
@@ -2105,6 +2105,38 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
             ).fetchall()
         ]
         return {"stats": stats, "photographers": photographers, "bookings": bookings, "reviews": reviews}
+
+
+@app.get("/api/admin/accounts")
+def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_permission("accounts"))):
+    """All registered accounts for the admin dashboard.
+
+    Owner/admin see contact details (email + mobile); moderator/editor
+    see the same list with email and mobile withheld server-side.
+    Passwords/hashes are never returned.
+    """
+    full = user.get("admin_role") in ("owner", "admin")
+    query = (q or "").strip().lower()
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, name, email, role, admin_role, phone, created_at FROM users ORDER BY created_at DESC, id DESC"
+        ).fetchall()
+    accounts = []
+    for r in rows:
+        if query:
+            haystacks = [r["name"].lower()] + ([r["email"].lower()] if full else [])
+            if not any(query in h for h in haystacks):
+                continue
+        accounts.append({
+            "id": r["id"],
+            "name": r["name"],
+            "email": r["email"] if full else None,
+            "account_role": r["role"],
+            "admin_role": effective_admin_role(r["email"], r["admin_role"], r["role"]),
+            "phone": (r["phone"] or "") if full else None,
+            "created_at": r["created_at"],
+        })
+    return {"accounts": accounts, "total": len(accounts), "contact_details": full}
 
 
 @app.put("/api/admin/photographers/{photographer_id}/verify")
