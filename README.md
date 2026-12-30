@@ -10,12 +10,12 @@
 - **`mobile-flutter/`**: تطبيق موبايل مستقل بـ **Flutter** لنظامي Android وiOS.
 
 ## ربط تطبيق الأندرويد بالموقع
-1. بعد نشر السيرفر على Render ستحصل على رابط مثل: `https://kadr-photographers.onrender.com`
-2. افتح تطبيق **كادر** على الموبايل ← تبويب **الهوية والعملة** ← ضع الرابط واضغط **فحص وربط بالموقع الآن**.
-3. أو لبناء نسخة APK مربوطة مسبقاً بالرابط:
+- التطبيق مربوط افتراضيًا بالموقع الحي: `https://kadrplatform.pythonanywhere.com` (من إصدار التطبيق 1.0.1).
+- لو نقلت الموقع لاستضافة تانية: افتح تطبيق **كادر** على الموبايل ← تبويب **الهوية والعملة** ← ضع الرابط الجديد واضغط **فحص وربط بالموقع الآن**.
+- أو لبناء نسخة APK مربوطة مسبقاً برابط مختلف:
 ```bash
 cd mobile-flutter
-flutter build apk --release --target-platform android-arm64 --dart-define=KADR_API_URL=https://YOUR-SITE.onrender.com
+flutter build apk --release --target-platform android-arm64 --dart-define=KADR_API_URL=https://kadrplatform.pythonanywhere.com
 ```
 
 ## التشغيل المحلي (مجاناً)

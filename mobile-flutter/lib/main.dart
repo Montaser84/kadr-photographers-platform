@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
-  defaultValue: 'https://kadrphotographersplatform-fli3rbmi.back4.app',
+  defaultValue: 'https://kadrplatform.pythonanywhere.com',
 );
 
 void main() {
@@ -708,7 +708,7 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
                 const Text('ربط التطبيق بالموقع (السيرفر الحي)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
                 const Text(
-                  'ضع رابط موقعك على Render أو Hugging Face أو استضافة Python، ثم اضغط فحص وحفظ للربط اللحظي.',
+                  'التطبيق مربوط افتراضيًا بموقع كادر الحي. لو نقلت الموقع لاستضافة تانية، ضع رابطه الجديد هنا ثم اضغط فحص وحفظ للربط اللحظي.',
                   style: TextStyle(fontSize: 12),
                 ),
                 const SizedBox(height: 12),
@@ -717,7 +717,7 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
                   textDirection: TextDirection.ltr,
                   decoration: const InputDecoration(
                     labelText: 'رابط الموقع / السيرفر',
-                    hintText: 'https://kadr-photographers.onrender.com',
+                    hintText: 'https://kadrplatform.pythonanywhere.com',
                     border: OutlineInputBorder(),
                   ),
                 ),
