@@ -502,7 +502,7 @@
         <section class="hero"><h1 class="hero-title">الحجوزات</h1></section>
         <div class="empty-state">
           <h3>سجّل الدخول لمتابعة حجوزاتك أونلاين</h3>
-          <p>يمكنك التجربة فوراً بحساب العميل (أحمد) أو حساب المصور (يوسف).</p>
+          <p>سجّل حسابًا جديدًا كعميل أو كمصور لمتابعة حجوزاتك.</p>
           <button type="button" class="btn btn-accent" id="bk-login-btn">تسجيل الدخول</button>
         </div>
       `;
@@ -562,7 +562,7 @@
         <section class="hero"><h1 class="hero-title">لوحة تحكم المصور</h1></section>
         <div class="empty-state">
           <h3>سجّل الدخول بحساب مصور لإدارة بروفايلك</h3>
-          <p>يمكنك تجربة لوحة التحكم فوراً بحساب يوسف المنصوري (أو إنشاء حساب مصور جديد مجاناً).</p>
+          <p>أنشئ حساب مصور جديد مجانًا لإدارة بروفايلك وباقاتك وحجوزاتك، ويمنحك مدير المنصة علامة التوثيق بعد مراجعة حسابك.</p>
           <button type="button" class="btn btn-accent" id="dash-login-btn">دخول كمصور</button>
         </div>
       `;

@@ -63,6 +63,24 @@ String normalizeServerUrl(String raw) {
   return u;
 }
 
+/// Blue verified badge shown next to a photographer's name when the
+/// platform admin has verified them (verified=true from the API).
+class VerifiedBadge extends StatelessWidget {
+  final double size;
+  const VerifiedBadge({super.key, this.size = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'مصور موثّق من إدارة المنصة',
+      child: Icon(Icons.verified, size: size, color: const Color(0xFF1D9BF0)),
+    );
+  }
+}
+
+bool isVerified(Map<String, dynamic> p) => p['verified'] == true;
+bool isShowcase(Map<String, dynamic> p) => p['is_showcase'] == true;
+
 class LocalConfigStore {
   static File get _file {
     return File('${Directory.systemTemp.path}${Platform.pathSeparator}kadr_mobile_config.json');
@@ -487,9 +505,27 @@ class _HomeShellState extends State<HomeShell> {
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
                                         Expanded(
-                                          child: Text(
-                                            p['name'].toString(),
-                                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                                          child: Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  p['name'].toString(),
+                                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              if (isVerified(p)) ...[
+                                                const SizedBox(width: 4),
+                                                const VerifiedBadge(),
+                                              ],
+                                              if (isShowcase(p)) ...[
+                                                const SizedBox(width: 6),
+                                                const Chip(
+                                                  label: Text('عرض مبدئي', style: TextStyle(fontSize: 11)),
+                                                  visualDensity: VisualDensity.compact,
+                                                ),
+                                              ],
+                                            ],
                                           ),
                                         ),
                                         Chip(
@@ -963,12 +999,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final portfolio = (_data['portfolio'] as List<dynamic>? ?? []);
 
     return Scaffold(
-      appBar: AppBar(title: Text(_data['name'].toString())),
+      appBar: AppBar(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text(_data['name'].toString(), overflow: TextOverflow.ellipsis)),
+            if (isVerified(_data)) ...[
+              const SizedBox(width: 4),
+              const VerifiedBadge(),
+            ],
+          ],
+        ),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _data['name'].toString(),
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    if (isVerified(_data)) ...[
+                      const SizedBox(width: 5),
+                      const VerifiedBadge(size: 22),
+                      const SizedBox(width: 4),
+                      const Text('موثّق', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1D9BF0))),
+                    ],
+                    if (isShowcase(_data)) ...[
+                      const SizedBox(width: 8),
+                      const Chip(label: Text('عرض مبدئي'), visualDensity: VisualDensity.compact),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
                 Text(_data['bio']?.toString() ?? '', style: const TextStyle(fontSize: 15)),
                 const SizedBox(height: 12),
                 Card(
@@ -1022,8 +1090,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       title: Text(pk['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text('${widget.formatPrice((pk['price_egp'] as num).toInt())} · ${pk['duration']}'),
                       trailing: FilledButton(
-                        onPressed: () => _bookPackage(pk),
-                        child: const Text('احجز'),
+                        onPressed: isShowcase(_data) ? null : () => _bookPackage(pk),
+                        child: Text(isShowcase(_data) ? 'الحجز قريبًا' : 'احجز'),
                       ),
                     ),
                   );
@@ -1077,17 +1145,47 @@ class LoginPromptView extends StatefulWidget {
 class _LoginPromptViewState extends State<LoginPromptView> {
   final _email = TextEditingController();
   final _pass = TextEditingController();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _city = TextEditingController(text: 'القاهرة');
+  String _specialty = 'weddings';
   bool _busy = false;
+  bool _registerMode = false;
 
-  Future<void> _login() async {
+  @override
+  void dispose() {
+    _email.dispose();
+    _pass.dispose();
+    _name.dispose();
+    _phone.dispose();
+    _city.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
     setState(() => _busy = true);
     try {
-      final res = await widget.api.request('/api/auth/login', method: 'POST', body: {
-        'email': _email.text.trim(),
-        'password': _pass.text,
-      });
+      final res = _registerMode
+          ? await widget.api.request('/api/auth/register', method: 'POST', body: {
+              'name': _name.text.trim(),
+              'email': _email.text.trim(),
+              'password': _pass.text,
+              'role': 'photographer',
+              'phone': _phone.text.trim(),
+              'specialty': _specialty,
+              'city': _city.text.trim().isEmpty ? 'القاهرة' : _city.text.trim(),
+            })
+          : await widget.api.request('/api/auth/login', method: 'POST', body: {
+              'email': _email.text.trim(),
+              'password': _pass.text,
+            });
       widget.api.token = res['token'] as String?;
       await widget.onLoggedIn(Map<String, dynamic>.from(res['user'] as Map));
+      if (_registerMode && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إنشاء حساب المصور! علامة التوثيق يمنحها مدير المنصة بعد مراجعة حسابك.')),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -1099,26 +1197,62 @@ class _LoginPromptViewState extends State<LoginPromptView> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return ListView(
       padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Text('تسجيل الدخول إلى المنصة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 16),
-          TextField(controller: _email, decoration: const InputDecoration(labelText: 'البريد الإلكتروني', border: OutlineInputBorder())),
+      children: [
+        const SizedBox(height: 24),
+        Text(
+          _registerMode ? 'إنشاء حساب مصور جديد' : 'تسجيل الدخول إلى المنصة',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 16),
+        if (_registerMode) ...[
+          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المصور / الاستوديو', border: OutlineInputBorder())),
           const SizedBox(height: 10),
-          TextField(controller: _pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور', border: OutlineInputBorder())),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _busy ? null : _login,
-              child: Text(_busy ? 'جاري الدخول...' : 'دخول'),
-            ),
+          TextField(
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'رقم الموبايل', border: OutlineInputBorder()),
           ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _specialty,
+            decoration: const InputDecoration(labelText: 'التخصص', border: OutlineInputBorder()),
+            items: kCategories
+                .where((c) => c['id'] != 'all')
+                .map((c) => DropdownMenuItem(value: c['id'], child: Text(c['label']!)))
+                .toList(),
+            onChanged: (v) => setState(() => _specialty = v ?? 'weddings'),
+          ),
+          const SizedBox(height: 10),
+          TextField(controller: _city, decoration: const InputDecoration(labelText: 'المدينة', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
         ],
-      ),
+        TextField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'البريد الإلكتروني', border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 10),
+        TextField(controller: _pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور', border: OutlineInputBorder())),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: _busy ? null : _submit,
+            child: Text(_busy
+                ? 'جاري التنفيذ...'
+                : (_registerMode ? 'إنشاء حساب المصور' : 'دخول')),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _busy ? null : () => setState(() => _registerMode = !_registerMode),
+          child: Text(_registerMode
+              ? 'عندك حساب بالفعل؟ سجّل الدخول'
+              : 'مصور جديد؟ أنشئ حساب مصور مجانًا'),
+        ),
+      ],
     );
   }
 }

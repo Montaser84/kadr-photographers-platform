@@ -411,3 +411,61 @@ def test_apk_download_redirects_to_latest_release(monkeypatch):
         "https://github.com/Montaser84/kadr-photographers-platform"
         "/releases/download/v1.0.1/kadr-app-release.apk"
     )
+
+
+def test_photographer_register_login_and_admin_verification_flow():
+    # A new photographer registers and is logged in immediately.
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "مصور الاختبار",
+            "email": "flow-photographer@example.com",
+            "password": "secret123",
+            "role": "photographer",
+            "phone": "01012345678",
+            "specialty": "weddings",
+            "city": "القاهرة",
+        },
+    )
+    assert res.status_code == 200, res.text
+    photographer_id = res.json()["user"]["photographer_id"]
+    assert photographer_id
+
+    # Logging in again with the same credentials works.
+    token = login("flow-photographer@example.com", "secret123")
+    me = client.get("/api/auth/me", headers=auth(token))
+    assert me.status_code == 200
+    assert me.json()["user"]["role"] == "photographer"
+
+    # The public profile starts unverified.
+    profile = client.get(f"/api/photographers/{photographer_id}").json()["photographer"]
+    assert profile["verified"] is False
+    assert profile["is_showcase"] is False
+
+    # Anonymous visitors and the photographer themself cannot verify.
+    res = client.put(f"/api/admin/photographers/{photographer_id}/verify")
+    assert res.status_code == 401
+    res = client.put(
+        f"/api/admin/photographers/{photographer_id}/verify", headers=auth(token)
+    )
+    assert res.status_code == 403
+    profile = client.get(f"/api/photographers/{photographer_id}").json()["photographer"]
+    assert profile["verified"] is False
+
+    # The admin grants the verified badge; it shows in the public API.
+    admin = login("admin@kadr.demo", "admin123")
+    res = client.put(
+        f"/api/admin/photographers/{photographer_id}/verify", headers=auth(admin)
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["verified"] is True
+    profile = client.get(f"/api/photographers/{photographer_id}").json()["photographer"]
+    assert profile["verified"] is True
+    listed = client.get("/api/photographers").json()["photographers"]
+    assert next(p for p in listed if p["id"] == photographer_id)["verified"] is True
+
+    # The admin can also revoke it.
+    res = client.put(
+        f"/api/admin/photographers/{photographer_id}/verify", headers=auth(admin)
+    )
+    assert res.json()["verified"] is False
