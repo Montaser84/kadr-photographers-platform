@@ -1064,6 +1064,17 @@ class LoginReq(BaseModel):
     password: str
 
 
+class PhotographerProfileCreateReq(BaseModel):
+    name: Optional[str] = None
+    specialty: str = "portrait"
+    country: str = "EG"
+    city: str = ""
+    area: str = ""
+    phone: Optional[str] = None
+    bio: str = ""
+    basic_price_egp: Optional[int] = 2000
+
+
 class ProfileUpdateReq(BaseModel):
     name: Optional[str] = None
     specialty: Optional[str] = None
@@ -1496,26 +1507,18 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
 @app.get("/api/bookings")
 def list_my_bookings(user: dict[str, Any] = Depends(get_current_user)):
     with get_db() as conn:
-        if user["role"] == "photographer" and user.get("photographer_id"):
-            rows = conn.execute(
-                """
-                SELECT b.*, p.name AS photographer_name, p.phone_raw
-                FROM bookings b JOIN photographers p ON p.id = b.photographer_id
-                WHERE b.photographer_id = ?
-                ORDER BY b.id DESC
-                """,
-                (user["photographer_id"],),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT b.*, p.name AS photographer_name, p.phone_raw
-                FROM bookings b JOIN photographers p ON p.id = b.photographer_id
-                WHERE b.client_user_id = ?
-                ORDER BY b.id DESC
-                """,
-                (user["id"],),
-            ).fetchall()
+        # A linked photographer profile is a capability on the same account:
+        # owner/admin/client accounts keep their own bookings and also see
+        # bookings sent to their photographer profile.
+        rows = conn.execute(
+            """
+            SELECT b.*, p.name AS photographer_name, p.phone_raw
+            FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+            WHERE b.client_user_id = ? OR b.photographer_id = ?
+            ORDER BY b.id DESC
+            """,
+            (user["id"], user.get("photographer_id") or ""),
+        ).fetchall()
     return {"bookings": [dict(r) for r in rows]}
 
 
@@ -1548,9 +1551,100 @@ def update_booking_status(booking_id: int, req: BookingStatusReq, user: dict[str
 
 # ---- Photographer Dashboard API ----
 def require_photographer(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    if user["role"] != "photographer" or not user.get("photographer_id"):
+    if not user.get("photographer_id"):
         raise HTTPException(status_code=403, detail="هذه الصفحة مخصصة لحسابات المصورين فقط")
     return user
+
+
+@app.post("/api/me/photographer-profile")
+def create_my_photographer_profile(
+    req: PhotographerProfileCreateReq,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    """Create/link a photographer profile to the current account.
+
+    The session, account role, and any owner/admin permissions stay exactly
+    as they are; this only adds the photographer capability to the account.
+    Idempotent: an account that already has a profile gets it back.
+    """
+    import json
+
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with get_db() as conn:
+        existing = conn.execute(
+            "SELECT * FROM photographers WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        if existing:
+            updated_user = dict(user)
+            updated_user["photographer_id"] = existing["id"]
+            return {
+                "created": False,
+                "user": updated_user,
+                "photographer": serialize_photographer(conn, existing, include_details=True),
+            }
+
+        country = normalize_country(req.country)
+        phone_value = (req.phone or user.get("phone") or "").strip()
+        if len(re.sub(r"\D", "", phone_value)) < 8:
+            raise HTTPException(status_code=400, detail="من فضلك اكتب رقم موبايل صحيح")
+        phone_display, phone_raw = normalize_phone(phone_value, country)
+        name = (req.name or user["name"]).strip() or user["name"]
+        slug = re.sub(r"[^a-z0-9]+", "-", user["email"].split("@")[0]).strip("-") or "photographer"
+        photographer_id = f"{slug}-{user['id']}"
+        spec = req.specialty if req.specialty in CATEGORY_LABELS else "portrait"
+        cover_map = {
+            "weddings": "./assets/wedding_hero.webp",
+            "portrait": "./assets/portrait_hero.webp",
+            "products": "./assets/product_hero.webp",
+            "family": "./assets/family_hero.webp",
+            "architecture": "./assets/arch_hero.webp",
+            "events": "./assets/events_hero.webp",
+        }
+        cover = cover_map[spec]
+        conn.execute(
+            """
+            INSERT INTO photographers
+            (id, user_id, name, specialty, specialty_label, country, city, area, phone_display, phone_raw,
+             years_exp, shoots_completed, response_time, verified, bio, gear, cover_url, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
+            """,
+            (
+                photographer_id,
+                user["id"],
+                name,
+                spec,
+                CATEGORY_LABELS[spec],
+                country,
+                req.city.strip() or COUNTRY_BY_CODE[country]["cities"][0],
+                req.area.strip(),
+                phone_display,
+                phone_raw,
+                req.bio.strip() or f"مصور متخصص في {CATEGORY_LABELS[spec]} — تواصل معي للحجز والاستفسار.",
+                cover,
+                now,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at) VALUES (?, ?, ?, ?)",
+            (photographer_id, cover, f"أعمال {name}", now),
+        )
+        base = max(500, int(req.basic_price_egp or 2000))
+        conn.execute(
+            "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
+            (photographer_id, "الباقة الأساسية", base, "ساعتان", 0, json.dumps(["25 صورة معدلة", "تسليم رقمي سريع"], ensure_ascii=False)),
+        )
+        conn.execute(
+            "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
+            (photographer_id, "الباقة المميزة", int(base * 2), "4 ساعات", 1, json.dumps(["60 صورة معدلة بالكامل", "تعديل ألوان احترافي"], ensure_ascii=False)),
+        )
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        updated_user = dict(user)
+        updated_user["photographer_id"] = photographer_id
+        return {
+            "created": True,
+            "user": updated_user,
+            "photographer": serialize_photographer(conn, row, include_details=True),
+        }
 
 
 @app.get("/api/me/photographer")

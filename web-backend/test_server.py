@@ -968,10 +968,55 @@ def test_session_survives_tab_navigation_for_every_role():
     # Logged-in non-photographer gets a clear message, not a login prompt.
     assert "انت مسجل دخول بالفعل" in app_js
     assert "جلستك كما هي ولم يتم تسجيل خروجك" in app_js
-    # Mobile photographer tab hidden for logged-in non-photographers.
-    assert 'getElementById("mob-dashboard-btn").hidden = !!state.user && !isPhotog' in app_js
+    # Photographer dashboard tab stays in place for everyone.
+    assert 'getElementById("mob-dashboard-btn").hidden = false' in app_js
+    assert 'getElementById("nav-dashboard-btn").hidden = false' in app_js
+    assert "إنشاء بروفايل مصور لحسابك" in app_js
     # Session token cleared only on explicit 401, not on network errors.
     assert "err.status === 401" in app_js
     # Service worker never caches API/session responses.
     sw = client.get("/sw.js").text
     assert 'pathname.startsWith("/api/")' in sw
+
+
+def test_owner_and_client_create_photographer_profile_same_account():
+    # Client: creates a linked profile without a second account/session.
+    headers = auth(login("client@kadr.demo", "123456"))
+    before = client.get("/api/auth/me", headers=headers).json()["user"]
+    assert not before.get("photographer_id")
+    created = client.post(
+        "/api/me/photographer-profile",
+        headers=headers,
+        json={"specialty": "portrait", "country": "EG", "city": "القاهرة", "basic_price_egp": 2500},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["created"] is True
+    assert created.json()["user"]["role"] == "client"
+    assert created.json()["user"]["photographer_id"]
+    # Same token/session still works and dashboard opens.
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["user"]["photographer_id"] == created.json()["user"]["photographer_id"]
+    dash = client.get("/api/me/photographer", headers=headers)
+    assert dash.status_code == 200
+    assert len(dash.json()["photographer"]["packages"]) >= 1
+    # Idempotent: second call returns the same profile, no duplicate.
+    again = client.post("/api/me/photographer-profile", headers=headers, json={})
+    assert again.status_code == 200
+    assert again.json()["created"] is False
+    assert again.json()["photographer"]["id"] == created.json()["photographer"]["id"]
+
+    # Owner/admin: profile creation keeps owner permissions and session.
+    admin_headers = auth(login("admin@kadr.demo", "admin123"))
+    admin_before = client.get("/api/auth/me", headers=admin_headers).json()["user"]
+    made = client.post(
+        "/api/me/photographer-profile",
+        headers=admin_headers,
+        json={"specialty": "weddings", "country": "EG", "city": "الجيزة"},
+    )
+    assert made.status_code == 200, made.text
+    assert made.json()["user"]["admin_role"] == admin_before["admin_role"]
+    assert "settings" in made.json()["user"]["permissions"]
+    assert client.get("/api/me/photographer", headers=admin_headers).status_code == 200
+    assert client.get("/api/admin/overview", headers=admin_headers).status_code == 200
+    assert client.get("/api/auth/me", headers=admin_headers).status_code == 200

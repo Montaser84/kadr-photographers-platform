@@ -636,13 +636,11 @@
     document.getElementById("fav-count-badge").textContent = String(state.favorites.size);
     document.getElementById("booking-count-badge").textContent = String(state.bookings.length);
 
-    const isPhotog = state.user?.role === "photographer";
     const isAdmin = isStaff();
-    document.getElementById("nav-dashboard-btn").hidden = !isPhotog;
-    // Mobile bottom nav: guests see the photographer tab (sign-up prompt),
-    // photographers see their dashboard; a logged-in client/admin must not
-    // land on a "log in as photographer" screen that looks like a logout.
-    document.getElementById("mob-dashboard-btn").hidden = !!state.user && !isPhotog;
+    // The photographer dashboard tab stays in its place for everyone:
+    // guests, clients, photographers, and owner/admin alike.
+    document.getElementById("nav-dashboard-btn").hidden = false;
+    document.getElementById("mob-dashboard-btn").hidden = false;
     document.getElementById("nav-admin-btn").hidden = !isAdmin;
     document.getElementById("open-settings-btn").hidden = !can("settings");
     // One-click demo logins exist only in explicit demo mode (local trials).
@@ -708,7 +706,7 @@
   }
 
   async function loadDashboard() {
-    if (state.user?.role !== "photographer") { state.dashData = null; return; }
+    if (!state.user?.photographer_id) { state.dashData = null; return; }
     const res = await api("/api/me/photographer");
     state.dashData = res;
     state.bookings = res.bookings || [];
@@ -1029,7 +1027,7 @@
       document.getElementById("bk-login-btn").addEventListener("click", () => openModal("auth-modal"));
       return;
     }
-    const isPhotog = state.user.role === "photographer";
+    const isPhotog = !!state.user.photographer_id;
     document.getElementById("app-main").innerHTML = `
       <section class="hero">
         <h1 class="hero-title">${isPhotog ? "طلبات الحجز الواردة إليك" : "حجوزاتي"}</h1>
@@ -1077,21 +1075,65 @@
   }
 
   function renderDashboard() {
-    if (state.user && state.user.role !== "photographer") {
-      // Logged in, just not a photographer account: say so clearly and
-      // keep the session — never ask for a fresh login here.
+    if (state.user && !state.user.photographer_id) {
+      // Logged in without a photographer profile yet: create/link one to
+      // this same account, in the same session. Owner/admin permissions
+      // and the client account stay exactly as they are.
       document.getElementById("app-main").innerHTML = `
-        <section class="hero"><h1 class="hero-title">لوحة تحكم المصور</h1></section>
-        <div class="empty-state">
-          <h3>انت مسجل دخول بالفعل يا ${esc(state.user.name.split(" ")[0])}</h3>
-          <p>حسابك الحالي ليس حساب مصور، فلوحة المصور غير متاحة له. جلستك كما هي ولم يتم تسجيل خروجك.</p>
-          ${isStaff() ? `<button type="button" class="btn btn-accent" id="dash-go-admin-btn">الذهاب إلى لوحة الإدارة</button>` : `<button type="button" class="btn btn-accent" id="dash-go-bookings-btn">الذهاب إلى حجوزاتي</button>`}
-        </div>
+        <section class="hero">
+          <h1 class="hero-title">لوحة تحكم المصور</h1>
+          <p class="hero-desc">انت مسجل دخول بالفعل يا ${esc(state.user.name.split(" ")[0])}، وجلستك كما هي ولم يتم تسجيل خروجك. أنشئ بروفايل مصور مرتبطًا بحسابك الحالي من هنا، من غير حساب تاني.</p>
+        </section>
+        <form id="create-photographer-profile-form" class="panel-card">
+          <h2 class="panel-title">إنشاء بروفايل مصور لحسابك</h2>
+          <div class="form-grid">
+            <div class="form-field"><label>الاسم / الاستوديو</label><input id="cp-name" class="input" value="${esc(state.user.name)}" required /></div>
+            <div class="form-field"><label>رقم الموبايل</label><input id="cp-phone" class="input ltr-num" value="${esc(state.user.phone || "")}" required /></div>
+            <div class="form-field"><label>التخصص</label><select id="cp-spec" class="select">${CATEGORIES.filter((c) => c.id !== "all").map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join("")}</select></div>
+            <div class="form-field"><label>الدولة</label><select id="cp-country" class="select">${countries().map((c) => `<option value="${esc(c.code)}" ${c.code === "EG" ? "selected" : ""}>${esc(c.name)} (+${esc(c.dial_code)})</option>`).join("")}</select></div>
+            <div class="form-field"><label>المدينة</label><select id="cp-city" class="select"></select><input id="cp-city-other" class="input" placeholder="اكتب اسم مدينتك" hidden style="margin-top:6px;" /></div>
+            <div class="form-field"><label>المنطقة</label><input id="cp-area" class="input" /></div>
+            <div class="form-field"><label>سعر الباقة الأساسية بالجنيه المصري</label><input id="cp-price" type="number" min="500" step="50" class="input ltr-num" value="2000" required /></div>
+          </div>
+          <div class="form-field"><label>النبذة التعريفية</label><textarea id="cp-bio" rows="3" class="textarea" placeholder="اكتب نبذة قصيرة عن شغلك"></textarea></div>
+          <button type="submit" class="btn btn-accent">إنشاء بروفايل المصور وفتح اللوحة</button>
+        </form>
       `;
-      const goAdmin = document.getElementById("dash-go-admin-btn");
-      if (goAdmin) goAdmin.addEventListener("click", async () => { state.view = "admin"; await loadAdmin(); render(); });
-      const goBookings = document.getElementById("dash-go-bookings-btn");
-      if (goBookings) goBookings.addEventListener("click", async () => { state.view = "bookings"; await loadBookings(); render(); });
+      const cpCountry = document.getElementById("cp-country");
+      const cpCity = document.getElementById("cp-city");
+      const fillCpCities = () => {
+        cpCity.innerHTML = countryByCode(cpCountry.value).cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="__other__">مدينة أخرى…</option>`;
+        document.getElementById("cp-city-other").hidden = true;
+      };
+      fillCpCities();
+      cpCountry.addEventListener("change", fillCpCities);
+      cpCity.addEventListener("change", () => {
+        document.getElementById("cp-city-other").hidden = cpCity.value !== "__other__";
+      });
+      document.getElementById("create-photographer-profile-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const res = await api("/api/me/photographer-profile", {
+            method: "POST",
+            body: {
+              name: document.getElementById("cp-name").value.trim(),
+              phone: document.getElementById("cp-phone").value.trim(),
+              specialty: document.getElementById("cp-spec").value,
+              country: cpCountry.value,
+              city: cpCity.value === "__other__" ? document.getElementById("cp-city-other").value.trim() : cpCity.value,
+              area: document.getElementById("cp-area").value.trim(),
+              basic_price_egp: Number(document.getElementById("cp-price").value) || 2000,
+              bio: document.getElementById("cp-bio").value.trim()
+            }
+          });
+          state.user = res.user;
+          await loadPhotographers();
+          await loadDashboard();
+          state.view = "dashboard";
+          toast("تم إنشاء بروفايل المصور وربطه بحسابك!");
+          render();
+        } catch (err) { toast(err.message); }
+      });
       return;
     }
     if (!state.user) {
@@ -1687,12 +1729,12 @@
       localStorage.setItem(LS_TOKEN, res.token);
       closeModal("auth-modal");
       await loadBookings();
-      if (state.user.role === "photographer") {
-        await loadDashboard();
-        state.view = "dashboard";
-      } else if (isStaff()) {
+      if (isStaff()) {
         await loadAdmin();
         state.view = "admin";
+      } else if (state.user.photographer_id) {
+        await loadDashboard();
+        state.view = "dashboard";
       }
       toast(`أهلاً بك يا ${state.user.name}!`);
       render();
@@ -1733,7 +1775,7 @@
         closeModal("auth-modal");
         await loadPhotographers();
         await loadBookings();
-        if (state.user.role === "photographer") { await loadDashboard(); state.view = "dashboard"; }
+        if (state.user.photographer_id && !isStaff()) { await loadDashboard(); state.view = "dashboard"; }
         else if (isStaff()) { await loadAdmin(); state.view = "admin"; }
         else { state.view = "bookings"; }
         toast("تم إنشاء حسابك بنجاح!");
@@ -1834,7 +1876,7 @@
     document.getElementById("brand-home-btn").addEventListener("click", () => { state.view = "explore"; state.selectedId = null; render(); });
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {
       state.view = b.dataset.view; state.selectedId = null; state.selectedProfile = null;
-      if (state.view === "dashboard" && state.user?.role === "photographer") await loadDashboard();
+      if (state.view === "dashboard" && state.user?.photographer_id) await loadDashboard();
       if (state.view === "admin" && isStaff()) await loadAdmin();
       if (state.view === "bookings" && state.user) await loadBookings();
       window.scrollTo({ top: 0, behavior: "smooth" });
