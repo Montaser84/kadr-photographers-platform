@@ -11,7 +11,7 @@
 
 ## ربط تطبيق الأندرويد بالموقع
 - التطبيق مربوط افتراضيًا بالموقع الحي: `https://kadrplatform.pythonanywhere.com` (من إصدار التطبيق 1.0.1).
-- زر «تحميل تطبيق Android (APK)» في الموقع (`/download/kadr-app-release.apk`) بيحوّل افتراضيًا لأحدث نسخة منشورة على GitHub Releases: [kadr-app-release.apk v1.0.5](https://github.com/Montaser84/kadr-photographers-platform/releases/download/v1.0.5/kadr-app-release.apk). ملف APK قديم موجود في `releases/` أو على السيرفر لا يُقدَّم أبدًا تلقائيًا؛ تقديم ملف محلي بدل الريليز بيحصل فقط لو ضبطت `KADR_APK_PATH` صراحةً على مسار الملف (للتجربة المحلية، لا تضبطه في النشر).
+- زر «تحميل تطبيق Android (APK)» في الموقع (`/download/kadr-app-release.apk`) بيحوّل افتراضيًا لأحدث نسخة منشورة على GitHub Releases: [kadr-app-release.apk v1.0.11](https://github.com/Montaser84/kadr-photographers-platform/releases/download/v1.0.11/kadr-app-release.apk). ملف APK قديم موجود في `releases/` أو على السيرفر لا يُقدَّم أبدًا تلقائيًا؛ تقديم ملف محلي بدل الريليز بيحصل فقط لو ضبطت `KADR_APK_PATH` صراحةً على مسار الملف (للتجربة المحلية، لا تضبطه في النشر).
 - لو نقلت الموقع لاستضافة تانية: افتح تطبيق **كادر** على الموبايل ← تبويب **الهوية والعملة** ← ضع الرابط الجديد واضغط **فحص وربط بالموقع الآن**.
 - أو لبناء نسخة APK مربوطة مسبقاً برابط مختلف:
 ```bash
