@@ -1893,6 +1893,16 @@ def _photographer_url(pid: str) -> str:
     return f"{SITE_URL}/photographer/{pid}"
 
 
+@app.get("/googlec2ce7afdb6e9ab.html")
+def serve_google_site_verification():
+    # Google Search Console ownership verification file (must stay at root,
+    # served verbatim — not swallowed by the SPA fallback below).
+    return PlainTextResponse(
+        "google-site-verification: googlec2ce7afdb6e9ab.html",
+        media_type="text/html",
+    )
+
+
 @app.get("/robots.txt")
 def serve_robots():
     body = (

@@ -936,3 +936,10 @@ def test_seo_robots_sitemap_and_crawlable_pages():
     assert "/?photographer=youssef-mansoury" in page.text
 
     assert client.get("/photographer/does-not-exist").status_code == 404
+
+
+def test_google_search_console_verification_file():
+    resp = client.get("/googlec2ce7afdb6e9ab.html")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers["content-type"]
+    assert resp.text.strip() == "google-site-verification: googlec2ce7afdb6e9ab.html"
