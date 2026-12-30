@@ -1020,3 +1020,108 @@ def test_owner_and_client_create_photographer_profile_same_account():
     assert client.get("/api/me/photographer", headers=admin_headers).status_code == 200
     assert client.get("/api/admin/overview", headers=admin_headers).status_code == 200
     assert client.get("/api/auth/me", headers=admin_headers).status_code == 200
+
+
+def test_link_existing_unlinked_profile_to_owner_and_client_rules():
+    # An existing verified, unlinked profile (like the owner's own profile
+    # created before his account was linked), with a package and a booking.
+    with server.get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO photographers
+            (id, user_id, name, specialty, specialty_label, country, city, area,
+             phone_display, phone_raw, years_exp, shoots_completed, response_time,
+             verified, is_showcase, bio, gear, cover_url, created_at)
+            VALUES ('montaser-existing', NULL, 'منتصر', 'weddings', 'أفراح ومناسبات',
+                    'EG', 'القاهرة', 'التجمع الخامس', '0100 111 2233', '201001112233',
+                    5, 40, 'خلال ساعة', 1, 0, 'مصور أفراح', 'Canon', '', '2026-12-30')
+            """
+        )
+        conn.execute(
+            "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) "
+            "VALUES ('montaser-existing', 'باقة الفرح', 9000, '6 ساعات', 1, '[]')"
+        )
+        conn.execute(
+            "INSERT INTO bookings (photographer_id, package_id, package_name, price_egp, "
+            "client_name, client_phone, booking_date, location, notes, status, created_at) "
+            "VALUES ('montaser-existing', NULL, 'باقة الفرح', 9000, 'عميل قديم', "
+            "'01099998888', ?, '', '', 'confirmed', '2026-12-30')",
+            (future(10),),
+        )
+
+    # A random client neither sees it as linkable nor can seize it.
+    stranger = _register("stranger@kadr.test", "عميل غريب")
+    stranger_h = auth(stranger["token"])
+    listed = client.get("/api/me/photographer-profile/linkable", headers=stranger_h).json()
+    assert all(p["id"] != "montaser-existing" for p in listed["linkable"])
+    seize = client.post(
+        "/api/me/photographer-profile/link",
+        headers=stranger_h,
+        json={"photographer_id": "montaser-existing"},
+    )
+    assert seize.status_code == 403, seize.text
+
+    # The owner sees it, links it, and keeps verification/packages/bookings
+    # plus owner permissions; the dashboard then opens directly.
+    owner_h = auth(login("montosasa84@gmail.com", "secret123"))
+    assert not client.get("/api/auth/me", headers=owner_h).json()["user"].get("photographer_id")
+    listed = client.get("/api/me/photographer-profile/linkable", headers=owner_h).json()
+    assert any(p["id"] == "montaser-existing" and p["verified"] for p in listed["linkable"])
+    linked = client.post(
+        "/api/me/photographer-profile/link",
+        headers=owner_h,
+        json={"photographer_id": "montaser-existing"},
+    )
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["linked"] is True
+    assert linked.json()["user"]["admin_role"] == "owner"
+    assert "settings" in linked.json()["user"]["permissions"]
+    assert linked.json()["photographer"]["verified"] is True
+    assert len(linked.json()["photographer"]["packages"]) == 1
+    dash = client.get("/api/me/photographer", headers=owner_h)
+    assert dash.status_code == 200
+    assert dash.json()["photographer"]["id"] == "montaser-existing"
+    assert len(dash.json()["bookings"]) == 1
+    # No duplicate profile was created for the owner.
+    profiles = client.get("/api/photographers").json()["photographers"]
+    assert sum(1 for p in profiles if p["name"] == "منتصر") == 1
+    # Re-linking the same profile is idempotent; nobody else can take it.
+    again = client.post(
+        "/api/me/photographer-profile/link",
+        headers=owner_h,
+        json={"photographer_id": "montaser-existing"},
+    )
+    assert again.status_code == 200 and again.json()["linked"] is False
+    other = _register("other@kadr.test", "عميل آخر")
+    taken = client.post(
+        "/api/me/photographer-profile/link",
+        headers=auth(other["token"]),
+        json={"photographer_id": "montaser-existing"},
+    )
+    assert taken.status_code == 409, taken.text
+
+    # A client whose phone matches an unlinked profile may claim their own.
+    with server.get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO photographers
+            (id, user_id, name, specialty, specialty_label, country, city, area,
+             phone_display, phone_raw, years_exp, shoots_completed, response_time,
+             verified, is_showcase, bio, gear, cover_url, created_at)
+            VALUES ('client-own-profile', NULL, 'مصور العميل', 'portrait', 'بورتريه',
+                    'EG', 'الجيزة', '', '0105 555 1234', '201055551234',
+                    3, 10, 'خلال ساعة', 0, 0, '', '', '', '2026-12-30')
+            """
+        )
+    mine = client.post(
+        "/api/me/photographer-profile/link",
+        headers=stranger_h,
+        json={"photographer_id": "client-own-profile"},
+    )
+    assert mine.status_code == 200, mine.text
+    assert mine.json()["user"]["photographer_id"] == "client-own-profile"
+
+    # The web UI offers linking beside creating a new profile.
+    app_js = client.get("/app.js").text
+    assert "ربط بروفايل موجود" in app_js
+    assert "/api/me/photographer-profile/link" in app_js

@@ -1075,6 +1075,10 @@ class PhotographerProfileCreateReq(BaseModel):
     basic_price_egp: Optional[int] = 2000
 
 
+class PhotographerProfileLinkReq(BaseModel):
+    photographer_id: str
+
+
 class ProfileUpdateReq(BaseModel):
     name: Optional[str] = None
     specialty: Optional[str] = None
@@ -1644,6 +1648,101 @@ def create_my_photographer_profile(
             "created": True,
             "user": updated_user,
             "photographer": serialize_photographer(conn, row, include_details=True),
+        }
+
+
+def _phone_match_key(value: str) -> str:
+    """Last 10 digits, so 010xxxxxxxx and +2010xxxxxxxx compare equal."""
+    digits = re.sub(r"\D", "", value or "")
+    return digits[-10:] if len(digits) >= 10 else ""
+
+
+def _can_link_profile(user: dict[str, Any], row: sqlite3.Row) -> bool:
+    """Owner/admin may link any unlinked real profile to their account.
+    Everyone else may only claim a profile whose phone matches their own
+    account phone, so nobody can seize another photographer's profile."""
+    if row["user_id"] is not None or ("is_showcase" in row.keys() and row["is_showcase"]):
+        return False
+    if user.get("admin_role") in ("owner", "admin"):
+        return True
+    mine = _phone_match_key(user.get("phone") or "")
+    theirs = _phone_match_key(row["phone_raw"] or row["phone_display"] or "")
+    return bool(mine) and mine == theirs
+
+
+@app.get("/api/me/photographer-profile/linkable")
+def list_linkable_photographer_profiles(user: dict[str, Any] = Depends(get_current_user)):
+    """Existing unlinked profiles this account is allowed to link."""
+    with get_db() as conn:
+        if user.get("photographer_id"):
+            return {"photographer_id": user["photographer_id"], "linkable": []}
+        rows = conn.execute(
+            "SELECT * FROM photographers WHERE user_id IS NULL AND COALESCE(is_showcase, 0) = 0 ORDER BY verified DESC, name"
+        ).fetchall()
+        linkable = [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "specialty_label": r["specialty_label"],
+                "city": r["city"],
+                "area": r["area"] or "",
+                "verified": bool(r["verified"]),
+            }
+            for r in rows
+            if _can_link_profile(user, r)
+        ]
+        return {"photographer_id": None, "linkable": linkable}
+
+
+@app.post("/api/me/photographer-profile/link")
+def link_existing_photographer_profile(
+    req: PhotographerProfileLinkReq,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    """Link an existing unlinked photographer profile to this account.
+
+    Keeps the profile's verification, packages, portfolio and bookings,
+    and keeps the account's session and owner/admin permissions. Never
+    duplicates the profile and never steals one linked to someone else.
+    """
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM photographers WHERE id = ?", (req.photographer_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="البروفايل غير موجود")
+        if row["user_id"] == user["id"]:
+            updated_user = dict(user)
+            updated_user["photographer_id"] = row["id"]
+            return {
+                "linked": False,
+                "user": updated_user,
+                "photographer": serialize_photographer(conn, row, include_details=True),
+            }
+        if user.get("photographer_id"):
+            raise HTTPException(status_code=409, detail="حسابك مرتبط ببروفايل مصور بالفعل")
+        if row["user_id"] is not None:
+            raise HTTPException(status_code=409, detail="هذا البروفايل مرتبط بحساب آخر")
+        if "is_showcase" in row.keys() and row["is_showcase"]:
+            raise HTTPException(status_code=400, detail="بروفايلات العرض المبدئي لا يمكن ربطها بحساب")
+        if not _can_link_profile(user, row):
+            raise HTTPException(
+                status_code=403,
+                detail="لا يمكنك ربط هذا البروفايل: رقم موبايل حسابك لا يطابق رقم البروفايل",
+            )
+        conn.execute(
+            "UPDATE photographers SET user_id = ? WHERE id = ? AND user_id IS NULL",
+            (user["id"], row["id"]),
+        )
+        linked = conn.execute(
+            "SELECT * FROM photographers WHERE id = ?", (row["id"],)
+        ).fetchone()
+        updated_user = dict(user)
+        updated_user["photographer_id"] = linked["id"]
+        return {
+            "linked": True,
+            "user": updated_user,
+            "photographer": serialize_photographer(conn, linked, include_details=True),
         }
 
 

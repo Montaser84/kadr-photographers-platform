@@ -1084,6 +1084,11 @@
           <h1 class="hero-title">لوحة تحكم المصور</h1>
           <p class="hero-desc">انت مسجل دخول بالفعل يا ${esc(state.user.name.split(" ")[0])}، وجلستك كما هي ولم يتم تسجيل خروجك. أنشئ بروفايل مصور مرتبطًا بحسابك الحالي من هنا، من غير حساب تاني.</p>
         </section>
+        <section id="link-photographer-profile" class="panel-card" hidden>
+          <h2 class="panel-title">ربط بروفايل موجود</h2>
+          <p class="hero-desc">لو بروفايلك موجود أصلًا على المنصة، اربطه بحسابك الحالي بدل إنشاء بروفايل جديد، وهيحتفظ بتوثيقه وباقاته وحجوزاته.</p>
+          <div id="linkable-profiles"></div>
+        </section>
         <form id="create-photographer-profile-form" class="panel-card">
           <h2 class="panel-title">إنشاء بروفايل مصور لحسابك</h2>
           <div class="form-grid">
@@ -1099,6 +1104,43 @@
           <button type="submit" class="btn btn-accent">إنشاء بروفايل المصور وفتح اللوحة</button>
         </form>
       `;
+      // Offer linking an existing unlinked profile (e.g. the owner's own
+      // verified profile) instead of duplicating it with a new one.
+      (async () => {
+        try {
+          const data = await api("/api/me/photographer-profile/linkable");
+          const list = data.linkable || [];
+          if (!list.length) return;
+          const box = document.getElementById("link-photographer-profile");
+          const wrap = document.getElementById("linkable-profiles");
+          if (!box || !wrap) return;
+          wrap.innerHTML = list.map((p) => `
+            <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px;">
+              <div>
+                <strong>${esc(p.name)}</strong>${p.verified ? ` ${ICONS.verified}` : ""}
+                <div>${esc(p.specialty_label || "")}${p.city ? ` · ${esc(p.city)}` : ""}${p.area ? ` — ${esc(p.area)}` : ""}</div>
+              </div>
+              <button type="button" class="btn btn-accent" data-link-profile="${esc(p.id)}">ربط هذا البروفايل بحسابي</button>
+            </div>`).join("");
+          box.hidden = false;
+          wrap.querySelectorAll("[data-link-profile]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              try {
+                const res = await api("/api/me/photographer-profile/link", {
+                  method: "POST",
+                  body: { photographer_id: btn.dataset.linkProfile }
+                });
+                state.user = res.user;
+                await loadPhotographers();
+                await loadDashboard();
+                state.view = "dashboard";
+                toast("تم ربط بروفايلك الموجود بحسابك!");
+                render();
+              } catch (err) { toast(err.message); }
+            });
+          });
+        } catch (err) { /* linking is optional; create form stays available */ }
+      })();
       const cpCountry = document.getElementById("cp-country");
       const cpCity = document.getElementById("cp-city");
       const fillCpCities = () => {
