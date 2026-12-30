@@ -27,11 +27,80 @@ class CurrencyOption {
   });
 }
 
+// Approximate display conversions from the EGP base price; mirror of the
+// server list (GET /api/countries is canonical).
 const Map<String, CurrencyOption> kCurrencies = {
   'EGP': CurrencyOption(code: 'EGP', symbol: 'ج.م', label: 'جنيه مصري', rateFromEgp: 1.0),
   'SAR': CurrencyOption(code: 'SAR', symbol: 'ر.س', label: 'ريال سعودي', rateFromEgp: 0.076),
   'AED': CurrencyOption(code: 'AED', symbol: 'د.إ', label: 'درهم إماراتي', rateFromEgp: 0.074),
+  'QAR': CurrencyOption(code: 'QAR', symbol: 'ر.ق', label: 'ريال قطري', rateFromEgp: 0.077),
+  'KWD': CurrencyOption(code: 'KWD', symbol: 'د.ك', label: 'دينار كويتي', rateFromEgp: 0.0065),
+  'BHD': CurrencyOption(code: 'BHD', symbol: 'د.ب', label: 'دينار بحريني', rateFromEgp: 0.008),
+  'OMR': CurrencyOption(code: 'OMR', symbol: 'ر.ع', label: 'ريال عُماني', rateFromEgp: 0.0081),
+  'YER': CurrencyOption(code: 'YER', symbol: 'ر.ي', label: 'ريال يمني', rateFromEgp: 5.3),
+  'IQD': CurrencyOption(code: 'IQD', symbol: 'د.ع', label: 'دينار عراقي', rateFromEgp: 27.7),
+  'SYP': CurrencyOption(code: 'SYP', symbol: 'ل.س', label: 'ليرة سورية', rateFromEgp: 277.0),
+  'LBP': CurrencyOption(code: 'LBP', symbol: 'ل.ل', label: 'ليرة لبنانية', rateFromEgp: 1900.0),
+  'JOD': CurrencyOption(code: 'JOD', symbol: 'د.أ', label: 'دينار أردني', rateFromEgp: 0.015),
+  'ILS': CurrencyOption(code: 'ILS', symbol: 'شيكل', label: 'شيكل إسرائيلي', rateFromEgp: 0.068),
+  'LYD': CurrencyOption(code: 'LYD', symbol: 'د.ل', label: 'دينار ليبي', rateFromEgp: 0.11),
+  'TND': CurrencyOption(code: 'TND', symbol: 'د.ت', label: 'دينار تونسي', rateFromEgp: 0.066),
+  'DZD': CurrencyOption(code: 'DZD', symbol: 'د.ج', label: 'دينار جزائري', rateFromEgp: 2.85),
+  'MAD': CurrencyOption(code: 'MAD', symbol: 'د.م', label: 'درهم مغربي', rateFromEgp: 0.21),
+  'MRU': CurrencyOption(code: 'MRU', symbol: 'أوقية', label: 'أوقية موريتانية', rateFromEgp: 0.84),
+  'SDG': CurrencyOption(code: 'SDG', symbol: 'ج.س', label: 'جنيه سوداني', rateFromEgp: 12.8),
+  'SOS': CurrencyOption(code: 'SOS', symbol: 'شلن', label: 'شلن صومالي', rateFromEgp: 12.2),
+  'DJF': CurrencyOption(code: 'DJF', symbol: 'فرنك', label: 'فرنك جيبوتي', rateFromEgp: 3.78),
+  'KMF': CurrencyOption(code: 'KMF', symbol: 'فرنك', label: 'فرنك قمري', rateFromEgp: 9.6),
+  'TRY': CurrencyOption(code: 'TRY', symbol: 'ليرة', label: 'ليرة تركية', rateFromEgp: 0.89),
+  'IRR': CurrencyOption(code: 'IRR', symbol: 'ريال', label: 'ريال إيراني', rateFromEgp: 900.0),
+  'EUR': CurrencyOption(code: 'EUR', symbol: '€', label: 'يورو', rateFromEgp: 0.018),
 };
+
+class CountryOption {
+  final String code;
+  final String name;
+  final String dialCode;
+  final String currency;
+  final List<String> cities;
+  const CountryOption({required this.code, required this.name, required this.dialCode, required this.currency, required this.cities});
+}
+
+/// The 22 Arab League states plus Türkiye, Iran and Cyprus.
+/// Mirror of the server's canonical list for offline forms/filters.
+const List<CountryOption> kCountries = [
+  CountryOption(code: 'EG', name: 'مصر', dialCode: '20', currency: 'EGP', cities: ['القاهرة', 'الجيزة', 'الإسكندرية', 'المنصورة', 'طنطا', 'الزقازيق', 'بنها', 'بورسعيد', 'الإسماعيلية', 'أسيوط', 'الأقصر', 'أسوان', 'الغردقة', 'شرم الشيخ', 'الساحل الشمالي']),
+  CountryOption(code: 'SA', name: 'السعودية', dialCode: '966', currency: 'SAR', cities: ['الرياض', 'جدة', 'مكة المكرمة', 'المدينة المنورة', 'الدمام', 'الخبر', 'الطائف', 'تبوك', 'أبها']),
+  CountryOption(code: 'AE', name: 'الإمارات', dialCode: '971', currency: 'AED', cities: ['دبي', 'أبوظبي', 'الشارقة', 'عجمان', 'رأس الخيمة', 'الفجيرة', 'العين']),
+  CountryOption(code: 'QA', name: 'قطر', dialCode: '974', currency: 'QAR', cities: ['الدوحة', 'الريان', 'الوكرة', 'الخور', 'لوسيل']),
+  CountryOption(code: 'KW', name: 'الكويت', dialCode: '965', currency: 'KWD', cities: ['مدينة الكويت', 'حولي', 'الفروانية', 'الجهراء', 'الأحمدي']),
+  CountryOption(code: 'BH', name: 'البحرين', dialCode: '973', currency: 'BHD', cities: ['المنامة', 'المحرق', 'الرفاع', 'مدينة عيسى', 'سترة']),
+  CountryOption(code: 'OM', name: 'عُمان', dialCode: '968', currency: 'OMR', cities: ['مسقط', 'صلالة', 'صحار', 'نزوى', 'عبري', 'صور']),
+  CountryOption(code: 'YE', name: 'اليمن', dialCode: '967', currency: 'YER', cities: ['صنعاء', 'عدن', 'تعز', 'الحديدة', 'إب', 'المكلا']),
+  CountryOption(code: 'IQ', name: 'العراق', dialCode: '964', currency: 'IQD', cities: ['بغداد', 'البصرة', 'الموصل', 'أربيل', 'النجف', 'كربلاء', 'السليمانية', 'كركوك']),
+  CountryOption(code: 'SY', name: 'سوريا', dialCode: '963', currency: 'SYP', cities: ['دمشق', 'حلب', 'حمص', 'اللاذقية', 'حماة', 'طرطوس', 'درعا']),
+  CountryOption(code: 'LB', name: 'لبنان', dialCode: '961', currency: 'LBP', cities: ['بيروت', 'طرابلس', 'صيدا', 'صور', 'جونية', 'زحلة']),
+  CountryOption(code: 'JO', name: 'الأردن', dialCode: '962', currency: 'JOD', cities: ['عمّان', 'إربد', 'الزرقاء', 'العقبة', 'السلط', 'مادبا']),
+  CountryOption(code: 'PS', name: 'فلسطين', dialCode: '970', currency: 'ILS', cities: ['القدس', 'رام الله', 'غزة', 'نابلس', 'الخليل', 'بيت لحم', 'جنين', 'أريحا']),
+  CountryOption(code: 'LY', name: 'ليبيا', dialCode: '218', currency: 'LYD', cities: ['طرابلس', 'بنغازي', 'مصراتة', 'الزاوية', 'سبها', 'طبرق']),
+  CountryOption(code: 'TN', name: 'تونس', dialCode: '216', currency: 'TND', cities: ['تونس', 'صفاقس', 'سوسة', 'القيروان', 'بنزرت', 'قابس', 'المنستير']),
+  CountryOption(code: 'DZ', name: 'الجزائر', dialCode: '213', currency: 'DZD', cities: ['الجزائر العاصمة', 'وهران', 'قسنطينة', 'عنابة', 'البليدة', 'سطيف', 'تلمسان']),
+  CountryOption(code: 'MA', name: 'المغرب', dialCode: '212', currency: 'MAD', cities: ['الدار البيضاء', 'الرباط', 'مراكش', 'أكادير', 'طنجة', 'فاس', 'مكناس', 'وجدة']),
+  CountryOption(code: 'MR', name: 'موريتانيا', dialCode: '222', currency: 'MRU', cities: ['نواكشوط', 'نواذيبو', 'روصو', 'كيفه', 'أطار']),
+  CountryOption(code: 'SD', name: 'السودان', dialCode: '249', currency: 'SDG', cities: ['الخرطوم', 'أم درمان', 'بحري', 'بورتسودان', 'ود مدني', 'الأبيض', 'كسلا']),
+  CountryOption(code: 'SO', name: 'الصومال', dialCode: '252', currency: 'SOS', cities: ['مقديشو', 'هرجيسا', 'بوساسو', 'غاروي', 'كيسمايو']),
+  CountryOption(code: 'DJ', name: 'جيبوتي', dialCode: '253', currency: 'DJF', cities: ['مدينة جيبوتي', 'علي صبيح', 'دخيل', 'تجورة', 'أوبوك']),
+  CountryOption(code: 'KM', name: 'جزر القمر', dialCode: '269', currency: 'KMF', cities: ['موروني', 'موتسامودو', 'فومبوني', 'دوموني']),
+  CountryOption(code: 'TR', name: 'تركيا', dialCode: '90', currency: 'TRY', cities: ['إسطنبول', 'أنقرة', 'إزمير', 'أنطاليا', 'بورصة', 'غازي عنتاب', 'قونية', 'أضنة']),
+  CountryOption(code: 'IR', name: 'إيران', dialCode: '98', currency: 'IRR', cities: ['طهران', 'مشهد', 'أصفهان', 'شيراز', 'تبريز', 'قم', 'الأهواز', 'كرمان']),
+  CountryOption(code: 'CY', name: 'قبرص', dialCode: '357', currency: 'EUR', cities: ['نيقوسيا', 'ليماسول', 'لارنكا', 'فاماغوستا', 'بافوس']),
+];
+
+CountryOption countryByCode(String? code) =>
+    kCountries.firstWhere((c) => c.code == code, orElse: () => kCountries.first);
+
+String locationLabel(Map<String, dynamic> p) =>
+    '${p['country_name'] ?? countryByCode(p['country']?.toString()).name} · ${p['city']}';
 
 const Map<String, Color> kThemes = {
   'bronze': Color(0xFFB87C32),
@@ -260,6 +329,8 @@ class _HomeShellState extends State<HomeShell> {
   bool _loading = true;
   bool _connected = false;
   String _category = 'all';
+  String _country = 'all';
+  String _city = 'الكل';
   String _query = '';
   List<Map<String, dynamic>> _photographers = [];
 
@@ -297,6 +368,8 @@ class _HomeShellState extends State<HomeShell> {
           'name': 'يوسف المنصوري',
           'specialty': 'weddings',
           'specialty_label': 'أفراح ومناسبات',
+          'country': 'EG',
+          'country_name': 'مصر',
           'city': 'القاهرة',
           'area': 'التجمع الخامس',
           'phone_display': '010 2847 9315',
@@ -320,6 +393,8 @@ class _HomeShellState extends State<HomeShell> {
           'name': 'سلمى عبدالرحمن',
           'specialty': 'portrait',
           'specialty_label': 'بورتريه وفاشون',
+          'country': 'EG',
+          'country_name': 'مصر',
           'city': 'الإسكندرية',
           'area': 'كفر عبده',
           'phone_display': '012 7610 4482',
@@ -347,7 +422,7 @@ class _HomeShellState extends State<HomeShell> {
         currency: settings['currency'] as String?,
         theme: settings['theme'] as String?,
       );
-      final res = await widget.api.request('/api/photographers?category=$_category&q=${Uri.encodeComponent(_query)}');
+      final res = await widget.api.request('/api/photographers?category=$_category&country=$_country&city=${Uri.encodeComponent(_city)}&q=${Uri.encodeComponent(_query)}');
       final list = (res['photographers'] as List<dynamic>)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
@@ -362,8 +437,10 @@ class _HomeShellState extends State<HomeShell> {
       setState(() {
         _photographers = _sampleFallback().where((p) {
           final matchCat = _category == 'all' || p['specialty'] == _category;
+          final matchCountry = _country == 'all' || p['country'] == _country;
+          final matchCity = _city == 'الكل' || p['city'] == _city;
           final matchQ = _query.isEmpty || p['name'].toString().contains(_query);
-          return matchCat && matchQ;
+          return matchCat && matchCountry && matchCity && matchQ;
         }).toList();
         _connected = false;
         _loading = false;
@@ -443,6 +520,50 @@ class _HomeShellState extends State<HomeShell> {
               _query = val.trim();
               _loadData();
             },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _country,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الدولة', border: OutlineInputBorder(), isDense: true),
+                  items: [
+                    const DropdownMenuItem(value: 'all', child: Text('كل الدول')),
+                    ...kCountries.map((c) => DropdownMenuItem(value: c.code, child: Text(c.name))),
+                  ],
+                  onChanged: (v) {
+                    _country = v ?? 'all';
+                    _city = 'الكل';
+                    _loadData();
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _city,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'المدينة', border: OutlineInputBorder(), isDense: true),
+                  items: [
+                    const DropdownMenuItem(value: 'الكل', child: Text('كل المدن')),
+                    ...(<String>{
+                      if (_city != 'الكل') _city,
+                      ...(_country == 'all'
+                          ? _photographers.map((x) => x['city'].toString())
+                          : countryByCode(_country).cities),
+                    }).map((c) => DropdownMenuItem(value: c, child: Text(c))),
+                  ],
+                  onChanged: (v) {
+                    _city = v ?? 'الكل';
+                    _loadData();
+                  },
+                ),
+              ),
+            ],
           ),
         ),
         SizedBox(
@@ -540,7 +661,7 @@ class _HomeShellState extends State<HomeShell> {
                                       ],
                                     ),
                                     Text(
-                                      '${p['specialty_label']} · ${p['city']}',
+                                      '${p['specialty_label']} · ${locationLabel(p)}',
                                       style: TextStyle(color: Theme.of(context).colorScheme.outline),
                                     ),
                                     const SizedBox(height: 6),
@@ -919,7 +1040,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'الاسم')),
-            TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'رقم الموبايل')),
+            TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'رقم الموبايل (بصيغة دولية مثل +966…)')),
             TextField(controller: dateCtrl, decoration: const InputDecoration(labelText: 'التاريخ (YYYY-MM-DD)')),
           ],
         ),
@@ -1068,7 +1189,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       textDirection: TextDirection.ltr,
                       child: Text(_data['phone_display'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
                     ),
-                    subtitle: Text('${_data['city']} · التقييم ${_data['rating']} ★ (${_data['review_count']})'),
+                    subtitle: Text('${locationLabel(_data)} · التقييم ${_data['rating']} ★ (${_data['review_count']})'),
                   ),
                 ),
                 if (portfolio.isNotEmpty) ...[
@@ -1169,7 +1290,9 @@ class _LoginPromptViewState extends State<LoginPromptView> {
   final _pass = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  final _city = TextEditingController(text: 'القاهرة');
+  final _cityOther = TextEditingController();
+  String _country = 'EG';
+  String _city = 'القاهرة';
   String _specialty = 'weddings';
   bool _busy = false;
   bool _registerMode = false;
@@ -1180,7 +1303,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
     _pass.dispose();
     _name.dispose();
     _phone.dispose();
-    _city.dispose();
+    _cityOther.dispose();
     super.dispose();
   }
 
@@ -1195,7 +1318,10 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'role': 'photographer',
               'phone': _phone.text.trim(),
               'specialty': _specialty,
-              'city': _city.text.trim().isEmpty ? 'القاهرة' : _city.text.trim(),
+              'country': _country,
+              'city': _city == '__other__'
+                  ? (_cityOther.text.trim().isEmpty ? countryByCode(_country).cities.first : _cityOther.text.trim())
+                  : _city,
             })
           : await widget.api.request('/api/auth/login', method: 'POST', body: {
               'email': _email.text.trim(),
@@ -1234,7 +1360,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'رقم الموبايل', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: 'رقم الموبايل (+${countryByCode(_country).dialCode} …)', border: const OutlineInputBorder()),
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
@@ -1247,7 +1373,33 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             onChanged: (v) => setState(() => _specialty = v ?? 'weddings'),
           ),
           const SizedBox(height: 10),
-          TextField(controller: _city, decoration: const InputDecoration(labelText: 'المدينة', border: OutlineInputBorder())),
+          DropdownButtonFormField<String>(
+            initialValue: _country,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'الدولة', border: OutlineInputBorder()),
+            items: kCountries
+                .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.name} (+${c.dialCode})')))
+                .toList(),
+            onChanged: (v) => setState(() {
+              _country = v ?? 'EG';
+              _city = countryByCode(_country).cities.first;
+            }),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _city,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'المدينة', border: OutlineInputBorder()),
+            items: [
+              ...countryByCode(_country).cities.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+              const DropdownMenuItem(value: '__other__', child: Text('مدينة أخرى…')),
+            ],
+            onChanged: (v) => setState(() => _city = v ?? countryByCode(_country).cities.first),
+          ),
+          if (_city == '__other__') ...[
+            const SizedBox(height: 10),
+            TextField(controller: _cityOther, decoration: const InputDecoration(labelText: 'اكتب اسم مدينتك', border: OutlineInputBorder())),
+          ],
           const SizedBox(height: 10),
         ],
         TextField(

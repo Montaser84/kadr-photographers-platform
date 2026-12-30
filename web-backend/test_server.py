@@ -480,3 +480,129 @@ def test_privacy_policy_page_is_public():
         # Honest core disclosures: data collected and how to delete it.
         assert "الحجوزات" in res.text
         assert "حذف حسابك" in res.text
+
+
+# --- Arab world & Middle East expansion ---
+
+def test_countries_list_covers_arab_league_and_middle_east():
+    countries = client.get("/api/countries").json()["countries"]
+    codes = {c["code"] for c in countries}
+    assert len(countries) == 25
+    # 22 Arab League states + Türkiye, Iran, Cyprus.
+    assert codes == {
+        "EG", "SA", "AE", "QA", "KW", "BH", "OM", "YE", "IQ", "SY", "LB",
+        "JO", "PS", "LY", "TN", "DZ", "MA", "MR", "SD", "SO", "DJ", "KM",
+        "TR", "IR", "CY",
+    }
+    for c in countries:
+        assert c["name"] and c["dial_code"] and c["currency"] and c["cities"]
+    settings = client.get("/api/settings").json()
+    assert len(settings["countries"]) == 25
+    assert "KWD" in settings["currencies"] and "MAD" in settings["currencies"]
+
+
+def test_existing_photographers_default_to_egypt():
+    photographers = client.get("/api/photographers").json()["photographers"]
+    seeded = [p for p in photographers if p["id"] == "youssef-mansoury"]
+    assert seeded and seeded[0]["country"] == "EG"
+    assert seeded[0]["country_name"] == "مصر"
+    assert seeded[0]["currency"] == "EGP"
+
+
+def test_country_column_migration_on_legacy_database(fresh_db, tmp_path):
+    # Simulate a pre-expansion live DB: photographers without country.
+    import sqlite3
+
+    legacy = tmp_path / "legacy.db"
+    conn = sqlite3.connect(legacy)
+    conn.execute(
+        """CREATE TABLE photographers (
+            id TEXT PRIMARY KEY, user_id INTEGER, name TEXT, specialty TEXT,
+            specialty_label TEXT, city TEXT, area TEXT, phone_display TEXT,
+            phone_raw TEXT, years_exp INTEGER, shoots_completed INTEGER,
+            response_time TEXT, verified INTEGER, is_showcase INTEGER,
+            bio TEXT, gear TEXT, cover_url TEXT, created_at TEXT)"""
+    )
+    conn.execute(
+        "INSERT INTO photographers VALUES ('old-1', NULL, 'مصور قديم', 'weddings',"
+        " 'أفراح ومناسبات', 'القاهرة', '', '010 0000 0000', '201000000000',"
+        " 3, 0, 'خلال ساعة', 0, 1, '', '', './assets/wedding_hero.webp', '2026-01-01')"
+    )
+    conn.commit()
+    conn.close()
+    fresh_db.setattr(server, "DB_PATH", legacy)
+    server.init_db()  # must add country safely, defaulting existing rows to EG
+    profile = client.get("/api/photographers/old-1").json()["photographer"]
+    assert profile["country"] == "EG"
+    assert profile["country_name"] == "مصر"
+
+
+def test_register_photographer_from_another_country_and_filter():
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "مصور الرياض",
+            "email": "riyadh-photographer@example.com",
+            "password": "secret123",
+            "role": "photographer",
+            "phone": "0551234567",  # Saudi local form
+            "specialty": "weddings",
+            "country": "SA",
+            "city": "الرياض",
+        },
+    )
+    assert res.status_code == 200, res.text
+    pid = res.json()["user"]["photographer_id"]
+    profile = client.get(f"/api/photographers/{pid}").json()["photographer"]
+    assert profile["country"] == "SA"
+    assert profile["country_name"] == "السعودية"
+    assert profile["city"] == "الرياض"
+    assert profile["currency"] == "SAR"
+    assert profile["phone_raw"] == "966551234567"  # wa.me/tel ready
+    assert profile["phone_display"].startswith("+966")
+
+    saudi = client.get("/api/photographers", params={"country": "SA"}).json()["photographers"]
+    assert pid in {p["id"] for p in saudi}
+    assert all(p["country"] == "SA" for p in saudi)
+    egyptian = client.get("/api/photographers", params={"country": "EG"}).json()["photographers"]
+    assert pid not in {p["id"] for p in egyptian}
+    by_name = client.get("/api/photographers", params={"country": "السعودية"}).json()["photographers"]
+    assert pid in {p["id"] for p in by_name}
+    everyone = client.get("/api/photographers", params={"country": "all"}).json()["photographers"]
+    assert pid in {p["id"] for p in everyone}
+
+
+def test_international_phone_forms():
+    # Egyptian legacy forms keep working exactly as before.
+    assert server.normalize_phone("01012345678") == ("010 1234 5678", "201012345678")
+    assert server.normalize_phone("+20 101 234 5678") == ("010 1234 5678", "201012345678")
+    # International and local forms for other regional countries.
+    assert server.normalize_phone("+966 55 123 4567", "SA")[1] == "966551234567"
+    assert server.normalize_phone("00971501234567", "AE")[1] == "971501234567"
+    assert server.normalize_phone("0501234567", "AE")[1] == "971501234567"
+    assert server.normalize_phone("+212612345678", "MA")[1] == "212612345678"
+    assert server.normalize_phone("0612345678", "MA")[1] == "212612345678"
+    with pytest.raises(Exception):
+        server.normalize_phone("123", "SA")
+
+
+def test_booking_accepts_international_client_phone():
+    # Book the Saudi photographer registered above with a UAE client number.
+    saudi = client.get("/api/photographers", params={"country": "SA"}).json()["photographers"]
+    target = next(p for p in saudi if p["name"] == "مصور الرياض")
+    detail = client.get(f"/api/photographers/{target['id']}").json()["photographer"]
+    pkg = detail["packages"][0]
+    res = client.post(
+        "/api/bookings",
+        json={
+            "photographer_id": target["id"],
+            "package_id": pkg["id"],
+            "package_name": pkg["name"],
+            "price_egp": pkg["price_egp"],
+            "client_name": "عميل من دبي",
+            "client_phone": "+971501234567",
+            "booking_date": future(),
+        },
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["booking"]["client_phone"].startswith("+971")

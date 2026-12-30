@@ -14,7 +14,15 @@
     { id: "events", label: "فعاليات وحفلات" }
   ];
 
-  const CITIES = ["الكل", "القاهرة", "الجيزة", "الإسكندرية", "الساحل الشمالي", "شرم الشيخ", "المنصورة", "الرياض", "دبي"];
+  // Fallback only; the canonical 25-country list comes from /api/settings.
+  const FALLBACK_COUNTRIES = [
+    { code: "EG", name: "مصر", dial_code: "20", currency: "EGP", cities: ["القاهرة", "الجيزة", "الإسكندرية", "المنصورة", "شرم الشيخ", "الساحل الشمالي"] },
+    { code: "SA", name: "السعودية", dial_code: "966", currency: "SAR", cities: ["الرياض", "جدة", "الدمام"] },
+    { code: "AE", name: "الإمارات", dial_code: "971", currency: "AED", cities: ["دبي", "أبوظبي", "الشارقة"] }
+  ];
+  const countries = () => state.settings.countries?.length ? state.settings.countries : FALLBACK_COUNTRIES;
+  const countryByCode = (code) => countries().find((c) => c.code === code) || countries()[0];
+  const locationLabel = (p) => `${p.country_name || countryByCode(p.country).name} · ${p.city}${p.area ? " — " + p.area : ""}`;
 
   const STATUS_MAP = {
     pending: { label: "قيد الانتظار", cls: "status-pending" },
@@ -47,6 +55,7 @@
     adminTab: "photographers",
     query: "",
     category: "all",
+    country: "all",
     city: "الكل",
     sort: "rating",
     token: localStorage.getItem(LS_TOKEN) || "",
@@ -80,6 +89,7 @@
     lightboxIndex: 0
   };
 
+  let refreshRegCountries = () => {};
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
   function currencyMeta() {
@@ -131,6 +141,13 @@
     document.getElementById("brand-title-text").textContent = state.settings.brand_name || "كادر";
     document.getElementById("brand-subtitle-text").textContent = state.settings.brand_subtitle || "منصة المصورين";
     document.getElementById("footer-brand-name").textContent = state.settings.brand_name || "كادر";
+    const currencyOptions = Object.values(state.settings.currencies || {})
+      .map((c) => `<option value="${esc(c.code)}">${esc(c.symbol)} ${esc(c.label || c.code)}</option>`).join("");
+    if (currencyOptions) {
+      document.getElementById("header-currency").innerHTML = currencyOptions;
+      const setCurrency = document.getElementById("set-currency");
+      if (setCurrency) setCurrency.innerHTML = currencyOptions;
+    }
     document.getElementById("header-currency").value = state.settings.currency || "EGP";
     document.title = `${state.settings.brand_name || "كادر"} — ${state.settings.brand_subtitle || "منصة المصورين"}`;
   }
@@ -159,6 +176,7 @@
     try {
       const s = await api("/api/settings");
       state.settings = s;
+      refreshRegCountries();
     } catch {}
     if (state.token) {
       try {
@@ -184,6 +202,7 @@
     const params = new URLSearchParams({
       q: state.query,
       category: state.category,
+      country: state.country,
       city: state.city,
       sort: state.sort
     });
@@ -225,7 +244,7 @@
           <div class="card-head">
             <div>
               <h2 class="card-name" data-open-profile="${esc(p.id)}">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h2>
-              <div class="card-location">${ICONS.pin}<span>${esc(p.city)}${p.area ? " — " + esc(p.area) : ""}</span></div>
+              <div class="card-location">${ICONS.pin}<span>${esc(locationLabel(p))}</span></div>
             </div>
             <div class="rating-pill">${ICONS.star}<span class="ltr-num">${Number(p.rating).toFixed(1)}</span><span class="rating-count">(${p.review_count})</span></div>
           </div>
@@ -274,9 +293,16 @@
           <div class="filters-top">
             <div class="search-box">
               ${ICONS.search}
-              <input id="search-input" type="search" class="input" placeholder="ابحث بالاسم، التخصص، المدينة..." value="${esc(state.query)}" />
+              <input id="search-input" type="search" class="input" placeholder="ابحث بالاسم، التخصص، الدولة، المدينة..." value="${esc(state.query)}" />
             </div>
-            <select id="city-filter" class="select">${CITIES.map((c) => `<option value="${esc(c)}" ${state.city === c ? "selected" : ""}>${c === "الكل" ? "كل المدن" : esc(c)}</option>`).join("")}</select>
+            <select id="country-filter" class="select" aria-label="الدولة">
+              <option value="all" ${state.country === "all" ? "selected" : ""}>كل الدول</option>
+              ${countries().map((c) => `<option value="${esc(c.code)}" ${state.country === c.code ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+            </select>
+            <select id="city-filter" class="select" aria-label="المدينة">
+              <option value="الكل" ${state.city === "الكل" ? "selected" : ""}>كل المدن</option>
+              ${(state.country === "all" ? [...new Set(state.photographers.map((x) => x.city))] : countryByCode(state.country).cities).map((c) => `<option value="${esc(c)}" ${state.city === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+            </select>
             <select id="sort-select" class="select">
               <option value="rating" ${state.sort === "rating" ? "selected" : ""}>الأعلى تقييماً</option>
               <option value="price-asc" ${state.sort === "price-asc" ? "selected" : ""}>الأقل سعراً</option>
@@ -292,7 +318,7 @@
 
       <div class="directory-meta">
         <span>عرض ${list.length} مصور</span>
-        ${state.query || state.category !== "all" || state.city !== "الكل" ? `<button type="button" class="btn btn-outline btn-sm" id="reset-filters-btn">مسح التصفية</button>` : ""}
+        ${state.query || state.category !== "all" || state.country !== "all" || state.city !== "الكل" ? `<button type="button" class="btn btn-outline btn-sm" id="reset-filters-btn">مسح التصفية</button>` : ""}
       </div>
 
       ${list.length
@@ -312,10 +338,11 @@
         if (nx) { nx.focus(); nx.setSelectionRange(pos, pos); }
       }, 180);
     });
+    document.getElementById("country-filter").addEventListener("change", async (e) => { state.country = e.target.value; state.city = "الكل"; await loadPhotographers(); renderDirectory(); });
     document.getElementById("city-filter").addEventListener("change", async (e) => { state.city = e.target.value; await loadPhotographers(); renderDirectory(); });
     document.getElementById("sort-select").addEventListener("change", async (e) => { state.sort = e.target.value; await loadPhotographers(); renderDirectory(); });
     document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", async () => { state.category = b.dataset.cat; await loadPhotographers(); renderDirectory(); }));
-    document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.city = "الكل"; await loadPhotographers(); renderDirectory(); });
+    document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.country = "all"; state.city = "الكل"; await loadPhotographers(); renderDirectory(); });
     bindCardActions();
   }
 
@@ -421,7 +448,7 @@
                 <span class="profile-specialty">${esc(p.specialty_label)}${p.is_showcase ? " · بروفايل عرض مبدئي مؤقت" : ""}</span>
               </div>
               <div class="profile-meta-list">
-                <span class="profile-meta-item">${ICONS.pin}${esc(p.city)}${p.area ? " — " + esc(p.area) : ""}</span>
+                <span class="profile-meta-item">${ICONS.pin}${esc(locationLabel(p))}</span>
                 <span class="profile-meta-item">${ICONS.clock}الرد ${esc(p.response_time)}</span>
                 <span class="profile-meta-item">${ICONS.camera}${p.years_exp} سنوات خبرة</span>
               </div>
@@ -584,7 +611,8 @@
           <div class="form-field"><label>الاسم / الاستوديو</label><input id="dp-name" class="input" value="${esc(p.name)}" required /></div>
           <div class="form-field"><label>رقم الموبايل</label><input id="dp-phone" class="input ltr-num" value="${esc(p.phone_display)}" required /></div>
           <div class="form-field"><label>التخصص</label><select id="dp-spec" class="select">${CATEGORIES.filter((c) => c.id !== "all").map((c) => `<option value="${c.id}" ${p.specialty === c.id ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></div>
-          <div class="form-field"><label>المدينة</label><select id="dp-city" class="select">${CITIES.filter((c) => c !== "الكل").map((c) => `<option value="${esc(c)}" ${p.city === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+          <div class="form-field"><label>الدولة</label><select id="dp-country" class="select">${countries().map((c) => `<option value="${esc(c.code)}" ${(p.country || "EG") === c.code ? "selected" : ""}>${esc(c.name)} (+${esc(c.dial_code)})</option>`).join("")}</select></div>
+          <div class="form-field"><label>المدينة</label><select id="dp-city" class="select">${[...new Set([p.city, ...countryByCode(p.country || "EG").cities])].map((c) => `<option value="${esc(c)}" ${p.city === c ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__other__">مدينة أخرى…</option></select><input id="dp-city-other" class="input" placeholder="اكتب اسم مدينتك" hidden style="margin-top:6px;" /></div>
           <div class="form-field"><label>المنطقة</label><input id="dp-area" class="input" value="${esc(p.area)}" /></div>
           <div class="form-field"><label>سنوات الخبرة</label><input id="dp-exp" type="number" min="0" class="input ltr-num" value="${p.years_exp}" /></div>
         </div>
@@ -690,6 +718,14 @@
     document.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => { state.dashTab = b.dataset.dtab; renderDashboard(); }));
     document.querySelector("[data-open-profile]")?.addEventListener("click", async () => { await openProfile(p.id); });
 
+    document.getElementById("dp-country")?.addEventListener("change", (e) => {
+      const citySel = document.getElementById("dp-city");
+      citySel.innerHTML = countryByCode(e.target.value).cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="__other__">مدينة أخرى…</option>`;
+      document.getElementById("dp-city-other").hidden = true;
+    });
+    document.getElementById("dp-city")?.addEventListener("change", (e) => {
+      document.getElementById("dp-city-other").hidden = e.target.value !== "__other__";
+    });
     document.getElementById("dash-profile-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -699,7 +735,10 @@
             name: document.getElementById("dp-name").value.trim(),
             phone: document.getElementById("dp-phone").value.trim(),
             specialty: document.getElementById("dp-spec").value,
-            city: document.getElementById("dp-city").value,
+            country: document.getElementById("dp-country").value,
+            city: document.getElementById("dp-city").value === "__other__"
+              ? document.getElementById("dp-city-other").value.trim()
+              : document.getElementById("dp-city").value,
             area: document.getElementById("dp-area").value.trim(),
             years_exp: Number(document.getElementById("dp-exp").value) || 1,
             bio: document.getElementById("dp-bio").value.trim(),
@@ -827,7 +866,7 @@
               <span class="status-pill ${p.verified ? "status-confirmed" : "status-pending"}">${p.verified ? "موثّق" : "غير موثّق"}</span>
             </div>
             <div style="font-size:0.86rem; color:var(--text-secondary);">
-              <div>${esc(p.specialty_label)} · ${esc(p.city)}</div>
+              <div>${esc(p.specialty_label)} · ${esc(locationLabel(p))}</div>
               <div>الموبايل: <span class="ltr-num">${esc(p.phone_display)}</span> · التقييم: ${p.rating} ★ (${p.review_count})</div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto;">
@@ -997,7 +1036,23 @@
 
   function initEvents() {
     document.getElementById("reg-spec").innerHTML = CATEGORIES.filter((c) => c.id !== "all").map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join("");
-    document.getElementById("reg-city").innerHTML = CITIES.filter((c) => c !== "الكل").map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    const regCountry = document.getElementById("reg-country");
+    const regCity = document.getElementById("reg-city");
+    const fillRegCities = () => {
+      regCity.innerHTML = countryByCode(regCountry.value).cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="__other__">مدينة أخرى…</option>`;
+      document.getElementById("reg-city-other").hidden = true;
+      document.getElementById("reg-phone").placeholder = `+${countryByCode(regCountry.value).dial_code} …`;
+    };
+    refreshRegCountries = () => {
+      const current = regCountry.value || "EG";
+      regCountry.innerHTML = countries().map((c) => `<option value="${esc(c.code)}" ${c.code === current ? "selected" : ""}>${esc(c.name)} (+${esc(c.dial_code)})</option>`).join("");
+      fillRegCities();
+    };
+    refreshRegCountries();
+    regCountry.addEventListener("change", fillRegCities);
+    regCity.addEventListener("change", () => {
+      document.getElementById("reg-city-other").hidden = regCity.value !== "__other__";
+    });
 
     document.getElementById("reg-role").addEventListener("change", (e) => {
       document.getElementById("reg-photographer-fields").hidden = e.target.value !== "photographer";
@@ -1053,7 +1108,10 @@
             password: document.getElementById("reg-password").value,
             phone: document.getElementById("reg-phone").value.trim(),
             specialty: document.getElementById("reg-spec").value,
-            city: document.getElementById("reg-city").value,
+            country: document.getElementById("reg-country").value,
+            city: document.getElementById("reg-city").value === "__other__"
+              ? document.getElementById("reg-city-other").value.trim()
+              : document.getElementById("reg-city").value,
             area: document.getElementById("reg-area").value.trim(),
             basic_price_egp: Number(document.getElementById("reg-basic-price").value) || 2000,
             bio: document.getElementById("reg-bio").value.trim()

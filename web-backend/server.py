@@ -7,7 +7,8 @@ Features:
 - Real image upload endpoint saved to ./uploads/
 - Full Photographer Dashboard CRUD (profile, packages, portfolio photos, availability calendar, booking status)
 - Client auth, online booking requests, double-booking prevention, live reviews & ratings
-- Platform branding / accent theme / currency settings (EGP, SAR, AED)
+- Platform branding / accent theme / currency settings (all Arab/Middle East currencies)
+- Photographers across the Arab world & Middle East (country + city, intl phones)
 - Serves the static web/PWA frontend on the same origin
 """
 import hashlib
@@ -37,7 +38,76 @@ ALLOWED_CURRENCIES = {
     "EGP": {"code": "EGP", "symbol": "ج.م", "label": "جنيه مصري", "rate": 1.0},
     "SAR": {"code": "SAR", "symbol": "ر.س", "label": "ريال سعودي", "rate": 0.076},
     "AED": {"code": "AED", "symbol": "د.إ", "label": "درهم إماراتي", "rate": 0.074},
+    "QAR": {"code": "QAR", "symbol": "ر.ق", "label": "ريال قطري", "rate": 0.077},
+    "KWD": {"code": "KWD", "symbol": "د.ك", "label": "دينار كويتي", "rate": 0.0065},
+    "BHD": {"code": "BHD", "symbol": "د.ب", "label": "دينار بحريني", "rate": 0.008},
+    "OMR": {"code": "OMR", "symbol": "ر.ع", "label": "ريال عُماني", "rate": 0.0081},
+    "YER": {"code": "YER", "symbol": "ر.ي", "label": "ريال يمني", "rate": 5.3},
+    "IQD": {"code": "IQD", "symbol": "د.ع", "label": "دينار عراقي", "rate": 27.7},
+    "SYP": {"code": "SYP", "symbol": "ل.س", "label": "ليرة سورية", "rate": 277.0},
+    "LBP": {"code": "LBP", "symbol": "ل.ل", "label": "ليرة لبنانية", "rate": 1900.0},
+    "JOD": {"code": "JOD", "symbol": "د.أ", "label": "دينار أردني", "rate": 0.015},
+    "ILS": {"code": "ILS", "symbol": "شيكل", "label": "شيكل إسرائيلي", "rate": 0.068},
+    "LYD": {"code": "LYD", "symbol": "د.ل", "label": "دينار ليبي", "rate": 0.11},
+    "TND": {"code": "TND", "symbol": "د.ت", "label": "دينار تونسي", "rate": 0.066},
+    "DZD": {"code": "DZD", "symbol": "د.ج", "label": "دينار جزائري", "rate": 2.85},
+    "MAD": {"code": "MAD", "symbol": "د.م", "label": "درهم مغربي", "rate": 0.21},
+    "MRU": {"code": "MRU", "symbol": "أوقية", "label": "أوقية موريتانية", "rate": 0.84},
+    "SDG": {"code": "SDG", "symbol": "ج.س", "label": "جنيه سوداني", "rate": 12.8},
+    "SOS": {"code": "SOS", "symbol": "شلن", "label": "شلن صومالي", "rate": 12.2},
+    "DJF": {"code": "DJF", "symbol": "فرنك", "label": "فرنك جيبوتي", "rate": 3.78},
+    "KMF": {"code": "KMF", "symbol": "فرنك", "label": "فرنك قمري", "rate": 9.6},
+    "TRY": {"code": "TRY", "symbol": "ليرة", "label": "ليرة تركية", "rate": 0.89},
+    "IRR": {"code": "IRR", "symbol": "ريال", "label": "ريال إيراني", "rate": 900.0},
+    "EUR": {"code": "EUR", "symbol": "€", "label": "يورو", "rate": 0.018},
 }
+
+# Canonical country list: the 22 Arab League states plus Türkiye, Iran and
+# Cyprus (Middle East). Served to clients via /api/settings and
+# /api/countries; the Flutter app carries a mirror for offline forms.
+# Currency rates above are approximate display conversions from the EGP
+# base price (price_egp) and should be refreshed periodically.
+COUNTRIES = [
+    {"code": "EG", "name": "مصر", "dial_code": "20", "currency": "EGP", "cities": ["القاهرة", "الجيزة", "الإسكندرية", "المنصورة", "طنطا", "الزقازيق", "بنها", "بورسعيد", "الإسماعيلية", "أسيوط", "الأقصر", "أسوان", "الغردقة", "شرم الشيخ", "الساحل الشمالي"]},
+    {"code": "SA", "name": "السعودية", "dial_code": "966", "currency": "SAR", "cities": ["الرياض", "جدة", "مكة المكرمة", "المدينة المنورة", "الدمام", "الخبر", "الطائف", "تبوك", "أبها"]},
+    {"code": "AE", "name": "الإمارات", "dial_code": "971", "currency": "AED", "cities": ["دبي", "أبوظبي", "الشارقة", "عجمان", "رأس الخيمة", "الفجيرة", "العين"]},
+    {"code": "QA", "name": "قطر", "dial_code": "974", "currency": "QAR", "cities": ["الدوحة", "الريان", "الوكرة", "الخور", "لوسيل"]},
+    {"code": "KW", "name": "الكويت", "dial_code": "965", "currency": "KWD", "cities": ["مدينة الكويت", "حولي", "الفروانية", "الجهراء", "الأحمدي"]},
+    {"code": "BH", "name": "البحرين", "dial_code": "973", "currency": "BHD", "cities": ["المنامة", "المحرق", "الرفاع", "مدينة عيسى", "سترة"]},
+    {"code": "OM", "name": "عُمان", "dial_code": "968", "currency": "OMR", "cities": ["مسقط", "صلالة", "صحار", "نزوى", "عبري", "صور"]},
+    {"code": "YE", "name": "اليمن", "dial_code": "967", "currency": "YER", "cities": ["صنعاء", "عدن", "تعز", "الحديدة", "إب", "المكلا"]},
+    {"code": "IQ", "name": "العراق", "dial_code": "964", "currency": "IQD", "cities": ["بغداد", "البصرة", "الموصل", "أربيل", "النجف", "كربلاء", "السليمانية", "كركوك"]},
+    {"code": "SY", "name": "سوريا", "dial_code": "963", "currency": "SYP", "cities": ["دمشق", "حلب", "حمص", "اللاذقية", "حماة", "طرطوس", "درعا"]},
+    {"code": "LB", "name": "لبنان", "dial_code": "961", "currency": "LBP", "cities": ["بيروت", "طرابلس", "صيدا", "صور", "جونية", "زحلة"]},
+    {"code": "JO", "name": "الأردن", "dial_code": "962", "currency": "JOD", "cities": ["عمّان", "إربد", "الزرقاء", "العقبة", "السلط", "مادبا"]},
+    {"code": "PS", "name": "فلسطين", "dial_code": "970", "currency": "ILS", "cities": ["القدس", "رام الله", "غزة", "نابلس", "الخليل", "بيت لحم", "جنين", "أريحا"]},
+    {"code": "LY", "name": "ليبيا", "dial_code": "218", "currency": "LYD", "cities": ["طرابلس", "بنغازي", "مصراتة", "الزاوية", "سبها", "طبرق"]},
+    {"code": "TN", "name": "تونس", "dial_code": "216", "currency": "TND", "cities": ["تونس", "صفاقس", "سوسة", "القيروان", "بنزرت", "قابس", "المنستير"]},
+    {"code": "DZ", "name": "الجزائر", "dial_code": "213", "currency": "DZD", "cities": ["الجزائر العاصمة", "وهران", "قسنطينة", "عنابة", "البليدة", "سطيف", "تلمسان"]},
+    {"code": "MA", "name": "المغرب", "dial_code": "212", "currency": "MAD", "cities": ["الدار البيضاء", "الرباط", "مراكش", "أكادير", "طنجة", "فاس", "مكناس", "وجدة"]},
+    {"code": "MR", "name": "موريتانيا", "dial_code": "222", "currency": "MRU", "cities": ["نواكشوط", "نواذيبو", "روصو", "كيفه", "أطار"]},
+    {"code": "SD", "name": "السودان", "dial_code": "249", "currency": "SDG", "cities": ["الخرطوم", "أم درمان", "بحري", "بورتسودان", "ود مدني", "الأبيض", "كسلا"]},
+    {"code": "SO", "name": "الصومال", "dial_code": "252", "currency": "SOS", "cities": ["مقديشو", "هرجيسا", "بوساسو", "غاروي", "كيسمايو"]},
+    {"code": "DJ", "name": "جيبوتي", "dial_code": "253", "currency": "DJF", "cities": ["مدينة جيبوتي", "علي صبيح", "دخيل", "تجورة", "أوبوك"]},
+    {"code": "KM", "name": "جزر القمر", "dial_code": "269", "currency": "KMF", "cities": ["موروني", "موتسامودو", "فومبوني", "دوموني"]},
+    {"code": "TR", "name": "تركيا", "dial_code": "90", "currency": "TRY", "cities": ["إسطنبول", "أنقرة", "إزمير", "أنطاليا", "بورصة", "غازي عنتاب", "قونية", "أضنة"]},
+    {"code": "IR", "name": "إيران", "dial_code": "98", "currency": "IRR", "cities": ["طهران", "مشهد", "أصفهان", "شيراز", "تبريز", "قم", "الأهواز", "كرمان"]},
+    {"code": "CY", "name": "قبرص", "dial_code": "357", "currency": "EUR", "cities": ["نيقوسيا", "ليماسول", "لارنكا", "فاماغوستا", "بافوس"]},
+]
+COUNTRY_BY_CODE = {c["code"]: c for c in COUNTRIES}
+DEFAULT_COUNTRY = "EG"
+
+
+def normalize_country(value: Optional[str]) -> str:
+    code = (value or DEFAULT_COUNTRY).strip().upper()
+    if code not in COUNTRY_BY_CODE:
+        # Accept the Arabic country name too (older clients / free text).
+        for c in COUNTRIES:
+            if c["name"] == (value or "").strip():
+                return c["code"]
+        raise HTTPException(status_code=400, detail="الدولة غير مدعومة بعد")
+    return code
+
 
 ALLOWED_THEMES = {
     "bronze": {"id": "bronze", "label": "برونزي كلاسيكي", "accent": "#b87c32", "accent_dark": "#d9a056"},
@@ -251,24 +321,37 @@ def disable_demo_accounts(conn: sqlite3.Connection, keep_email: Optional[str] = 
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (r["id"],))
 
 
-def normalize_phone(raw: str) -> tuple[str, str]:
-    digits = re.sub(r"\D", "", raw or "")
-    if len(digits) < 8:
-        raise HTTPException(status_code=400, detail="رقم الموبايل غير صحيح")
-    if digits.startswith("20"):
-        phone_raw = digits
-    elif digits.startswith("0") and len(digits) == 11:
-        phone_raw = "2" + digits
-    elif digits.startswith("966") or digits.startswith("971"):
-        phone_raw = digits
-    else:
-        phone_raw = "20" + digits
-    if digits.startswith("0") and len(digits) == 11:
-        phone_display = f"{digits[:3]} {digits[3:7]} {digits[7:]}"
-    else:
-        phone_display = raw.strip()
-    return phone_display, phone_raw
+def normalize_phone(raw: str, country: str = DEFAULT_COUNTRY) -> tuple[str, str]:
+    """Normalize a regional phone number to (display, intl digits).
 
+    Accepts international form (+966..., 00966...) for any country, and
+    local form (with or without the trunk 0) interpreted in `country`.
+    Egyptian local numbers keep their legacy display format. The intl
+    digits (no plus) are what tel:/wa.me links use.
+    """
+    text = (raw or "").strip()
+    digits = re.sub(r"\D", "", text)
+    dial = COUNTRY_BY_CODE.get((country or DEFAULT_COUNTRY).upper(), COUNTRY_BY_CODE[DEFAULT_COUNTRY])["dial_code"]
+    if text.startswith("+") or digits.startswith("00"):
+        intl = digits[2:] if digits.startswith("00") else digits
+    elif digits.startswith(dial) and len(digits) >= len(dial) + 7:
+        intl = digits
+    else:
+        local = digits[1:] if digits.startswith("0") else digits
+        intl = dial + local
+    if not (10 <= len(intl) <= 15):
+        raise HTTPException(status_code=400, detail="رقم الموبايل غير صحيح، اكتبه بصيغة دولية مثل +9665xxxxxxxx")
+    if intl.startswith("20") and len(intl) == 12 and intl[2] == "1":
+        local = "0" + intl[2:]
+        display = f"{local[:3]} {local[3:7]} {local[7:]}"
+    else:
+        # Split the dial code back out for a readable +<dial> <rest> display.
+        matched = max(
+            (c["dial_code"] for c in COUNTRIES if intl.startswith(c["dial_code"])),
+            key=len, default="",
+        )
+        display = f"+{matched} {intl[len(matched):]}" if matched else f"+{intl}"
+    return display, intl
 
 def init_db():
     with get_db() as conn:
@@ -297,6 +380,7 @@ def init_db():
                 name TEXT NOT NULL,
                 specialty TEXT NOT NULL,
                 specialty_label TEXT NOT NULL,
+                country TEXT NOT NULL DEFAULT 'EG',
                 city TEXT NOT NULL,
                 area TEXT DEFAULT '',
                 phone_display TEXT NOT NULL,
@@ -384,6 +468,11 @@ def init_db():
         cols = [r[1] for r in conn.execute("PRAGMA table_info(photographers)").fetchall()]
         if "is_showcase" not in cols:
             conn.execute("ALTER TABLE photographers ADD COLUMN is_showcase INTEGER DEFAULT 0")
+        if "country" not in cols:
+            # Existing/live photographers (incl. the six showcase profiles)
+            # are Egyptian; new registrations choose their own country.
+            conn.execute("ALTER TABLE photographers ADD COLUMN country TEXT NOT NULL DEFAULT 'EG'")
+        conn.execute("UPDATE photographers SET country = 'EG' WHERE country IS NULL OR country = ''")
 
         # Default platform settings
         defaults = {
@@ -660,9 +749,9 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
         conn.execute(
             """
             INSERT INTO photographers
-            (id, user_id, name, specialty, specialty_label, city, area, phone_display, phone_raw,
+            (id, user_id, name, specialty, specialty_label, country, city, area, phone_display, phone_raw,
              years_exp, shoots_completed, response_time, verified, is_showcase, bio, gear, cover_url, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, 'EG', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 p["id"],
@@ -767,6 +856,10 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "name": row["name"],
         "specialty": row["specialty"],
         "specialty_label": row["specialty_label"],
+        "country": (row["country"] if "country" in row.keys() else None) or DEFAULT_COUNTRY,
+        "country_name": COUNTRY_BY_CODE.get((row["country"] if "country" in row.keys() else None) or DEFAULT_COUNTRY, COUNTRY_BY_CODE[DEFAULT_COUNTRY])["name"],
+        "currency": COUNTRY_BY_CODE.get((row["country"] if "country" in row.keys() else None) or DEFAULT_COUNTRY, COUNTRY_BY_CODE[DEFAULT_COUNTRY])["currency"],
+        "dial_code": COUNTRY_BY_CODE.get((row["country"] if "country" in row.keys() else None) or DEFAULT_COUNTRY, COUNTRY_BY_CODE[DEFAULT_COUNTRY])["dial_code"],
         "city": row["city"],
         "area": row["area"] or "",
         "phone_display": row["phone_display"],
@@ -888,6 +981,7 @@ class RegisterReq(BaseModel):
     role: str = "client"
     phone: str = ""
     specialty: str = "weddings"
+    country: str = "EG"
     city: str = "القاهرة"
     area: str = ""
     bio: str = ""
@@ -902,6 +996,7 @@ class LoginReq(BaseModel):
 class ProfileUpdateReq(BaseModel):
     name: Optional[str] = None
     specialty: Optional[str] = None
+    country: Optional[str] = None
     city: Optional[str] = None
     area: Optional[str] = None
     phone: Optional[str] = None
@@ -972,9 +1067,15 @@ def get_settings():
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
     data = {r["key"]: r["value"] for r in rows}
     data["currencies"] = ALLOWED_CURRENCIES
+    data["countries"] = COUNTRIES
     data["themes"] = ALLOWED_THEMES
     data["demo_mode"] = demo_mode_enabled()
     return data
+
+
+@app.get("/api/countries")
+def list_countries():
+    return {"countries": COUNTRIES}
 
 
 @app.put("/api/settings")
@@ -993,6 +1094,7 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
     data = {r["key"]: r["value"] for r in rows}
     data["currencies"] = ALLOWED_CURRENCIES
+    data["countries"] = COUNTRIES
     data["themes"] = ALLOWED_THEMES
     data["demo_mode"] = demo_mode_enabled()
     return data
@@ -1010,9 +1112,10 @@ def register(req: RegisterReq):
         if conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
             raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")
 
+        country = normalize_country(req.country)
         phone_display, phone_raw = ("010 0000 0000", "201000000000")
         if req.phone.strip():
-            phone_display, phone_raw = normalize_phone(req.phone)
+            phone_display, phone_raw = normalize_phone(req.phone, country)
 
         cur = conn.execute(
             "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -1037,9 +1140,9 @@ def register(req: RegisterReq):
             conn.execute(
                 """
                 INSERT INTO photographers
-                (id, user_id, name, specialty, specialty_label, city, area, phone_display, phone_raw,
+                (id, user_id, name, specialty, specialty_label, country, city, area, phone_display, phone_raw,
                  years_exp, shoots_completed, response_time, verified, bio, gear, cover_url, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
                 """,
                 (
                     photographer_id,
@@ -1047,7 +1150,8 @@ def register(req: RegisterReq):
                     req.name.strip(),
                     spec,
                     CATEGORY_LABELS[spec],
-                    req.city,
+                    country,
+                    req.city.strip() or COUNTRY_BY_CODE[country]["cities"][0],
                     req.area.strip(),
                     phone_display,
                     phone_raw,
@@ -1080,6 +1184,7 @@ def register(req: RegisterReq):
                 "email": email,
                 "role": role,
                 "phone": phone_display,
+                "country": country,
                 "photographer_id": photographer_id,
             },
         }
@@ -1146,6 +1251,7 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
 def list_photographers(
     q: str = Query(default=""),
     category: str = Query(default="all"),
+    country: str = Query(default="all"),
     city: str = Query(default="الكل"),
     sort: str = Query(default="rating"),
 ):
@@ -1155,13 +1261,16 @@ def list_photographers(
 
     if category and category != "all":
         items = [x for x in items if x["specialty"] == category]
+    if country and country not in ("all", "الكل"):
+        code = country.strip().upper()
+        items = [x for x in items if x["country"] == code or x["country_name"] == country.strip()]
     if city and city != "الكل":
         items = [x for x in items if x["city"] == city]
     q_low = q.strip().lower()
     if q_low:
         items = [
             x for x in items
-            if q_low in f"{x['name']} {x['specialty_label']} {x['city']} {x['area']} {x['bio']}".lower()
+            if q_low in f"{x['name']} {x['specialty_label']} {x['country_name']} {x['city']} {x['area']} {x['bio']}".lower()
         ]
 
     if sort == "price-asc":
@@ -1221,11 +1330,16 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
     if not req.client_name.strip() or len(re.sub(r"\D", "", req.client_phone)) < 8:
         raise HTTPException(status_code=400, detail="من فضلك اكتب الاسم ورقم موبايل صحيح")
     with get_db() as conn:
-        p = conn.execute("SELECT id, name, phone_raw, is_showcase FROM photographers WHERE id = ?", (req.photographer_id,)).fetchone()
+        p = conn.execute("SELECT id, name, phone_raw, is_showcase, country FROM photographers WHERE id = ?", (req.photographer_id,)).fetchone()
         if not p:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         if p["is_showcase"]:
             raise HTTPException(status_code=400, detail="ده بروفايل عرض مبدئي مؤقت لتوضيح شكل المنصة، والحجز غير متاح عليه بعد")
+        # Local numbers are read in the photographer's country; +<dial>
+        # numbers from anywhere in the region are kept as entered.
+        client_phone_display, _client_phone_raw = normalize_phone(
+            req.client_phone, p["country"] or DEFAULT_COUNTRY
+        )
         # Package name/price always come from the database, never from the
         # client, so a tampered request cannot book a package for less.
         if req.package_id is None:
@@ -1257,7 +1371,7 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
                 pkg["price_egp"],
                 user["id"] if user else None,
                 req.client_name.strip(),
-                req.client_phone.strip(),
+                client_phone_display,
                 req.booking_date,
                 req.location.strip(),
                 req.notes.strip(),
@@ -1362,11 +1476,12 @@ def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
         name = (req.name or row["name"]).strip()
         spec = req.specialty if req.specialty in CATEGORY_LABELS else row["specialty"]
+        country = normalize_country(req.country) if req.country else (row["country"] or DEFAULT_COUNTRY)
         city = req.city or row["city"]
         area = req.area if req.area is not None else row["area"]
         phone_display, phone_raw = (row["phone_display"], row["phone_raw"])
         if req.phone:
-            phone_display, phone_raw = normalize_phone(req.phone)
+            phone_display, phone_raw = normalize_phone(req.phone, country)
         years = req.years_exp if req.years_exp is not None else row["years_exp"]
         resp_time = req.response_time or row["response_time"]
         bio = req.bio if req.bio is not None else row["bio"]
@@ -1376,11 +1491,11 @@ def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends
         conn.execute(
             """
             UPDATE photographers
-            SET name=?, specialty=?, specialty_label=?, city=?, area=?, phone_display=?, phone_raw=?,
+            SET name=?, specialty=?, specialty_label=?, country=?, city=?, area=?, phone_display=?, phone_raw=?,
                 years_exp=?, response_time=?, bio=?, gear=?, cover_url=?
             WHERE id=?
             """,
-            (name, spec, CATEGORY_LABELS[spec], city, area, phone_display, phone_raw, years, resp_time, bio, gear, cover, pid),
+            (name, spec, CATEGORY_LABELS[spec], country, city, area, phone_display, phone_raw, years, resp_time, bio, gear, cover, pid),
         )
         conn.execute("UPDATE users SET name=? WHERE id=?", (name, user["id"]))
         updated = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
