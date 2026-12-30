@@ -13,6 +13,73 @@ void main() {
   runApp(const KadrApp());
 }
 
+/// Original Kadr brand mark: slanted geometric K with a camera-lens dot
+/// inside viewfinder corners, blue gradient on a white rounded tile.
+/// Mirrors web-backend/assets/kadr-logo.svg.
+class KadrLogoMark extends StatelessWidget {
+  final double size;
+  const KadrLogoMark({super.key, this.size = 34});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.22),
+        boxShadow: const [BoxShadow(color: Color(0x2E0A2E6E), blurRadius: 5, offset: Offset(0, 1))],
+      ),
+      child: CustomPaint(painter: _KadrLogoPainter()),
+    );
+  }
+}
+
+class _KadrLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / 512;
+    Offset o(double x, double y) => Offset(x * u, y * u);
+    final gradient = const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFF5ED0F5), Color(0xFF1D7FE0), Color(0xFF0A2E6E)],
+      stops: [0, 0.48, 1],
+    ).createShader(Offset.zero & size);
+    final fill = Paint()..shader = gradient;
+    Path poly(List<List<double>> pts) {
+      final path = Path()..moveTo(pts.first[0] * u, pts.first[1] * u);
+      for (final pt in pts.skip(1)) {
+        path.lineTo(pt[0] * u, pt[1] * u);
+      }
+      return path..close();
+    }
+
+    canvas.drawPath(poly([[176, 112], [248, 112], [218, 400], [146, 400]]), fill);
+    canvas.drawPath(poly([[218, 256], [348, 112], [430, 112], [292, 256]]), fill);
+    canvas.drawPath(poly([[292, 256], [430, 400], [348, 400], [218, 256]]), fill);
+    final corner = Paint()
+      ..shader = gradient
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 20 * u
+      ..strokeCap = StrokeCap.square;
+    for (final pts in [
+      [o(64, 132), o(64, 84), o(84, 64), o(132, 64)],
+      [o(380, 64), o(428, 64), o(448, 84), o(448, 132)],
+      [o(448, 380), o(448, 428), o(428, 448), o(380, 448)],
+      [o(132, 448), o(84, 448), o(64, 428), o(64, 380)],
+    ]) {
+      canvas.drawPath(Path()..addPolygon(pts, false), corner);
+    }
+    canvas.drawCircle(o(252, 256), 34 * u, Paint()..color = Colors.white);
+    canvas.drawCircle(o(252, 256), 17 * u, Paint()..color = const Color(0xFF0A2E6E));
+    canvas.drawCircle(o(246, 249), 5 * u, Paint()..color = const Color(0xFF5ED0F5));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class CurrencyOption {
   final String code;
   final String symbol;
@@ -753,7 +820,14 @@ class _HomeShellState extends State<HomeShell> {
     final pages = [_buildExploreTab(), _buildDashboardTab(), _buildSettingsTab()];
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.brandName, style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const KadrLogoMark(),
+            const SizedBox(width: 10),
+            Text(widget.brandName, style: const TextStyle(fontWeight: FontWeight.w800)),
+          ],
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(left: 12),

@@ -638,3 +638,27 @@ def test_english_language_switcher_and_download_compatibility():
     privacy = client.get("/privacy").text
     assert "English summary" in privacy
     assert "We never sell your data" in privacy
+
+
+def test_brand_logo_and_localized_app_name():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    index = client.get("/").text
+    # New original Kadr logo in header + SVG favicon.
+    assert 'src="./assets/kadr-logo.svg"' in index
+    assert 'href="./assets/kadr-logo.svg"' in index
+    svg = (root / "web-backend/assets/kadr-logo.svg").read_text()
+    assert "Viewfinder corners" in svg
+    # Android: app name follows device language, default Kadr.
+    res = root / "mobile-flutter/android/app/src/main/res"
+    assert ">Kadr<" in (res / "values/strings.xml").read_text()
+    assert ">كادر<" in (res / "values-ar/strings.xml").read_text()
+    assert ">Kadr<" in (res / "values-en/strings.xml").read_text()
+    manifest = (root / "mobile-flutter/android/app/src/main/AndroidManifest.xml").read_text()
+    assert 'android:label="@string/app_name"' in manifest
+    # iOS: localized display name, default Kadr.
+    runner = root / "mobile-flutter/ios/Runner"
+    assert '"كادر"' in (runner / "ar.lproj/InfoPlist.strings").read_text()
+    assert '"Kadr"' in (runner / "en.lproj/InfoPlist.strings").read_text()
+    assert "<string>Kadr</string>" in (runner / "Info.plist").read_text()

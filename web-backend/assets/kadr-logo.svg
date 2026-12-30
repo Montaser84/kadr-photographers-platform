@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kadr">
+  <defs>
+    <linearGradient id="kadr-blue" x1="120" y1="90" x2="430" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5ED0F5"/>
+      <stop offset="0.48" stop-color="#1D7FE0"/>
+      <stop offset="1" stop-color="#0A2E6E"/>
+    </linearGradient>
+  </defs>
+  <!-- Original Kadr mark: a geometric K whose junction is a camera lens. -->
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="#FFFFFF"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="#DCEBF7" stroke-width="4"/>
+  <!-- Viewfinder corners: the photography touch. -->
+  <g fill="none" stroke="url(#kadr-blue)" stroke-width="20" stroke-linecap="square">
+    <path d="M64 132V84a20 20 0 0 1 20-20h48"/>
+    <path d="M380 64h48a20 20 0 0 1 20 20v48"/>
+    <path d="M448 380v48a20 20 0 0 1-20 20h-48"/>
+    <path d="M132 448H84a20 20 0 0 1-20-20v-48"/>
+  </g>
+  <g fill="url(#kadr-blue)">
+    <path d="M176 112h72L218 400h-72z"/>
+    <path d="M218 256 348 112h82L292 256z"/>
+    <path d="M292 256l138 144h-82L218 256z"/>
+  </g>
+  <circle cx="252" cy="256" r="34" fill="#FFFFFF"/>
+  <circle cx="252" cy="256" r="17" fill="#0A2E6E"/>
+  <circle cx="246" cy="249" r="5" fill="#5ED0F5"/>
+</svg>
