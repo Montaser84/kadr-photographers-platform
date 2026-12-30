@@ -96,6 +96,98 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
+DEMO_EMAIL_SUFFIX = "@kadr.demo"
+
+
+def env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def demo_mode_enabled() -> bool:
+    """Demo accounts exist only when explicitly seeded and not disabled."""
+    return env_flag("KADR_SEED_DEMO") and not env_flag("KADR_DISABLE_DEMO_ACCOUNTS")
+
+
+def ensure_demo_admin(conn: sqlite3.Connection):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    conn.execute(
+        "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, 'admin', ?, ?)",
+        ("مدير المنصة", "admin@kadr.demo", hash_password("admin123"), "010 0000 0001", now),
+    )
+
+
+def ensure_env_admin(conn: sqlite3.Connection) -> Optional[str]:
+    """Create/update the real admin from KADR_ADMIN_EMAIL/KADR_ADMIN_PASSWORD.
+
+    No credential is ever hardcoded: both variables must be set together and
+    the password must be at least 10 characters, otherwise startup fails
+    loudly instead of silently leaving the platform without a known admin.
+    Re-running with a new password rotates it and revokes old sessions.
+    """
+    email = os.environ.get("KADR_ADMIN_EMAIL", "").strip().lower()
+    password = os.environ.get("KADR_ADMIN_PASSWORD", "")
+    if not email and not password:
+        return None
+    if not email or not password:
+        raise RuntimeError("KADR_ADMIN_EMAIL and KADR_ADMIN_PASSWORD must be set together")
+    if "@" not in email:
+        raise RuntimeError("KADR_ADMIN_EMAIL is not a valid email address")
+    if len(password) < 10:
+        raise RuntimeError("KADR_ADMIN_PASSWORD must be at least 10 characters")
+    name = os.environ.get("KADR_ADMIN_NAME", "").strip()
+    phone = os.environ.get("KADR_ADMIN_PHONE", "").strip()
+    row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+    if row:
+        conn.execute(
+            "UPDATE users SET role = 'admin', password_hash = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
+            (hash_password(password), name, name, phone, phone, row["id"]),
+        )
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+    else:
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        conn.execute(
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, 'admin', ?, ?)",
+            (name or "مدير المنصة", email, hash_password(password), phone, now),
+        )
+    return email
+
+
+def disable_demo_accounts(conn: sqlite3.Connection, keep_email: Optional[str] = None):
+    """Scramble demo-account passwords and revoke their sessions.
+
+    Profiles/bookings are kept; only login is disabled. If a demo admin is
+    the only admin left, it is kept (with a loud warning) so the owner is
+    never locked out — set KADR_ADMIN_EMAIL/KADR_ADMIN_PASSWORD first, then
+    re-deploy with KADR_DISABLE_DEMO_ACCOUNTS=1 to finish the job.
+    """
+    rows = conn.execute(
+        "SELECT id, email, role FROM users WHERE email LIKE ?",
+        ("%" + DEMO_EMAIL_SUFFIX,),
+    ).fetchall()
+    targets = [r for r in rows if r["email"] != keep_email]
+    if not targets:
+        return
+    target_ids = {r["id"] for r in targets}
+    other_admins = conn.execute(
+        "SELECT COUNT(*) FROM users WHERE role = 'admin' AND id NOT IN (%s)"
+        % ",".join("?" * len(target_ids)),
+        tuple(target_ids),
+    ).fetchone()[0]
+    for r in targets:
+        if r["role"] == "admin" and other_admins == 0:
+            print(
+                "WARNING: keeping demo admin %s because it is the only admin. "
+                "Set KADR_ADMIN_EMAIL/KADR_ADMIN_PASSWORD and re-deploy to disable it." % r["email"],
+                flush=True,
+            )
+            continue
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (hash_password(secrets.token_urlsafe(32)), r["id"]),
+        )
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (r["id"],))
+
+
 def normalize_phone(raw: str) -> tuple[str, str]:
     digits = re.sub(r"\D", "", raw or "")
     if len(digits) < 8:
@@ -234,17 +326,19 @@ def init_db():
         for k, v in defaults.items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
-        # Ensure demo admin account always exists
-        now_admin = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        conn.execute(
-            "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, 'admin', ?, ?)",
-            ("مدير المنصة", "admin@kadr.demo", hash_password("admin123"), "010 0000 0001", now_admin),
-        )
+        # Demo data/accounts are opt-in only (local trials). Production
+        # deploys get no known-password accounts unless KADR_SEED_DEMO=1.
+        if env_flag("KADR_SEED_DEMO"):
+            ensure_demo_admin(conn)
+            count = conn.execute("SELECT COUNT(*) FROM photographers").fetchone()[0]
+            if count == 0:
+                seed_data(conn)
 
-        # Seed only if empty
-        count = conn.execute("SELECT COUNT(*) FROM photographers").fetchone()[0]
-        if count == 0:
-            seed_data(conn)
+        # Real admin from environment (create/update/rotate), then the
+        # explicit demo-account kill switch for pre-existing databases.
+        env_admin_email = ensure_env_admin(conn)
+        if env_flag("KADR_DISABLE_DEMO_ACCOUNTS"):
+            disable_demo_accounts(conn, keep_email=env_admin_email)
 
 
 def seed_data(conn: sqlite3.Connection):
@@ -767,6 +861,7 @@ def get_settings():
     data = {r["key"]: r["value"] for r in rows}
     data["currencies"] = ALLOWED_CURRENCIES
     data["themes"] = ALLOWED_THEMES
+    data["demo_mode"] = demo_mode_enabled()
     return data
 
 
@@ -787,6 +882,7 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
     data = {r["key"]: r["value"] for r in rows}
     data["currencies"] = ALLOWED_CURRENCIES
     data["themes"] = ALLOWED_THEMES
+    data["demo_mode"] = demo_mode_enabled()
     return data
 
 

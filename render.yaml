@@ -10,3 +10,12 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.6
+      # Real admin account, created/updated at startup. Values are entered
+      # in the Render dashboard at deploy time (sync: false), never in git.
+      - key: KADR_ADMIN_EMAIL
+        sync: false
+      - key: KADR_ADMIN_PASSWORD
+        sync: false
+      # Kill switch for any pre-existing demo logins (@kadr.demo).
+      - key: KADR_DISABLE_DEMO_ACCOUNTS
+        value: "1"

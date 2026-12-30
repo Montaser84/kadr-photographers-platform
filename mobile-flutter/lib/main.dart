@@ -1075,8 +1075,8 @@ class LoginPromptView extends StatefulWidget {
 }
 
 class _LoginPromptViewState extends State<LoginPromptView> {
-  final _email = TextEditingController(text: 'youssef@kadr.demo');
-  final _pass = TextEditingController(text: '123456');
+  final _email = TextEditingController();
+  final _pass = TextEditingController();
   bool _busy = false;
 
   Future<void> _login() async {

@@ -145,6 +145,8 @@
     document.getElementById("nav-dashboard-btn").hidden = !isPhotog;
     document.getElementById("nav-admin-btn").hidden = !isAdmin;
     document.getElementById("open-settings-btn").hidden = !isAdmin;
+    // One-click demo logins exist only in explicit demo mode (local trials).
+    document.getElementById("demo-box").hidden = !state.settings.demo_mode;
     document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
     document.getElementById("mob-auth-label").textContent = state.user ? "خروج" : "حسابي";
 

@@ -12,6 +12,10 @@ from datetime import date, timedelta
 _tmp = tempfile.mkdtemp(prefix="kadr-test-")
 os.environ["KADR_DB_PATH"] = os.path.join(_tmp, "kadr.db")
 os.environ["KADR_UPLOAD_DIR"] = os.path.join(_tmp, "uploads")
+# Demo accounts are opt-in; the API tests below run against seeded demo data.
+os.environ["KADR_SEED_DEMO"] = "1"
+for _var in ("KADR_ADMIN_EMAIL", "KADR_ADMIN_PASSWORD", "KADR_DISABLE_DEMO_ACCOUNTS"):
+    os.environ.pop(_var, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -151,3 +155,106 @@ def test_busy_date_conflict_and_review_flow():
     )
     assert res.status_code == 200
     assert res.json()["photographer"]["review_count"] == before + 1
+
+
+# --- Demo-account / env-admin security scenarios (fresh DB per test) ---
+
+import pytest  # noqa: E402
+
+_ENV_VARS = (
+    "KADR_SEED_DEMO",
+    "KADR_ADMIN_EMAIL",
+    "KADR_ADMIN_PASSWORD",
+    "KADR_ADMIN_NAME",
+    "KADR_DISABLE_DEMO_ACCOUNTS",
+)
+
+
+@pytest.fixture()
+def fresh_db(tmp_path, monkeypatch):
+    """Point the app at an empty DB with a clean environment; restore after."""
+    monkeypatch.setattr(server, "DB_PATH", tmp_path / "kadr.db")
+    for var in _ENV_VARS:
+        monkeypatch.delenv(var, raising=False)
+    return monkeypatch
+
+
+def try_login(email, password):
+    return client.post("/api/auth/login", json={"email": email, "password": password})
+
+
+def test_no_demo_accounts_by_default(fresh_db):
+    server.init_db()
+    assert client.get("/api/photographers").json()["photographers"] == []
+    assert client.get("/api/settings").json()["demo_mode"] is False
+    assert try_login("admin@kadr.demo", "admin123").status_code == 401
+    assert try_login("client@kadr.demo", "123456").status_code == 401
+
+
+def test_demo_seed_is_opt_in(fresh_db):
+    fresh_db.setenv("KADR_SEED_DEMO", "1")
+    server.init_db()
+    assert client.get("/api/settings").json()["demo_mode"] is True
+    assert len(client.get("/api/photographers").json()["photographers"]) >= 6
+    assert try_login("admin@kadr.demo", "admin123").status_code == 200
+    assert try_login("client@kadr.demo", "123456").status_code == 200
+
+
+def test_env_admin_created_and_password_rotates(fresh_db):
+    fresh_db.setenv("KADR_ADMIN_EMAIL", "owner@example.com")
+    fresh_db.setenv("KADR_ADMIN_PASSWORD", "first-strong-password")
+    server.init_db()
+    res = try_login("owner@example.com", "first-strong-password")
+    assert res.status_code == 200
+    assert res.json()["user"]["role"] == "admin"
+    old_token = res.json()["token"]
+
+    # Rotating the env password updates the account and revokes sessions.
+    fresh_db.setenv("KADR_ADMIN_PASSWORD", "second-strong-password")
+    server.init_db()
+    assert try_login("owner@example.com", "first-strong-password").status_code == 401
+    assert try_login("owner@example.com", "second-strong-password").status_code == 200
+    assert client.get("/api/auth/me", headers=auth(old_token)).status_code == 401
+
+
+def test_env_admin_partial_or_weak_config_fails_loudly(fresh_db):
+    fresh_db.setenv("KADR_ADMIN_EMAIL", "owner@example.com")
+    with pytest.raises(RuntimeError):
+        server.init_db()
+    fresh_db.setenv("KADR_ADMIN_PASSWORD", "short")
+    with pytest.raises(RuntimeError):
+        server.init_db()
+
+
+def test_disable_demo_accounts_after_env_admin(fresh_db):
+    # Existing production DB: demo data was seeded by an older version.
+    fresh_db.setenv("KADR_SEED_DEMO", "1")
+    server.init_db()
+    assert try_login("admin@kadr.demo", "admin123").status_code == 200
+
+    # Owner adds a real admin and flips the kill switch, then re-deploys.
+    fresh_db.delenv("KADR_SEED_DEMO")
+    fresh_db.setenv("KADR_ADMIN_EMAIL", "owner@example.com")
+    fresh_db.setenv("KADR_ADMIN_PASSWORD", "a-very-strong-password")
+    fresh_db.setenv("KADR_DISABLE_DEMO_ACCOUNTS", "1")
+    server.init_db()
+
+    assert try_login("admin@kadr.demo", "admin123").status_code == 401
+    assert try_login("youssef@kadr.demo", "123456").status_code == 401
+    assert try_login("client@kadr.demo", "123456").status_code == 401
+    assert try_login("owner@example.com", "a-very-strong-password").status_code == 200
+    # Content survives; only demo logins are disabled.
+    assert len(client.get("/api/photographers").json()["photographers"]) >= 6
+    assert client.get("/api/settings").json()["demo_mode"] is False
+
+
+def test_disable_keeps_sole_demo_admin_to_avoid_lockout(fresh_db):
+    fresh_db.setenv("KADR_SEED_DEMO", "1")
+    server.init_db()
+    fresh_db.delenv("KADR_SEED_DEMO")
+    fresh_db.setenv("KADR_DISABLE_DEMO_ACCOUNTS", "1")
+    server.init_db()
+    # Non-admin demo logins die, but the only admin is kept until a real
+    # env admin exists, so the owner is never locked out.
+    assert try_login("client@kadr.demo", "123456").status_code == 401
+    assert try_login("admin@kadr.demo", "admin123").status_code == 200
