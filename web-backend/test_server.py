@@ -943,3 +943,35 @@ def test_google_search_console_verification_file():
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
     assert resp.text.strip() == "google-site-verification: googlea9c2ce7afdb6e9ab.html"
+
+
+def test_session_survives_tab_navigation_for_every_role():
+    """Switching tabs (bookings/admin/dashboard data) must not end a session,
+    and the frontend must not show a fresh-login prompt to a logged-in
+    non-photographer (which looked like an automatic logout)."""
+    for email, password in [
+        ("admin@kadr.demo", "admin123"),
+        ("youssef@kadr.demo", "123456"),
+        ("client@kadr.demo", "123456"),
+    ]:
+        headers = auth(login(email, password))
+        # Simulate moving between tabs/sections repeatedly.
+        for _ in range(2):
+            assert client.get("/api/auth/me", headers=headers).status_code == 200
+            assert client.get("/api/bookings", headers=headers).status_code == 200
+            assert client.get("/api/photographers", headers=headers).status_code == 200
+        me = client.get("/api/auth/me", headers=headers)
+        assert me.status_code == 200
+        assert me.json()["user"]["email"] == email
+
+    app_js = client.get("/app.js").text
+    # Logged-in non-photographer gets a clear message, not a login prompt.
+    assert "انت مسجل دخول بالفعل" in app_js
+    assert "جلستك كما هي ولم يتم تسجيل خروجك" in app_js
+    # Mobile photographer tab hidden for logged-in non-photographers.
+    assert 'getElementById("mob-dashboard-btn").hidden = !!state.user && !isPhotog' in app_js
+    # Session token cleared only on explicit 401, not on network errors.
+    assert "err.status === 401" in app_js
+    # Service worker never caches API/session responses.
+    sw = client.get("/sw.js").text
+    assert 'pathname.startsWith("/api/")' in sw

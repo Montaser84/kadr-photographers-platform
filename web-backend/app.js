@@ -605,7 +605,7 @@
     });
     let data = {};
     try { data = await res.json(); } catch {}
-    if (!res.ok) throw new Error(tr(data.detail || "حدث خطأ غير متوقع"));
+    if (!res.ok) { const err = new Error(tr(data.detail || "حدث خطأ غير متوقع")); err.status = res.status; throw err; }
     return data;
   }
 
@@ -639,6 +639,10 @@
     const isPhotog = state.user?.role === "photographer";
     const isAdmin = isStaff();
     document.getElementById("nav-dashboard-btn").hidden = !isPhotog;
+    // Mobile bottom nav: guests see the photographer tab (sign-up prompt),
+    // photographers see their dashboard; a logged-in client/admin must not
+    // land on a "log in as photographer" screen that looks like a logout.
+    document.getElementById("mob-dashboard-btn").hidden = !!state.user && !isPhotog;
     document.getElementById("nav-admin-btn").hidden = !isAdmin;
     document.getElementById("open-settings-btn").hidden = !can("settings");
     // One-click demo logins exist only in explicit demo mode (local trials).
@@ -662,9 +666,13 @@
         const res = await api("/api/auth/me");
         state.user = res.user;
         await loadBookings();
-      } catch {
-        state.token = "";
-        localStorage.removeItem(LS_TOKEN);
+      } catch (err) {
+        // Only an explicit 401 ends the session; a network hiccup or a
+        // server error must not log the user out.
+        if (err.status === 401) {
+          state.token = "";
+          localStorage.removeItem(LS_TOKEN);
+        }
       }
     }
     // Currency is a personal display preference for everyone except the
@@ -1069,7 +1077,24 @@
   }
 
   function renderDashboard() {
-    if (!state.user || state.user.role !== "photographer") {
+    if (state.user && state.user.role !== "photographer") {
+      // Logged in, just not a photographer account: say so clearly and
+      // keep the session — never ask for a fresh login here.
+      document.getElementById("app-main").innerHTML = `
+        <section class="hero"><h1 class="hero-title">لوحة تحكم المصور</h1></section>
+        <div class="empty-state">
+          <h3>انت مسجل دخول بالفعل يا ${esc(state.user.name.split(" ")[0])}</h3>
+          <p>حسابك الحالي ليس حساب مصور، فلوحة المصور غير متاحة له. جلستك كما هي ولم يتم تسجيل خروجك.</p>
+          ${isStaff() ? `<button type="button" class="btn btn-accent" id="dash-go-admin-btn">الذهاب إلى لوحة الإدارة</button>` : `<button type="button" class="btn btn-accent" id="dash-go-bookings-btn">الذهاب إلى حجوزاتي</button>`}
+        </div>
+      `;
+      const goAdmin = document.getElementById("dash-go-admin-btn");
+      if (goAdmin) goAdmin.addEventListener("click", async () => { state.view = "admin"; await loadAdmin(); render(); });
+      const goBookings = document.getElementById("dash-go-bookings-btn");
+      if (goBookings) goBookings.addEventListener("click", async () => { state.view = "bookings"; await loadBookings(); render(); });
+      return;
+    }
+    if (!state.user) {
       document.getElementById("app-main").innerHTML = `
         <section class="hero"><h1 class="hero-title">لوحة تحكم المصور</h1></section>
         <div class="empty-state">

@@ -1,4 +1,4 @@
-const CACHE_NAME = "kadr-v2";
+const CACHE_NAME = "kadr-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -28,6 +28,9 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  // Never cache API responses: session/user data must always be live,
+  // otherwise a stale cached /api/auth/me can look like a logout.
+  if (new URL(event.request.url).pathname.startsWith("/api/")) return;
   if (self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1") return;
   if (event.request.cache === "only-if-cached" && event.request.mode !== "same-origin") return;
   event.respondWith(
