@@ -1378,3 +1378,16 @@ def test_hero_text_has_no_commas_and_gold_accent():
     assert "ومن غير رسوم." in app_js and "Find your" in app_js and "with no fees." in app_js
     css = client.get("/style.css").text
     assert ".hero-accent" in css and "background-clip: text" in css
+
+
+def test_header_currency_select_fits_selected_currency():
+    app_js = client.get("/app.js").text
+    assert "function fitHeaderCurrency()" in app_js
+    assert "measureText(opt.textContent.trim())" in app_js
+    assert "sel.style.width" in app_js
+    css = client.get("/style.css").text
+    assert "max-width: 76px" not in css and "max-width: 92px" not in css
+    assert ".currency-select" in css and "white-space: nowrap" in css
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "isExpanded: true" in dart

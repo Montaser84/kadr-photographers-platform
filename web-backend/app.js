@@ -607,6 +607,22 @@
   let refreshRegCountries = () => {};
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+  // The header currency select sizes itself to the selected currency:
+  // measure the full option text and set an exact width, so no currency
+  // name is ever clipped and short names stay compact.
+  function fitHeaderCurrency() {
+    const sel = document.getElementById("header-currency");
+    const opt = sel?.selectedOptions?.[0];
+    if (!sel || !opt) return;
+    const cs = getComputedStyle(sel);
+    const canvas = fitHeaderCurrency._canvas || (fitHeaderCurrency._canvas = document.createElement("canvas"));
+    const ctx = canvas.getContext("2d");
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const textWidth = ctx.measureText(opt.textContent.trim()).width;
+    const padding = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    sel.style.width = `${Math.ceil(textWidth + padding + 20)}px`;
+  }
+
   function currencyMeta() {
     return state.settings.currencies?.[state.settings.currency] || { symbol: "ج.م", rate: 1 };
   }
@@ -669,6 +685,7 @@
       if (setCurrency) setCurrency.innerHTML = currencyOptions;
     }
     document.getElementById("header-currency").value = state.settings.currency || "EGP";
+    fitHeaderCurrency();
     document.title = `${tr(state.settings.brand_name || "كادر")} — ${tr(state.settings.brand_subtitle || "منصة المصورين")}`;
   }
 
@@ -2035,6 +2052,7 @@
     document.getElementById("mob-auth-btn").addEventListener("click", handleAuthClick);
 
     document.getElementById("header-currency").addEventListener("change", async (e) => {
+      fitHeaderCurrency();
       try {
         if (can("settings")) {
           state.settings = await api("/api/settings", { method: "PUT", body: { currency: e.target.value } });
@@ -2048,6 +2066,8 @@
       } catch (err) { toast(err.message); }
     });
 
+    window.addEventListener("resize", fitHeaderCurrency);
+    document.fonts?.ready.then(fitHeaderCurrency);
     document.getElementById("open-settings-btn").addEventListener("click", () => {
       if (!can("settings")) { toast("تخصيص هوية المنصة متاح للمالك والأدمن فقط"); return; }
       document.getElementById("set-brand-name").value = state.settings.brand_name || "كادر";

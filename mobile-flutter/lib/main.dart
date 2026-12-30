@@ -1120,6 +1120,7 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
         ],
         DropdownButtonFormField<String>(
           initialValue: widget.currencyCode,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'العملة', border: OutlineInputBorder()),
           items: kCurrencies.values
               .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.label} (${c.symbol})')))

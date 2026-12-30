@@ -99,6 +99,8 @@ a { color: inherit; text-decoration: none; }
 
 .header-actions { display: flex; align-items: center; gap: 7px; }
 .currency-select {
+  /* Width is set from JS to fit the selected currency text exactly. */
+  width: auto; max-width: none; flex: 0 0 auto; white-space: nowrap;
   padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--surface); font-size: 0.82rem; font-weight: 800; outline: none;
 }
@@ -366,7 +368,7 @@ button.dash-stat:hover { border-color: var(--accent); }
   .header-inner { gap: 8px; }
   .brand { min-width: 0; }
   .header-actions { min-width: 0; }
-  .currency-select { min-width: 0; max-width: 76px; padding: 6px 4px; }
+  .currency-select { padding: 6px 8px; }
   .header-actions { gap: 5px; flex-shrink: 1; }
   .brand > span:last-child { min-width: 0; }
   .brand-sub { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -398,5 +400,11 @@ button.dash-stat:hover { border-color: var(--accent); }
 
 @media (max-width: 480px) {
   .brand-sub { display: none; }
-  .currency-select { max-width: 92px; }
+  /* Logo only on very small screens so the full currency name fits. */
+  .brand > span:last-child { display: none; }
+  .header-inner { gap: 6px; }
+  .header-actions { gap: 4px; }
+  .lang-toggle-btn { padding: 6px 8px; font-size: 0.78rem; }
+  .currency-select { padding: 6px 7px; font-size: 0.78rem; }
+  .header-actions .icon-btn { width: 30px; height: 30px; }
 }
