@@ -250,6 +250,7 @@
     "إجمالي الحسابات": "Total accounts",
     "الحسابات": "Accounts",
     "محذوف": "Deleted",
+    "الرقم القومي": "National ID",
     "حذف الحساب": "Delete account",
     "استرجاع": "Restore",
     "حذف نهائي": "Delete permanently",
@@ -1676,6 +1677,7 @@
             <div style="font-size:0.86rem; color:var(--text-secondary);">
               ${a.email ? `<div dir="ltr" style="text-align:right;">${esc(a.email)}</div>` : ""}
               ${a.phone ? `<div>الموبايل: <span class="ltr-num">${esc(a.phone)}</span></div>` : ""}
+              ${a.national_id_masked ? `<div>الرقم القومي: <span class="ltr-num">${esc(a.national_id_masked)}</span></div>` : ""}
               <div>تاريخ التسجيل: <span class="ltr-num">${esc(a.created_at || "")}</span></div>
             </div>
             ${can("delete_account") && a.admin_role !== "owner" && a.id !== state.user?.id ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;">
@@ -1993,6 +1995,7 @@
             email: document.getElementById("reg-email").value.trim(),
             password: document.getElementById("reg-password").value,
             phone: document.getElementById("reg-phone").value.trim(),
+            national_id: document.getElementById("reg-national-id").value.trim(),
             specialties: selectedSpecialties("reg-spec"), specialty: selectedSpecialties("reg-spec")[0],
             country: document.getElementById("reg-country").value,
             city: document.getElementById("reg-city").value === "__other__"

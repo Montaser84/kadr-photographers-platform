@@ -466,6 +466,33 @@ def normalize_phone(raw: str, country: str = DEFAULT_COUNTRY) -> tuple[str, str]
         display = f"+{matched} {intl[len(matched):]}" if matched else f"+{intl}"
     return display, intl
 
+def normalize_national_id(raw: str, country: str = DEFAULT_COUNTRY) -> str:
+    """Validate/normalize a national ID. Egyptian IDs are 14 digits;
+    other countries accept a general 5-20 character alphanumeric form.
+    Returns "" when empty (legacy accounts/clients without one)."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    # Arabic-Indic digits -> Western digits.
+    text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
+    compact = re.sub(r"[\s\-]", "", text).upper()
+    if (country or DEFAULT_COUNTRY).upper() == "EG":
+        if not re.fullmatch(r"[23]\d{13}", compact):
+            raise HTTPException(status_code=400, detail="الرقم القومي غير صحيح، اكتبه 14 رقمًا")
+    elif not re.fullmatch(r"[A-Z0-9]{5,20}", compact):
+        raise HTTPException(status_code=400, detail="الرقم القومي غير صحيح")
+    return compact
+
+
+def national_id_hash(normalized: str) -> str:
+    """One-way hash so the full national ID is never stored or shown."""
+    return hashlib.sha256(f"kadr-national-id:{normalized}".encode()).hexdigest() if normalized else ""
+
+
+def national_id_masked(normalized: str) -> str:
+    return ("•" * max(0, len(normalized) - 4) + normalized[-4:]) if normalized else ""
+
+
 def init_db():
     with get_db() as conn:
         conn.executescript(
@@ -627,6 +654,10 @@ def init_db():
         # permanently deleted from the admin archive.
         if "archived_at" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN archived_at TEXT")
+        if "national_id_hash" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN national_id_hash TEXT DEFAULT ''")
+        if "national_id_masked" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN national_id_masked TEXT DEFAULT ''")
         if "archived_at" not in cols:
             conn.execute("ALTER TABLE photographers ADD COLUMN archived_at TEXT")
         if "archived_with_account" not in cols:
@@ -1198,6 +1229,7 @@ class RegisterReq(BaseModel):
     password: str = Field(min_length=4, max_length=100)
     role: str = "client"
     phone: str = ""
+    national_id: str = ""
     specialty: str = "weddings"
     specialties: List[str] = []
     country: str = "EG"
@@ -1366,12 +1398,14 @@ def register(req: RegisterReq):
     if len(re.sub(r"\D", "", req.phone)) < 8:
         raise HTTPException(status_code=400, detail="من فضلك اكتب رقم موبايل صحيح")
     phone_display, phone_raw = normalize_phone(req.phone, country)
+    nid = normalize_national_id(req.national_id, country)
+    nid_hash = national_id_hash(nid)
 
     with get_db() as conn:
         # A deleted (archived) user stays in the accounts list and their
-        # email/mobile can never be used to register again: banned.
+        # email/mobile/national ID can never register again: banned.
         deleted = conn.execute(
-            "SELECT email, phone FROM users WHERE archived_at IS NOT NULL"
+            "SELECT email, phone, national_id_hash FROM users WHERE archived_at IS NOT NULL"
         ).fetchall()
         for d in deleted:
             same_email = (d["email"] or "").strip().lower() == email
@@ -1379,17 +1413,22 @@ def register(req: RegisterReq):
                 _, d_raw = normalize_phone(d["phone"] or "", country)
             except HTTPException:
                 d_raw = re.sub(r"\D", "", d["phone"] or "")
-            if same_email or (d_raw and d_raw == phone_raw):
+            same_nid = bool(nid_hash) and (d["national_id_hash"] or "") == nid_hash
+            if same_email or (d_raw and d_raw == phone_raw) or same_nid:
                 raise HTTPException(status_code=403, detail="المستخدم محظور")
         existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
         if existing:
             raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")
+        if nid_hash and conn.execute(
+            "SELECT id FROM users WHERE national_id_hash = ? AND archived_at IS NULL", (nid_hash,)
+        ).fetchone():
+            raise HTTPException(status_code=409, detail="الرقم القومي مسجل بالفعل")
 
         invite = conn.execute("SELECT admin_role FROM admin_invites WHERE email = ?", (email,)).fetchone()
         granted_admin_role = "owner" if email == OWNER_EMAIL else (invite["admin_role"] if invite else None)
         cur = conn.execute(
-            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (req.name.strip(), email, hash_password(req.password), role, phone_display, now, granted_admin_role),
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role, national_id_hash, national_id_masked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (req.name.strip(), email, hash_password(req.password), role, phone_display, now, granted_admin_role, nid_hash, national_id_masked(nid)),
         )
         if invite:
             conn.execute("DELETE FROM admin_invites WHERE email = ?", (email,))
@@ -2190,7 +2229,7 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
     query = (q or "").strip().lower()
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
+            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
         ).fetchall()
     accounts = []
     for r in rows:
@@ -2205,6 +2244,7 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
             "account_role": r["role"],
             "admin_role": effective_admin_role(r["email"], r["admin_role"], r["role"]),
             "phone": (r["phone"] or "") if full else None,
+            "national_id_masked": (r["national_id_masked"] or "") if full else None,
             "created_at": r["created_at"],
             "archived": bool(r["archived_at"]),
             "archived_at": r["archived_at"],
@@ -2276,6 +2316,7 @@ def admin_list_archive(user: dict[str, Any] = Depends(require_permission("archiv
                 "account_role": r["role"],
                 "admin_role": effective_admin_role(r["email"], r["admin_role"], r["role"]),
                 "phone": (r["phone"] or "") if full else None,
+            "national_id_masked": (r["national_id_masked"] or "") if full else None,
                 "created_at": r["created_at"], "archived_at": r["archived_at"],
             }
             for r in account_rows

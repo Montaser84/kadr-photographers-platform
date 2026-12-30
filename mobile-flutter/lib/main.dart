@@ -1506,6 +1506,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
   final _pass = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _nationalId = TextEditingController();
   final _cityOther = TextEditingController();
   String _country = 'EG';
   String _city = 'القاهرة';
@@ -1522,6 +1523,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
     _pass.dispose();
     _name.dispose();
     _phone.dispose();
+    _nationalId.dispose();
     _cityOther.dispose();
     _areaOther.dispose();
     super.dispose();
@@ -1541,6 +1543,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'password': _pass.text,
               'role': _role,
               'phone': _phone.text.trim(),
+              'national_id': _nationalId.text.trim(),
               'specialties': _specialties.toList(),
               'specialty': _specialties.isEmpty ? 'weddings' : _specialties.first,
               'area': _city == 'القاهرة الكبرى' ? '' : (_area == '__other__' ? _areaOther.text.trim() : _area),
@@ -1613,6 +1616,12 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             controller: _phone,
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(labelText: 'رقم الموبايل (+${countryByCode(_country).dialCode} …)', border: const OutlineInputBorder()),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _nationalId,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'الرقم القومي (14 رقمًا)', border: OutlineInputBorder()),
           ),
           if (_role == 'photographer') ...[
           const SizedBox(height: 10),

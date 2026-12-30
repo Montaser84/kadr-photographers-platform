@@ -1209,6 +1209,7 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
     victim = client.post("/api/auth/register", json={
         "name": "مصور هيتحذف", "email": "soft-delete@kadr.test",
         "password": "secret123", "role": "photographer", "phone": "01055551235",
+        "national_id": "29001011234567",
         "specialty": "weddings", "country": "EG", "city": "القاهرة", "area": "مدينة نصر",
     }).json()
     victim_h = auth(victim["token"])
@@ -1264,13 +1265,29 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
         {"name": "رجوع بالموبايل الدولي", "email": "fresh-mail2@kadr.test",
          "password": "secret123", "role": "photographer", "phone": "+201055551235",
          "specialty": "weddings", "country": "EG", "city": "القاهرة"},
+        {"name": "رجوع بالرقم القومي", "email": "fresh-mail3@kadr.test",
+         "password": "secret123", "role": "client", "phone": "01066667777",
+         "national_id": "29001011234567"},
     ):
         res = client.post("/api/auth/register", json=payload)
         assert res.status_code == 403 and res.json()["detail"] == "المستخدم محظور", res.text
     res = client.post("/api/auth/register", json={
         "name": "مستخدم جديد", "email": "brand-new@kadr.test",
-        "password": "secret123", "role": "client", "phone": "01077779999"})
+        "password": "secret123", "role": "client", "phone": "01077779999",
+        "national_id": "30102021234568"})
     assert res.status_code == 200, res.text
+    assert client.post("/api/auth/register", json={
+        "name": "رقم قومي غلط", "email": "bad-nid@kadr.test",
+        "password": "secret123", "role": "client", "phone": "01077779998",
+        "national_id": "12345"}).status_code == 400
+    # National ID is stored hashed: owner sees it masked only, never full.
+    row = next(a for a in client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+               if a["id"] == victim_id)
+    assert row["national_id_masked"].endswith("4567")
+    assert "29001011234567" not in str(row)
+    mod_row = next(a for a in client.get("/api/admin/accounts", headers=mod_h).json()["accounts"]
+                   if a["id"] == victim_id)
+    assert mod_row["national_id_masked"] is None
 
     # Restore from the same list brings account + profile back.
     res = client.post(f"/api/admin/archive/accounts/{victim_id}/restore", headers=owner_h)
@@ -1316,10 +1333,10 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
     # UI: red deleted badge + delete/restore/permanent in web and app,
     # with no separate archive tab.
     app_js = client.get("/app.js").text
-    assert "محذوف" in app_js and "data-adm-del-a" in app_js
+    assert "محذوف" in app_js and "data-adm-del-a" in app_js and "reg-national-id" in app_js
     assert "data-adm-restore-a" in app_js and "data-adm-perm-a" in app_js
     assert 'data-atab="archive"' not in app_js
     dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
                 encoding="utf-8").read()
-    assert "محذوف" in dart and "حذف الحساب" in dart and "استرجاع" in dart and "حذف نهائي" in dart
+    assert "محذوف" in dart and "الرقم القومي" in dart and "حذف الحساب" in dart and "استرجاع" in dart and "حذف نهائي" in dart
     assert "/api/admin/accounts/" in dart and "/api/admin/archive/accounts/" in dart
