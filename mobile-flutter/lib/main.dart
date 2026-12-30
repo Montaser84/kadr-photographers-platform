@@ -870,7 +870,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget _buildSettingsTab() {
     return SettingsAndLinkView(
       api: widget.api,
-      isAdmin: widget.currentUser?['role'] == 'admin',
+      isAdmin: ((widget.currentUser?['permissions'] as List<dynamic>?) ?? []).contains('settings'),
       brandName: widget.brandName,
       currencyCode: widget.currencyCode,
       themeId: widget.themeId,
@@ -1648,7 +1648,12 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _dash;
+  Map<String, dynamic>? _team;
   bool _loading = true;
+
+  bool get _isStaff => widget.user['admin_role'] != null || widget.user['role'] == 'admin';
+  bool _can(String permission) =>
+      ((widget.user['permissions'] as List<dynamic>?) ?? []).contains(permission);
 
   @override
   void initState() {
@@ -1662,9 +1667,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (widget.user['role'] == 'photographer') {
         final res = await widget.api.request('/api/me/photographer');
         if (mounted) setState(() => _dash = res);
-      } else if (widget.user['role'] == 'admin') {
+      } else if (_isStaff) {
         final res = await widget.api.request('/api/admin/overview');
-        if (mounted) setState(() => _dash = res);
+        Map<String, dynamic>? team;
+        if (_can('team')) {
+          team = await widget.api.request('/api/admin/members');
+        }
+        if (mounted) {
+          setState(() {
+            _dash = res;
+            _team = team;
+          });
+        }
       } else {
         final res = await widget.api.request('/api/bookings');
         if (mounted) setState(() => _dash = res);
@@ -1716,6 +1730,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  Future<void> _addMemberDialog() async {
+    final emailCtrl = TextEditingController();
+    var role = 'moderator';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إضافة عضو إدارة'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'بريد العضو'),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: role,
+              decoration: const InputDecoration(labelText: 'الدور'),
+              items: const [
+                DropdownMenuItem(value: 'admin', child: Text('أدمن')),
+                DropdownMenuItem(value: 'moderator', child: Text('مشرف')),
+                DropdownMenuItem(value: 'editor', child: Text('محرر')),
+              ],
+              onChanged: (v) => role = v ?? 'moderator',
+            ),
+            const SizedBox(height: 8),
+            const Text('لو العضو لسه ما سجلش، الدعوة تتفعّل تلقائيًا أول ما يسجل بنفس البريد.'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await widget.api.request('/api/admin/members', method: 'POST',
+                    body: {'email': emailCtrl.text.trim(), 'admin_role': role});
+                if (ctx.mounted) Navigator.pop(ctx);
+                await _load();
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+              }
+            },
+            child: const Text('إضافة'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -1743,6 +1806,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
           const SizedBox(height: 14),
+          if (_can('team')) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('فريق الإدارة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                FilledButton.icon(
+                  onPressed: _addMemberDialog,
+                  icon: const Icon(Icons.person_add_alt),
+                  label: const Text('إضافة عضو'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...[...((_team?['members'] as List<dynamic>?) ?? []), ...((_team?['invites'] as List<dynamic>?) ?? [])].map((raw) {
+              final m = Map<String, dynamic>.from(raw as Map);
+              const labels = {'owner': 'المالك', 'admin': 'أدمن', 'moderator': 'مشرف', 'editor': 'محرر'};
+              final isOwner = m['is_owner'] == true;
+              return Card(
+                child: ListTile(
+                  title: Text('${m['name']?.toString().isNotEmpty == true ? m['name'] : m['email']}'),
+                  subtitle: Text('${m['email']} · ${labels[m['admin_role']] ?? m['admin_role']}${m['pending'] == true ? ' · دعوة معلقة' : ''}'),
+                  trailing: isOwner
+                      ? const Icon(Icons.lock)
+                      : PopupMenuButton<String>(
+                          onSelected: (value) async {
+                            try {
+                              if (value == 'remove') {
+                                await widget.api.request('/api/admin/members/${Uri.encodeComponent(m['email'].toString())}', method: 'DELETE');
+                              } else {
+                                await widget.api.request('/api/admin/members/${Uri.encodeComponent(m['email'].toString())}',
+                                    method: 'PUT', body: {'email': m['email'], 'admin_role': value});
+                              }
+                              await _load();
+                            } catch (e) {
+                              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'admin', child: Text('جعله أدمن')),
+                            PopupMenuItem(value: 'moderator', child: Text('جعله مشرف')),
+                            PopupMenuItem(value: 'editor', child: Text('جعله محرر')),
+                            PopupMenuItem(value: 'remove', child: Text('إزالة من الإدارة')),
+                          ],
+                        ),
+                ),
+              );
+            }),
+            const SizedBox(height: 14),
+          ],
           const Text('الحجوزات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           if (bookings.isEmpty)

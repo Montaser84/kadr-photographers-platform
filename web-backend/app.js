@@ -531,6 +531,7 @@
     bookings: [],
     dashData: null,
     adminData: null,
+    teamData: null,
     favorites: new Set(JSON.parse(localStorage.getItem(LS_FAVS) || "[]")),
     settings: {
       brand_name: "كادر",
@@ -624,16 +625,20 @@
     document.title = `${tr(state.settings.brand_name || "كادر")} — ${tr(state.settings.brand_subtitle || "منصة المصورين")}`;
   }
 
+  const ADMIN_ROLE_LABELS = { owner: "المالك", admin: "أدمن", moderator: "مشرف", editor: "محرر" };
+  function isStaff() { return !!(state.user?.admin_role || state.user?.role === "admin"); }
+  function can(permission) { return (state.user?.permissions || []).includes(permission); }
+
   function syncChrome() {
     applySettings();
     document.getElementById("fav-count-badge").textContent = String(state.favorites.size);
     document.getElementById("booking-count-badge").textContent = String(state.bookings.length);
 
     const isPhotog = state.user?.role === "photographer";
-    const isAdmin = state.user?.role === "admin";
+    const isAdmin = isStaff();
     document.getElementById("nav-dashboard-btn").hidden = !isPhotog;
     document.getElementById("nav-admin-btn").hidden = !isAdmin;
-    document.getElementById("open-settings-btn").hidden = !isAdmin;
+    document.getElementById("open-settings-btn").hidden = !can("settings");
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
     document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
@@ -663,7 +668,7 @@
     // Currency is a personal display preference for everyone except the
     // admin, whose choice sets the platform default on the server.
     const savedCurrency = localStorage.getItem(LS_CURRENCY);
-    if (state.user?.role !== "admin" && savedCurrency && state.settings.currencies?.[savedCurrency]) {
+    if (!can("settings") && savedCurrency && state.settings.currencies?.[savedCurrency]) {
       state.settings.currency = savedCurrency;
     }
     await loadPhotographers();
@@ -1163,6 +1168,41 @@
       </div>
     `;
 
+
+    const teamPane = can("team") ? `
+      <div class="bookings-list">
+        <article class="booking-card">
+          <strong>إضافة عضو إدارة</strong>
+          <p style="font-size:0.86rem; color:var(--text-secondary);">اكتب بريد العضو واختر دوره. لو لسه ما سجلش، الدعوة تتفعّل تلقائيًا أول ما يسجل بنفس البريد.</p>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            <input type="email" id="team-email" placeholder="email@example.com" style="flex:1; min-width:200px;">
+            <select id="team-role">
+              <option value="admin">أدمن</option>
+              <option value="moderator" selected>مشرف</option>
+              <option value="editor">محرر</option>
+            </select>
+            <button type="button" class="btn btn-accent btn-sm" id="team-add-btn">إضافة</button>
+          </div>
+        </article>
+        ${[...(state.teamData?.members || []), ...(state.teamData?.invites || [])].map((m) => `
+          <article class="booking-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${esc(m.name || m.email)}</strong>
+              <span class="status-pill ${m.is_owner ? "status-confirmed" : "status-pending"}">${esc(ADMIN_ROLE_LABELS[m.admin_role] || m.admin_role)}${m.pending ? " · دعوة معلقة" : ""}</span>
+            </div>
+            <div style="font-size:0.86rem; color:var(--text-secondary);" dir="ltr">${esc(m.email)}</div>
+            ${m.is_owner ? `<p style="font-size:0.84rem;">حساب المالك ثابت ولا يمكن تعديله أو حذفه.</p>` : `
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto;">
+              <select data-team-role="${esc(m.email)}">
+                ${["admin", "moderator", "editor"].map((r) => `<option value="${r}" ${m.admin_role === r ? "selected" : ""}>${ADMIN_ROLE_LABELS[r]}</option>`).join("")}
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" data-team-save="${esc(m.email)}">حفظ الدور</button>
+              <button type="button" class="btn btn-danger btn-sm" data-team-remove="${esc(m.email)}">إزالة</button>
+            </div>`}
+          </article>
+        `).join("")}
+      </div>
+    ` : "";
     document.getElementById("app-main").innerHTML = `
       <section class="hero">
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
@@ -1309,12 +1349,13 @@
   }
 
   async function loadAdmin() {
-    if (state.user?.role !== "admin") { state.adminData = null; return; }
+    if (!isStaff()) { state.adminData = null; state.teamData = null; return; }
     state.adminData = await api("/api/admin/overview");
+    state.teamData = can("team") ? await api("/api/admin/members") : null;
   }
 
   function renderAdmin() {
-    if (!state.user || state.user.role !== "admin") {
+    if (!isStaff()) {
       document.getElementById("app-main").innerHTML = `
         <section class="hero"><h1 class="hero-title">لوحة تحكم الإدارة</h1></section>
         <div class="empty-state">
@@ -1346,9 +1387,9 @@
               <div>الموبايل: <span class="ltr-num">${esc(p.phone_display)}</span> · التقييم: ${p.rating} ★ (${p.review_count})</div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto;">
-              <button type="button" class="btn btn-accent btn-sm" data-adm-verify="${esc(p.id)}">${p.verified ? "إلغاء التوثيق" : "توثيق المصور"}</button>
+              ${can("verify") ? `<button type="button" class="btn btn-accent btn-sm" data-adm-verify="${esc(p.id)}">${p.verified ? "إلغاء التوثيق" : "توثيق المصور"}</button>` : ""}
               <button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة</button>
-              <button type="button" class="btn btn-danger btn-sm" data-adm-del-p="${esc(p.id)}">حذف</button>
+              ${can("delete") ? `<button type="button" class="btn btn-danger btn-sm" data-adm-del-p="${esc(p.id)}">حذف</button>` : ""}
             </div>
           </article>
         `).join("")}
@@ -1368,9 +1409,9 @@
               <strong>${esc(b.client_name)} ← ${esc(b.photographer_name)}</strong>
               <div style="font-size:0.85rem; color:var(--text-secondary);">${esc(b.package_name)} · ${fmtPriceHtml(b.price_egp)}</div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                ${b.status !== "confirmed" ? `<button type="button" class="btn btn-accent btn-sm" data-adm-bk="${b.id}" data-adm-st="confirmed">تأكيد</button>` : ""}
-                ${b.status !== "completed" ? `<button type="button" class="btn btn-outline btn-sm" data-adm-bk="${b.id}" data-adm-st="completed">إكمال</button>` : ""}
-                ${b.status !== "cancelled" ? `<button type="button" class="btn btn-danger btn-sm" data-adm-bk="${b.id}" data-adm-st="cancelled">إلغاء</button>` : ""}
+                ${can("bookings") && b.status !== "confirmed" ? `<button type="button" class="btn btn-accent btn-sm" data-adm-bk="${b.id}" data-adm-st="confirmed">تأكيد</button>` : ""}
+                ${can("bookings") && b.status !== "completed" ? `<button type="button" class="btn btn-outline btn-sm" data-adm-bk="${b.id}" data-adm-st="completed">إكمال</button>` : ""}
+                ${can("bookings") && b.status !== "cancelled" ? `<button type="button" class="btn btn-danger btn-sm" data-adm-bk="${b.id}" data-adm-st="cancelled">إلغاء</button>` : ""}
               </div>
             </article>
           `;
@@ -1392,6 +1433,41 @@
       </div>
     `;
 
+
+    const teamPane = can("team") ? `
+      <div class="bookings-list">
+        <article class="booking-card">
+          <strong>إضافة عضو إدارة</strong>
+          <p style="font-size:0.86rem; color:var(--text-secondary);">اكتب بريد العضو واختر دوره. لو لسه ما سجلش، الدعوة تتفعّل تلقائيًا أول ما يسجل بنفس البريد.</p>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            <input type="email" id="team-email" placeholder="email@example.com" style="flex:1; min-width:200px;">
+            <select id="team-role">
+              <option value="admin">أدمن</option>
+              <option value="moderator" selected>مشرف</option>
+              <option value="editor">محرر</option>
+            </select>
+            <button type="button" class="btn btn-accent btn-sm" id="team-add-btn">إضافة</button>
+          </div>
+        </article>
+        ${[...(state.teamData?.members || []), ...(state.teamData?.invites || [])].map((m) => `
+          <article class="booking-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${esc(m.name || m.email)}</strong>
+              <span class="status-pill ${m.is_owner ? "status-confirmed" : "status-pending"}">${esc(ADMIN_ROLE_LABELS[m.admin_role] || m.admin_role)}${m.pending ? " · دعوة معلقة" : ""}</span>
+            </div>
+            <div style="font-size:0.86rem; color:var(--text-secondary);" dir="ltr">${esc(m.email)}</div>
+            ${m.is_owner ? `<p style="font-size:0.84rem;">حساب المالك ثابت ولا يمكن تعديله أو حذفه.</p>` : `
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto;">
+              <select data-team-role="${esc(m.email)}">
+                ${["admin", "moderator", "editor"].map((r) => `<option value="${r}" ${m.admin_role === r ? "selected" : ""}>${ADMIN_ROLE_LABELS[r]}</option>`).join("")}
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" data-team-save="${esc(m.email)}">حفظ الدور</button>
+              <button type="button" class="btn btn-danger btn-sm" data-team-remove="${esc(m.email)}">إزالة</button>
+            </div>`}
+          </article>
+        `).join("")}
+      </div>
+    ` : "";
     document.getElementById("app-main").innerHTML = `
       <section class="hero">
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
@@ -1399,7 +1475,7 @@
             <h1 class="hero-title">لوحة تحكم مدير المنصة</h1>
             <p class="hero-desc">تحكم كامل في المصورين، شارة التوثيق، الحجوزات، التقييمات، وهوية الموقع.</p>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="adm-open-settings">تغيير الاسم والألوان والعملة</button>
+          ${can("settings") ? `<button type="button" class="btn btn-outline btn-sm" id="adm-open-settings">تغيير الاسم والألوان والعملة</button>` : ""}
         </div>
       </section>
 
@@ -1414,12 +1490,37 @@
         <button type="button" class="tab-btn ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers">المصورون (${d.photographers.length})</button>
         <button type="button" class="tab-btn ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings">كل الحجوزات (${d.bookings.length})</button>
         <button type="button" class="tab-btn ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews">مراقبة التقييمات (${d.reviews.length})</button>
+        ${can("team") ? `<button type="button" class="tab-btn ${state.adminTab === "team" ? "active" : ""}" data-atab="team">فريق الإدارة</button>` : ""}
       </div>
 
-      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : reviewsPane}
+      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "team" ? teamPane : reviewsPane}
     `;
 
-    document.getElementById("adm-open-settings").addEventListener("click", () => document.getElementById("open-settings-btn").click());
+    document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
+    document.getElementById("team-add-btn")?.addEventListener("click", async () => {
+      try {
+        const email = document.getElementById("team-email").value.trim();
+        const admin_role = document.getElementById("team-role").value;
+        const res = await api("/api/admin/members", { method: "POST", body: { email, admin_role } });
+        state.teamData = res;
+        toast(res.pending ? "تم إرسال الدعوة، تتفعّل عند تسجيله بنفس البريد" : "تمت إضافة عضو الإدارة");
+        renderAdmin();
+      } catch (err) { toast(err.message); }
+    });
+    document.querySelectorAll("[data-team-save]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        const email = b.dataset.teamSave;
+        const admin_role = document.querySelector(`[data-team-role="${CSS.escape(email)}"]`).value;
+        state.teamData = await api(`/api/admin/members/${encodeURIComponent(email)}`, { method: "PUT", body: { email, admin_role } });
+        toast("تم تحديث الدور"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-team-remove]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        state.teamData = await api(`/api/admin/members/${encodeURIComponent(b.dataset.teamRemove)}`, { method: "DELETE" });
+        toast("تمت إزالة عضو الإدارة"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
     document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => { state.adminTab = b.dataset.atab; renderAdmin(); }));
     document.querySelectorAll("[data-adm-verify]").forEach((b) => b.addEventListener("click", async () => {
       await api(`/api/admin/photographers/${b.dataset.admVerify}/verify`, { method: "PUT" });
@@ -1560,7 +1661,7 @@
       if (state.user.role === "photographer") {
         await loadDashboard();
         state.view = "dashboard";
-      } else if (state.user.role === "admin") {
+      } else if (isStaff()) {
         await loadAdmin();
         state.view = "admin";
       }
@@ -1604,6 +1705,7 @@
         await loadPhotographers();
         await loadBookings();
         if (state.user.role === "photographer") { await loadDashboard(); state.view = "dashboard"; }
+        else if (isStaff()) { await loadAdmin(); state.view = "admin"; }
         else { state.view = "bookings"; }
         toast("تم إنشاء حسابك بنجاح!");
         render();
@@ -1627,7 +1729,7 @@
 
     document.getElementById("header-currency").addEventListener("change", async (e) => {
       try {
-        if (state.user?.role === "admin") {
+        if (can("settings")) {
           state.settings = await api("/api/settings", { method: "PUT", body: { currency: e.target.value } });
         } else {
           // Personal preference only: never changes the platform for others.
@@ -1640,7 +1742,7 @@
     });
 
     document.getElementById("open-settings-btn").addEventListener("click", () => {
-      if (state.user?.role !== "admin") { toast("تخصيص هوية المنصة متاح لمدير الموقع فقط"); return; }
+      if (!can("settings")) { toast("تخصيص هوية المنصة متاح للمالك والأدمن فقط"); return; }
       document.getElementById("set-brand-name").value = state.settings.brand_name || "كادر";
       document.getElementById("set-brand-sub").value = state.settings.brand_subtitle || "منصة المصورين";
       document.getElementById("set-currency").value = state.settings.currency || "EGP";
@@ -1704,7 +1806,7 @@
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {
       state.view = b.dataset.view; state.selectedId = null; state.selectedProfile = null;
       if (state.view === "dashboard" && state.user?.role === "photographer") await loadDashboard();
-      if (state.view === "admin" && state.user?.role === "admin") await loadAdmin();
+      if (state.view === "admin" && isStaff()) await loadAdmin();
       if (state.view === "bookings" && state.user) await loadBookings();
       window.scrollTo({ top: 0, behavior: "smooth" });
       render();

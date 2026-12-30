@@ -126,6 +126,41 @@ CATEGORY_LABELS = {
 }
 
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+# ---- Admin team roles (Facebook-page style) ----
+# The platform owner is fixed: this account can never be removed or
+# demoted through the API. KADR_OWNER_EMAIL may override it for a
+# different deployment/test, but production keeps the default.
+OWNER_EMAIL = os.environ.get("KADR_OWNER_EMAIL", "montosasa84@gmail.com").strip().lower()
+ADMIN_ROLES = ("owner", "admin", "moderator", "editor")
+# Permission matrix enforced server-side on every admin operation:
+#   owner/admin : everything, incl. platform settings + team management
+#                 (admins can never touch the owner account)
+#   moderator   : photographers, verification, bookings, reviews, edits
+#   editor      : view + edit photographer content only (no delete,
+#                 no verification, no settings, no team management)
+ROLE_PERMISSIONS = {
+    "owner": {"overview", "settings", "team", "verify", "delete", "bookings", "edit"},
+    "admin": {"overview", "settings", "team", "verify", "delete", "bookings", "edit"},
+    "moderator": {"overview", "verify", "delete", "bookings", "edit"},
+    "editor": {"overview", "edit"},
+}
+
+
+def effective_admin_role(email, stored, account_role=""):
+    """Owner email always resolves to owner; legacy admins to admin."""
+    if (email or "").strip().lower() == OWNER_EMAIL:
+        return "owner"
+    if stored in ADMIN_ROLES and stored != "owner":
+        return stored
+    if account_role == "admin":
+        return "admin"
+    return None
+
+
+def user_permissions(admin_role):
+    return sorted(ROLE_PERMISSIONS.get(admin_role or "", set()))
+
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB
 
 
@@ -244,7 +279,7 @@ def apply_showcase_phone(conn: sqlite3.Connection):
 def ensure_demo_admin(conn: sqlite3.Connection):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     conn.execute(
-        "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, 'admin', ?, ?)",
+        "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at, admin_role) VALUES (?, ?, ?, 'admin', ?, ?, 'admin')",
         ("مدير المنصة", "admin@kadr.demo", hash_password("admin123"), "010 0000 0001", now),
     )
 
@@ -272,15 +307,15 @@ def ensure_env_admin(conn: sqlite3.Connection) -> Optional[str]:
     row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
     if row:
         conn.execute(
-            "UPDATE users SET role = 'admin', password_hash = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
-            (hash_password(password), name, name, phone, phone, row["id"]),
+            "UPDATE users SET role = 'admin', admin_role = ?, password_hash = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
+            ("owner" if email == OWNER_EMAIL else "admin", hash_password(password), name, name, phone, phone, row["id"]),
         )
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
     else:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         conn.execute(
-            "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, 'admin', ?, ?)",
-            (name or "مدير المنصة", email, hash_password(password), phone, now),
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role) VALUES (?, ?, ?, 'admin', ?, ?, ?)",
+            (name or "مدير المنصة", email, hash_password(password), phone, now, "owner" if email == OWNER_EMAIL else "admin"),
         )
     return email
 
@@ -294,7 +329,7 @@ def disable_demo_accounts(conn: sqlite3.Connection, keep_email: Optional[str] = 
     re-deploy with KADR_DISABLE_DEMO_ACCOUNTS=1 to finish the job.
     """
     rows = conn.execute(
-        "SELECT id, email, role FROM users WHERE email LIKE ?",
+        "SELECT id, email, role, admin_role FROM users WHERE email LIKE ?",
         ("%" + DEMO_EMAIL_SUFFIX,),
     ).fetchall()
     targets = [r for r in rows if r["email"] != keep_email]
@@ -302,12 +337,12 @@ def disable_demo_accounts(conn: sqlite3.Connection, keep_email: Optional[str] = 
         return
     target_ids = {r["id"] for r in targets}
     other_admins = conn.execute(
-        "SELECT COUNT(*) FROM users WHERE role = 'admin' AND id NOT IN (%s)"
+        "SELECT COUNT(*) FROM users WHERE (role = 'admin' OR admin_role IS NOT NULL) AND id NOT IN (%s)"
         % ",".join("?" * len(target_ids)),
         tuple(target_ids),
     ).fetchone()[0]
     for r in targets:
-        if r["role"] == "admin" and other_admins == 0:
+        if (r["role"] == "admin" or r["admin_role"]) and other_admins == 0:
             print(
                 "WARNING: keeping demo admin %s because it is the only admin. "
                 "Set KADR_ADMIN_EMAIL/KADR_ADMIN_PASSWORD and re-deploy to disable it." % r["email"],
@@ -363,6 +398,7 @@ def init_db():
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
                 role TEXT NOT NULL CHECK(role IN ('client', 'photographer', 'admin')),
+                admin_role TEXT CHECK(admin_role IN ('owner', 'admin', 'moderator', 'editor')),
                 phone TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
@@ -457,6 +493,13 @@ def init_db():
                 FOREIGN KEY (client_user_id) REFERENCES users(id) ON DELETE SET NULL
             );
 
+            CREATE TABLE IF NOT EXISTS admin_invites (
+                email TEXT PRIMARY KEY,
+                admin_role TEXT NOT NULL CHECK(admin_role IN ('admin', 'moderator', 'editor')),
+                invited_by TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -473,6 +516,17 @@ def init_db():
             # are Egyptian; new registrations choose their own country.
             conn.execute("ALTER TABLE photographers ADD COLUMN country TEXT NOT NULL DEFAULT 'EG'")
         conn.execute("UPDATE photographers SET country = 'EG' WHERE country IS NULL OR country = ''")
+        # Migration: admin-team roles. Legacy admins become 'admin';
+        # the fixed owner email becomes (and stays) 'owner'.
+        user_cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "admin_role" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN admin_role TEXT")
+        conn.execute("UPDATE users SET admin_role = 'admin' WHERE role = 'admin' AND admin_role IS NULL")
+        conn.execute("UPDATE users SET admin_role = 'owner' WHERE lower(email) = ?", (OWNER_EMAIL,))
+        conn.execute(
+            "UPDATE users SET admin_role = 'admin' WHERE admin_role = 'owner' AND lower(email) != ?",
+            (OWNER_EMAIL,),
+        )
 
         # Default platform settings
         defaults = {
@@ -941,7 +995,7 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.role, u.phone, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, p.id AS photographer_id
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             LEFT JOIN photographers p ON p.user_id = u.id
@@ -951,7 +1005,10 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
         ).fetchone()
     if not row:
         raise HTTPException(status_code=401, detail="انتهت الجلسة، سجل الدخول مرة أخرى")
-    return dict(row)
+    user = dict(row)
+    user["admin_role"] = effective_admin_role(user["email"], user.get("admin_role"), user["role"])
+    user["permissions"] = user_permissions(user["admin_role"])
+    return user
 
 
 def get_optional_user(authorization: Optional[str] = Header(default=None)) -> Optional[dict[str, Any]]:
@@ -970,9 +1027,18 @@ def create_session(conn: sqlite3.Connection, user_id: int) -> str:
     return token
 
 
+def require_permission(permission: str):
+    def checker(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+        if permission not in user.get("permissions", []):
+            raise HTTPException(status_code=403, detail="ليس لديك صلاحية تنفيذ هذا الإجراء")
+        return user
+    return checker
+
+
 def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    if user["role"] != "admin":
-        raise HTTPException(status_code=403, detail="هذه اللوحة مخصصة لمدير الموقع فقط")
+    # Legacy name: any admin-team member (owner/admin/moderator/editor).
+    if not user.get("admin_role"):
+        raise HTTPException(status_code=403, detail="هذه اللوحة مخصصة لفريق إدارة الموقع فقط")
     return user
 
 
@@ -1051,6 +1117,21 @@ class BookingStatusReq(BaseModel):
     status: str  # pending | confirmed | completed | cancelled
 
 
+class AdminMemberReq(BaseModel):
+    email: str
+    admin_role: str  # admin | moderator | editor (owner is fixed)
+
+
+class AdminPhotographerEditReq(BaseModel):
+    name: Optional[str] = None
+    specialty: Optional[str] = None
+    city: Optional[str] = None
+    area: Optional[str] = None
+    bio: Optional[str] = None
+    gear: Optional[str] = None
+    response_time: Optional[str] = None
+
+
 class SettingsUpdateReq(BaseModel):
     brand_name: Optional[str] = None
     brand_subtitle: Optional[str] = None
@@ -1082,7 +1163,7 @@ def list_countries():
 
 
 @app.put("/api/settings")
-def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(require_admin)):
+def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(require_permission("settings"))):
     # Platform-wide identity/currency/theme are admin-only. Visitors keep
     # their own currency/theme preference locally in the client instead.
     with get_db() as conn:
@@ -1122,10 +1203,14 @@ def register(req: RegisterReq):
             raise HTTPException(status_code=400, detail="من فضلك اكتب رقم موبايل صحيح")
         phone_display, phone_raw = normalize_phone(req.phone, country)
 
+        invite = conn.execute("SELECT admin_role FROM admin_invites WHERE email = ?", (email,)).fetchone()
+        granted_admin_role = "owner" if email == OWNER_EMAIL else (invite["admin_role"] if invite else None)
         cur = conn.execute(
-            "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (req.name.strip(), email, hash_password(req.password), role, phone_display, now),
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (req.name.strip(), email, hash_password(req.password), role, phone_display, now, granted_admin_role),
         )
+        if invite:
+            conn.execute("DELETE FROM admin_invites WHERE email = ?", (email,))
         user_id = cur.lastrowid
         photographer_id = None
 
@@ -1191,6 +1276,8 @@ def register(req: RegisterReq):
                 "phone": phone_display,
                 "country": country,
                 "photographer_id": photographer_id,
+                "admin_role": granted_admin_role,
+                "permissions": user_permissions(granted_admin_role),
             },
         }
 
@@ -1201,7 +1288,7 @@ def login(req: LoginReq):
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.phone, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.admin_role, u.phone, p.id AS photographer_id
             FROM users u
             LEFT JOIN photographers p ON p.user_id = u.id
             WHERE u.email = ?
@@ -1220,6 +1307,8 @@ def login(req: LoginReq):
                 "role": row["role"],
                 "phone": row["phone"],
                 "photographer_id": row["photographer_id"],
+                "admin_role": effective_admin_role(row["email"], row["admin_role"], row["role"]),
+                "permissions": user_permissions(effective_admin_role(row["email"], row["admin_role"], row["role"])),
             },
         }
 
@@ -1596,7 +1685,7 @@ def set_availability(req: AvailabilityReq, user: dict[str, Any] = Depends(requir
 
 # ---- Admin Control Panel API ----
 @app.get("/api/admin/overview")
-def admin_overview(user: dict[str, Any] = Depends(require_admin)):
+def admin_overview(user: dict[str, Any] = Depends(require_permission("overview"))):
     with get_db() as conn:
         stats = {
             "users_count": conn.execute("SELECT COUNT(*) FROM users").fetchone()[0],
@@ -1633,7 +1722,7 @@ def admin_overview(user: dict[str, Any] = Depends(require_admin)):
 
 
 @app.put("/api/admin/photographers/{photographer_id}/verify")
-def admin_toggle_verify(photographer_id: str, user: dict[str, Any] = Depends(require_admin)):
+def admin_toggle_verify(photographer_id: str, user: dict[str, Any] = Depends(require_permission("verify"))):
     with get_db() as conn:
         row = conn.execute("SELECT verified FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
         if not row:
@@ -1644,26 +1733,138 @@ def admin_toggle_verify(photographer_id: str, user: dict[str, Any] = Depends(req
 
 
 @app.delete("/api/admin/photographers/{photographer_id}")
-def admin_delete_photographer(photographer_id: str, user: dict[str, Any] = Depends(require_admin)):
+def admin_delete_photographer(photographer_id: str, user: dict[str, Any] = Depends(require_permission("delete"))):
     with get_db() as conn:
         conn.execute("DELETE FROM photographers WHERE id = ?", (photographer_id,))
         return {"ok": True}
 
 
 @app.delete("/api/admin/reviews/{review_id}")
-def admin_delete_review(review_id: int, user: dict[str, Any] = Depends(require_admin)):
+def admin_delete_review(review_id: int, user: dict[str, Any] = Depends(require_permission("delete"))):
     with get_db() as conn:
         conn.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
         return {"ok": True}
 
 
 @app.put("/api/admin/bookings/{booking_id}/status")
-def admin_update_booking(booking_id: int, req: BookingStatusReq, user: dict[str, Any] = Depends(require_admin)):
+def admin_update_booking(booking_id: int, req: BookingStatusReq, user: dict[str, Any] = Depends(require_permission("bookings"))):
     if req.status not in ("pending", "confirmed", "completed", "cancelled"):
         raise HTTPException(status_code=400, detail="حالة غير صالحة")
     with get_db() as conn:
         conn.execute("UPDATE bookings SET status = ? WHERE id = ?", (req.status, booking_id))
         return {"ok": True, "status": req.status}
+
+
+
+# ---- Admin team management (owner/admin only) ----
+def _team_listing(conn):
+    members = []
+    for r in conn.execute(
+        "SELECT id, name, email, role, admin_role FROM users WHERE admin_role IS NOT NULL OR role = 'admin' OR lower(email) = ? ORDER BY id",
+        (OWNER_EMAIL,),
+    ).fetchall():
+        role = effective_admin_role(r["email"], r["admin_role"], r["role"])
+        if role:
+            members.append({"name": r["name"], "email": r["email"], "account_role": r["role"],
+                            "admin_role": role, "is_owner": role == "owner", "pending": False})
+    invites = [
+        {"name": "", "email": r["email"], "account_role": "", "admin_role": r["admin_role"],
+         "is_owner": False, "pending": True, "invited_by": r["invited_by"]}
+        for r in conn.execute("SELECT email, admin_role, invited_by FROM admin_invites ORDER BY email").fetchall()
+    ]
+    return {"members": members, "invites": invites, "owner_email": OWNER_EMAIL}
+
+
+def _validate_member_target(email, admin_role):
+    email = (email or "").strip().lower()
+    if "@" not in email:
+        raise HTTPException(status_code=400, detail="البريد الإلكتروني غير صحيح")
+    if admin_role not in ("admin", "moderator", "editor"):
+        raise HTTPException(status_code=400, detail="اختر الدور: أدمن أو مشرف أو محرر")
+    if email == OWNER_EMAIL:
+        raise HTTPException(status_code=403, detail="حساب المالك ثابت ولا يمكن تعديله أو حذفه")
+    return email
+
+
+@app.get("/api/admin/members")
+def admin_list_members(user: dict[str, Any] = Depends(require_permission("team"))):
+    with get_db() as conn:
+        return _team_listing(conn)
+
+
+@app.post("/api/admin/members")
+def admin_add_member(req: AdminMemberReq, user: dict[str, Any] = Depends(require_permission("team"))):
+    email = _validate_member_target(req.email, req.admin_role)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with get_db() as conn:
+        row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if row:
+            conn.execute("UPDATE users SET admin_role = ? WHERE id = ?", (req.admin_role, row["id"]))
+            conn.execute("DELETE FROM admin_invites WHERE email = ?", (email,))
+            pending = False
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO admin_invites (email, admin_role, invited_by, created_at) VALUES (?, ?, ?, ?)",
+                (email, req.admin_role, user["email"], now),
+            )
+            pending = True
+        listing = _team_listing(conn)
+    return {"ok": True, "pending": pending, **listing}
+
+
+@app.put("/api/admin/members/{email}")
+def admin_change_member_role(email: str, req: AdminMemberReq, user: dict[str, Any] = Depends(require_permission("team"))):
+    email = _validate_member_target(email, req.admin_role)
+    with get_db() as conn:
+        row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if row:
+            conn.execute("UPDATE users SET admin_role = ? WHERE id = ?", (req.admin_role, row["id"]))
+        elif conn.execute("SELECT email FROM admin_invites WHERE email = ?", (email,)).fetchone():
+            conn.execute("UPDATE admin_invites SET admin_role = ? WHERE email = ?", (req.admin_role, email))
+        else:
+            raise HTTPException(status_code=404, detail="عضو الإدارة غير موجود")
+        listing = _team_listing(conn)
+    return {"ok": True, **listing}
+
+
+@app.delete("/api/admin/members/{email}")
+def admin_remove_member(email: str, user: dict[str, Any] = Depends(require_permission("team"))):
+    email = (email or "").strip().lower()
+    if email == OWNER_EMAIL:
+        raise HTTPException(status_code=403, detail="حساب المالك ثابت ولا يمكن تعديله أو حذفه")
+    with get_db() as conn:
+        cur = conn.execute("UPDATE users SET admin_role = NULL WHERE email = ? AND admin_role IS NOT NULL", (email,))
+        cur2 = conn.execute("DELETE FROM admin_invites WHERE email = ?", (email,))
+        if cur.rowcount == 0 and cur2.rowcount == 0:
+            raise HTTPException(status_code=404, detail="عضو الإدارة غير موجود")
+        listing = _team_listing(conn)
+    return {"ok": True, **listing}
+
+
+@app.put("/api/admin/photographers/{photographer_id}")
+def admin_edit_photographer(photographer_id: str, req: AdminPhotographerEditReq,
+                            user: dict[str, Any] = Depends(require_permission("edit"))):
+    """Staff content edit (editor and above): profile text only."""
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        updates = {}
+        if req.name and req.name.strip():
+            updates["name"] = req.name.strip()[:100]
+        if req.specialty and req.specialty in CATEGORY_LABELS:
+            updates["specialty"] = req.specialty
+            updates["specialty_label"] = CATEGORY_LABELS[req.specialty]
+        for field in ("city", "area", "bio", "gear", "response_time"):
+            value = getattr(req, field)
+            if value is not None:
+                updates[field] = value.strip()[:1000]
+        if updates:
+            assignments = ", ".join(f"{k} = ?" for k in updates)
+            conn.execute(f"UPDATE photographers SET {assignments} WHERE id = ?",
+                         (*updates.values(), photographer_id))
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        return {"ok": True, "photographer": serialize_photographer(conn, row, include_details=True)}
 
 
 # ---- Static Assets & SPA Serving ----

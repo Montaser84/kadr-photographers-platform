@@ -825,3 +825,78 @@ def test_client_registration_choice_login_booking_and_not_listed():
     assert "I am a client / visitor" in app_js
     assert "I am a photographer" in app_js
     assert "'role': _role" in dart
+
+
+def _register(email, name="مستخدم اختبار"):
+    res = client.post("/api/auth/register", json={
+        "name": name, "email": email, "password": "secret123",
+        "role": "client", "phone": "01055551234",
+    })
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_admin_team_roles_permissions_and_owner_protection():
+    # The fixed owner email resolves to owner on registration.
+    owner = _register("montosasa84@gmail.com", "منتصر المالك")
+    assert owner["user"]["admin_role"] == "owner"
+    assert "team" in owner["user"]["permissions"]
+    owner_h = auth(owner["token"])
+
+    # Invite a not-yet-registered moderator; add an existing editor.
+    res = client.post("/api/admin/members", json={"email": "mod@kadr.test", "admin_role": "moderator"}, headers=owner_h)
+    assert res.status_code == 200 and res.json()["pending"] is True
+    editor = _register("editor@kadr.test", "محرر")
+    assert editor["user"]["admin_role"] is None
+    res = client.post("/api/admin/members", json={"email": "editor@kadr.test", "admin_role": "editor"}, headers=owner_h)
+    assert res.status_code == 200 and res.json()["pending"] is False
+    # Invite activates automatically when that email registers.
+    client.post("/api/admin/members", json={"email": "admin2@kadr.test", "admin_role": "admin"}, headers=owner_h)
+    admin2 = _register("admin2@kadr.test", "أدمن ثان")
+    assert admin2["user"]["admin_role"] == "admin"
+    mod = _register("mod@kadr.test", "مشرف")
+    assert mod["user"]["admin_role"] == "moderator"
+    mod_h, editor_h, admin2_h = auth(mod["token"]), auth(editor["token"]), auth(admin2["token"])
+
+    # Moderator: content/bookings/verification yes; settings/team no.
+    assert client.get("/api/admin/overview", headers=mod_h).status_code == 200
+    assert client.put("/api/settings", json={"currency": "SAR"}, headers=mod_h).status_code == 403
+    assert client.get("/api/admin/members", headers=mod_h).status_code == 403
+    before = client.get("/api/photographers/youssef-mansoury").json()["photographer"]["verified"]
+    res = client.put("/api/admin/photographers/youssef-mansoury/verify", headers=mod_h)
+    assert res.status_code == 200 and res.json()["verified"] is (not before)
+    client.put("/api/admin/photographers/youssef-mansoury/verify", headers=mod_h)  # restore
+
+    # Editor: view + edit content only.
+    assert client.get("/api/admin/overview", headers=editor_h).status_code == 200
+    res = client.put("/api/admin/photographers/youssef-mansoury",
+                     json={"bio": "سيرة محدثة من المحرر"}, headers=editor_h)
+    assert res.status_code == 200, res.text
+    assert client.put("/api/admin/photographers/youssef-mansoury/verify", headers=editor_h).status_code == 403
+    assert client.delete("/api/admin/photographers/youssef-mansoury", headers=editor_h).status_code == 403
+    assert client.delete("/api/admin/reviews/1", headers=editor_h).status_code == 403
+    assert client.put("/api/settings", json={"currency": "SAR"}, headers=editor_h).status_code == 403
+    assert client.put("/api/admin/bookings/1/status", json={"status": "confirmed"}, headers=editor_h).status_code == 403
+
+    # Admin: settings + team, but can never touch the owner.
+    assert client.put("/api/settings", json={"currency": "EGP"}, headers=admin2_h).status_code == 200
+    members = client.get("/api/admin/members", headers=admin2_h).json()["members"]
+    assert any(m["email"] == "montosasa84@gmail.com" and m["is_owner"] for m in members)
+    assert client.delete("/api/admin/members/montosasa84@gmail.com", headers=admin2_h).status_code == 403
+    assert client.put("/api/admin/members/montosasa84@gmail.com",
+                      json={"email": "montosasa84@gmail.com", "admin_role": "editor"},
+                      headers=admin2_h).status_code == 403
+    assert client.post("/api/admin/members",
+                       json={"email": "x@kadr.test", "admin_role": "owner"},
+                       headers=owner_h).status_code == 400
+
+    # Owner changes a role and removes a member; access ends immediately.
+    res = client.put("/api/admin/members/mod@kadr.test",
+                     json={"email": "mod@kadr.test", "admin_role": "editor"}, headers=owner_h)
+    assert res.status_code == 200
+    assert client.put("/api/admin/photographers/youssef-mansoury/verify", headers=mod_h).status_code == 403
+    assert client.delete("/api/admin/members/editor@kadr.test", headers=owner_h).status_code == 200
+    assert client.get("/api/admin/overview", headers=editor_h).status_code == 403
+    # Owner still owner after all of it.
+    me = client.get("/api/auth/me", headers=owner_h).json()["user"]
+    assert me["admin_role"] == "owner"
