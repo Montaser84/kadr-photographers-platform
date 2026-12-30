@@ -1528,8 +1528,8 @@ class _LoginPromptViewState extends State<LoginPromptView> {
           const SizedBox(height: 8),
           SegmentedButton<String>(
             segments: const [
-              ButtonSegment(value: 'client', icon: Icon(Icons.person_outline), label: Text('أنا عميل / زائر')),
-              ButtonSegment(value: 'photographer', icon: Icon(Icons.camera_alt_outlined), label: Text('أنا مصور')),
+              ButtonSegment(value: 'client', icon: Icon(Icons.person_outline), label: Text('عميل / زائر')),
+              ButtonSegment(value: 'photographer', icon: Icon(Icons.camera_alt_outlined), label: Text('مصور')),
             ],
             selected: {_role},
             onSelectionChanged: (values) => setState(() => _role = values.first),

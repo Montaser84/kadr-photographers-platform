@@ -820,10 +820,10 @@ def test_client_registration_choice_login_booking_and_not_listed():
     index = (root / "web-backend/index.html").read_text()
     app_js = (root / "web-backend/app.js").read_text()
     dart = (root / "mobile-flutter/lib/main.dart").read_text()
-    for text in ("أنا عميل / زائر", "أنا مصور"):
+    for text in ("عميل / زائر", "مصور"):
         assert text in index and text in dart
-    assert "I am a client / visitor" in app_js
-    assert "I am a photographer" in app_js
+    assert "Client / visitor" in app_js
+    assert "Photographer" in app_js
     assert "'role': _role" in dart
 
 
