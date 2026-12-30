@@ -650,6 +650,9 @@ def test_brand_logo_and_localized_app_name():
     assert 'href="./assets/kadr-logo.svg"' in index
     svg = (root / "web-backend/assets/kadr-logo.svg").read_text()
     assert "Viewfinder corners" in svg
+    # Big unmistakable lens + website gold accent corners.
+    assert "kadr-lens-glass" in svg
+    assert "#B87C32" in svg
     # Soft mark: rounded stroke caps, no sharp polygon points.
     assert 'stroke-linecap="round"' in svg
     assert "<polygon" not in svg

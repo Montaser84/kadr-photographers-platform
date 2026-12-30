@@ -3,8 +3,8 @@
 
 The mark (see web-backend/assets/kadr-logo.svg) is an original Kadr logo:
 a soft rounded "K" (thick strokes, fully rounded caps, no sharp points)
-in a sky-to-navy blue gradient on a white rounded tile, with viewfinder
-corners and a camera-lens dot at the K junction. It is drawn here with
+in a sky-to-navy blue gradient on a white rounded tile, with gold
+viewfinder corners (the website accent) and a big camera lens at its heart. It is drawn here with
 Pillow so CI/server deploys can rebuild the binary PNGs, which the GitHub
 connector used for code pushes cannot upload.
 
@@ -48,7 +48,7 @@ def draw_mark(size, tile=True, pad_ratio=0.0):
         d.rounded_rectangle([8 * SS * size / 512, 8 * SS * size / 512,
                              big - 8 * SS * size / 512, big - 8 * SS * size / 512],
                             radius=128 * SS * size / 512, fill=(255, 255, 255, 255),
-                            outline=(220, 235, 247, 255), width=max(1, round(4 * SS * size / 512)))
+                            outline=(232, 223, 206, 255), width=max(1, round(4 * SS * size / 512)))
     # Mark mask in 512-space, optionally padded toward the centre.
     mask = Image.new("L", (big, big), 0)
     md = ImageDraw.Draw(mask)
@@ -66,32 +66,56 @@ def draw_mark(size, tile=True, pad_ratio=0.0):
             r = width * scale / 2
             md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
 
-    stroke((212, 146), (184, 366), 70)
-    stroke((240, 248), (388, 148), 64)
-    stroke((254, 266), (388, 364), 64)
+    stroke((168, 150), (150, 362), 62)
+    stroke((205, 240), (394, 150), 58)
+    stroke((215, 272), (394, 362), 58)
     img.paste(_gradient(big), (0, 0), mask)
     # Viewfinder corners (photography touch), drawn over the tile.
     if tile:
-        w = max(1, round(20 * scale))
-        col = (29, 127, 224, 255)
+        w = max(1, round(18 * scale))
+        col = (184, 124, 50, 255)  # website gold accent
         def corner(points):
             xy = [(off + x * scale, off + y * scale) for x, y in points]
             d.line(xy, fill=col, width=w, joint="curve")
             for cx, cy in (xy[0], xy[-1]):  # rounded line caps
                 r = w / 2
                 d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col)
-        corner([(64, 140), (64, 104), (66, 88), (76, 76), (88, 66), (104, 64), (140, 64)])
-        corner([(372, 64), (408, 64), (424, 66), (436, 76), (446, 88), (448, 104), (448, 140)])
-        corner([(448, 372), (448, 408), (446, 424), (436, 436), (424, 446), (408, 448), (372, 448)])
-        corner([(140, 448), (104, 448), (88, 446), (76, 436), (66, 424), (64, 408), (64, 372)])
-    # Camera-lens dot at the K junction.
-    cx, cy = off + 252 * scale, off + 256 * scale
-    for r, color in [(34, (255, 255, 255, 255)), (17, (10, 46, 110, 255))]:
+        corner([(62, 138), (62, 104), (64, 86), (76, 72), (88, 64), (104, 62), (138, 62)])
+        corner([(374, 62), (408, 62), (424, 64), (438, 74), (448, 88), (450, 104), (450, 138)])
+        corner([(450, 374), (450, 408), (448, 424), (438, 438), (424, 448), (408, 450), (374, 450)])
+        corner([(138, 450), (104, 450), (88, 448), (74, 438), (64, 424), (62, 408), (62, 374)])
+    # Big camera lens at the heart of the K: white halo, navy ring,
+    # gradient glass (concentric lerp), dark aperture, highlight.
+    cx, cy = off + 272 * scale, off + 256 * scale
+    def disc(r, color, x=None, y=None):
         rr = r * scale
-        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=color)
-    rr = 5 * scale
-    hx, hy = off + 246 * scale, off + 249 * scale
-    d.ellipse([hx - rr, hy - rr, hx + rr, hy + rr], fill=(94, 208, 245, 255))
+        x = cx if x is None else off + x * scale
+        y = cy if y is None else off + y * scale
+        d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=color)
+    disc(114, (255, 255, 255, 255))
+    disc(104, (10, 46, 110, 255))
+    glass = [(0.0, (189, 235, 255)), (0.35, (63, 169, 232)),
+             (0.72, (20, 86, 184)), (1.0, (7, 31, 77))]
+    steps = 42
+    for i in range(steps, -1, -1):
+        t = i / steps
+        for (t0, c0), (t1, c1) in zip(glass, glass[1:]):
+            if t0 <= t <= t1:
+                col = _lerp(c0, c1, (t - t0) / (t1 - t0))
+                break
+        disc(84 * t if t else 2, col + (255,))
+    disc(44, (4, 20, 47, 255))
+    rr = 44 * scale
+    d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
+              outline=(94, 208, 245, 140), width=max(1, round(5 * scale)))
+    # Highlight: soft white ellipse, upper-left of the glass.
+    hx, hy = off + 238 * scale, off + 218 * scale
+    hl = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    ImageDraw.Draw(hl).ellipse(
+        [hx - 30 * scale, hy - 15 * scale, hx + 30 * scale, hy + 15 * scale],
+        fill=(255, 255, 255, 217))
+    img.alpha_composite(hl.rotate(32, resample=Image.BICUBIC, center=(hx, hy)))
+    disc(9, (159, 227, 255, 204), x=306, y=300)
     return img.resize((size, size), Image.LANCZOS)
 
 

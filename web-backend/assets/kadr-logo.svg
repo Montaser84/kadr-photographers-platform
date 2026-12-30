@@ -1,28 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kadr">
   <defs>
-    <linearGradient id="kadr-blue" x1="120" y1="90" x2="430" y2="430" gradientUnits="userSpaceOnUse">
+    <linearGradient id="kadr-blue" x1="110" y1="90" x2="430" y2="430" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#5ED0F5"/>
       <stop offset="0.48" stop-color="#1D7FE0"/>
       <stop offset="1" stop-color="#0A2E6E"/>
     </linearGradient>
+    <radialGradient id="kadr-lens-glass" cx="0.38" cy="0.34" r="0.85">
+      <stop offset="0" stop-color="#BDEBFF"/>
+      <stop offset="0.35" stop-color="#3FA9E8"/>
+      <stop offset="0.72" stop-color="#1456B8"/>
+      <stop offset="1" stop-color="#071F4D"/>
+    </radialGradient>
   </defs>
-  <!-- Original Kadr mark: a soft rounded K whose junction is a camera lens. -->
+  <!-- Kadr mark, same family as the website header: white rounded tile,
+       gold viewfinder corners (the site accent), soft blue K, and a big
+       unmistakable camera lens at its heart. -->
   <rect x="8" y="8" width="496" height="496" rx="128" fill="#FFFFFF"/>
-  <rect x="8" y="8" width="496" height="496" rx="128" fill="none" stroke="#DCEBF7" stroke-width="4"/>
-  <!-- Viewfinder corners: the photography touch, with rounded ends. -->
-  <g fill="none" stroke="url(#kadr-blue)" stroke-width="20" stroke-linecap="round">
-    <path d="M64 140V104a40 40 0 0 1 40-40h36"/>
-    <path d="M372 64h36a40 40 0 0 1 40 40v36"/>
-    <path d="M448 372v36a40 40 0 0 1-40 40h-36"/>
-    <path d="M140 448h-36a40 40 0 0 1-40-40v-36"/>
-  </g>
-  <!-- Soft K: thick strokes with fully rounded caps and joins, no sharp points. -->
+  <rect x="8" y="8" width="496" height="496" rx="128" fill="none" stroke="#E8DFCE" stroke-width="4"/>
+  <!-- Soft K behind the lens: thick strokes, fully rounded caps. -->
   <g fill="none" stroke="url(#kadr-blue)" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M212 146 184 366" stroke-width="70"/>
-    <path d="M240 248 388 148" stroke-width="64"/>
-    <path d="M254 266 388 364" stroke-width="64"/>
+    <path d="M168 150 150 362" stroke-width="62"/>
+    <path d="M205 240 394 150" stroke-width="58"/>
+    <path d="M215 272 394 362" stroke-width="58"/>
   </g>
-  <circle cx="252" cy="256" r="34" fill="#FFFFFF"/>
-  <circle cx="252" cy="256" r="17" fill="#0A2E6E"/>
-  <circle cx="246" cy="249" r="5" fill="#5ED0F5"/>
+  <!-- The lens: outer ring, gradient glass, aperture, highlight. -->
+  <circle cx="272" cy="256" r="114" fill="#FFFFFF"/>
+  <circle cx="272" cy="256" r="104" fill="#0A2E6E"/>
+  <circle cx="272" cy="256" r="104" fill="none" stroke="url(#kadr-blue)" stroke-width="10"/>
+  <circle cx="272" cy="256" r="84" fill="url(#kadr-lens-glass)"/>
+  <circle cx="272" cy="256" r="44" fill="#04142F"/>
+  <circle cx="272" cy="256" r="44" fill="none" stroke="#5ED0F5" stroke-width="5" stroke-opacity="0.55"/>
+  <ellipse cx="238" cy="218" rx="30" ry="17" fill="#FFFFFF" fill-opacity="0.85" transform="rotate(-32 238 218)"/>
+  <circle cx="306" cy="300" r="9" fill="#9FE3FF" fill-opacity="0.8"/>
+  <!-- Viewfinder corners in the website gold accent, rounded ends; big camera lens. -->
+  <g fill="none" stroke="#B87C32" stroke-width="18" stroke-linecap="round">
+    <path d="M62 138V104a42 42 0 0 1 42-42h34"/>
+    <path d="M374 62h34a42 42 0 0 1 42 42v34"/>
+    <path d="M450 374v34a42 42 0 0 1-42 42h-34"/>
+    <path d="M138 450h-34a42 42 0 0 1-42-42v-34"/>
+  </g>
 </svg>

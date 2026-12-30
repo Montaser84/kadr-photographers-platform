@@ -13,8 +13,9 @@ void main() {
   runApp(const KadrApp());
 }
 
-/// Original Kadr brand mark: soft rounded K with a camera-lens dot
-/// inside viewfinder corners, blue gradient on a white rounded tile.
+/// Original Kadr brand mark, same family as the website header: soft
+/// rounded blue K with a big camera lens at its heart, gold viewfinder
+/// corners (the site accent) on a white rounded tile.
 /// Mirrors web-backend/assets/kadr-logo.svg.
 class KadrLogoMark extends StatelessWidget {
   final double size;
@@ -53,21 +54,57 @@ class _KadrLogoPainter extends CustomPainter {
       ..strokeWidth = width * u
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas.drawLine(o(212, 146), o(184, 366), strokePaint(70));
-    canvas.drawLine(o(240, 248), o(388, 148), strokePaint(64));
-    canvas.drawLine(o(254, 266), o(388, 364), strokePaint(64));
-    final corner = strokePaint(20);
+    canvas.drawLine(o(168, 150), o(150, 362), strokePaint(62));
+    canvas.drawLine(o(205, 240), o(394, 150), strokePaint(58));
+    canvas.drawLine(o(215, 272), o(394, 362), strokePaint(58));
+    // Big camera lens at the heart of the K.
+    canvas.drawCircle(o(272, 256), 114 * u, Paint()..color = Colors.white);
+    canvas.drawCircle(
+        o(272, 256), 104 * u, Paint()..color = const Color(0xFF0A2E6E));
+    final glass = const RadialGradient(
+      center: Alignment(-0.24, -0.28),
+      colors: [
+        Color(0xFFBDEBFF),
+        Color(0xFF3FA9E8),
+        Color(0xFF1456B8),
+        Color(0xFF071F4D)
+      ],
+      stops: [0, 0.35, 0.72, 1],
+    ).createShader(Rect.fromCircle(center: o(272, 256), radius: 84 * u));
+    canvas.drawCircle(o(272, 256), 84 * u, Paint()..shader = glass);
+    canvas.drawCircle(
+        o(272, 256), 44 * u, Paint()..color = const Color(0xFF04142F));
+    canvas.drawCircle(
+        o(272, 256),
+        44 * u,
+        Paint()
+          ..color = const Color(0x8C5ED0F5)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5 * u);
+    canvas.save();
+    canvas.translate(238 * u, 218 * u);
+    canvas.rotate(-0.56);
+    canvas.drawOval(
+        Rect.fromCenter(center: Offset.zero, width: 60 * u, height: 34 * u),
+        Paint()..color = const Color(0xD9FFFFFF));
+    canvas.restore();
+    canvas.drawCircle(
+        o(306, 300), 9 * u, Paint()..color = const Color(0xCC9FE3FF));
+    // Viewfinder corners in the website gold accent.
+    final corner = Paint()
+      ..color = const Color(0xFFB87C32)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 18 * u
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     for (final pts in [
-      [o(64, 140), o(64, 104), o(66, 88), o(76, 76), o(88, 66), o(104, 64), o(140, 64)],
-      [o(372, 64), o(408, 64), o(424, 66), o(436, 76), o(446, 88), o(448, 104), o(448, 140)],
-      [o(448, 372), o(448, 408), o(446, 424), o(436, 436), o(424, 446), o(408, 448), o(372, 448)],
-      [o(140, 448), o(104, 448), o(88, 446), o(76, 436), o(66, 424), o(64, 408), o(64, 372)],
+      [o(62, 138), o(62, 104), o(64, 86), o(76, 72), o(88, 64), o(104, 62), o(138, 62)],
+      [o(374, 62), o(408, 62), o(424, 64), o(438, 74), o(448, 88), o(450, 104), o(450, 138)],
+      [o(450, 374), o(450, 408), o(448, 424), o(438, 438), o(424, 448), o(408, 450), o(374, 450)],
+      [o(138, 450), o(104, 450), o(88, 448), o(74, 438), o(64, 424), o(62, 408), o(62, 374)],
     ]) {
       canvas.drawPath(Path()..addPolygon(pts, false), corner);
     }
-    canvas.drawCircle(o(252, 256), 34 * u, Paint()..color = Colors.white);
-    canvas.drawCircle(o(252, 256), 17 * u, Paint()..color = const Color(0xFF0A2E6E));
-    canvas.drawCircle(o(246, 249), 5 * u, Paint()..color = const Color(0xFF5ED0F5));
   }
 
   @override
