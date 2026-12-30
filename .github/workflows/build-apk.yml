@@ -47,6 +47,12 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 
+      - name: Generate brand icons
+        working-directory: .
+        run: |
+          pip install Pillow
+          python3 tools/generate_brand_icons.py
+
       - name: Build release APK
         run: flutter build apk --release
 
