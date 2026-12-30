@@ -900,3 +900,39 @@ def test_admin_team_roles_permissions_and_owner_protection():
     # Owner still owner after all of it.
     me = client.get("/api/auth/me", headers=owner_h).json()["user"]
     assert me["admin_role"] == "owner"
+
+
+def test_seo_robots_sitemap_and_crawlable_pages():
+    robots = client.get("/robots.txt")
+    assert robots.status_code == 200
+    assert "Sitemap: https://kadrplatform.pythonanywhere.com/sitemap.xml" in robots.text
+    assert "Disallow: /api/" in robots.text
+
+    sitemap = client.get("/sitemap.xml")
+    assert sitemap.status_code == 200
+    assert "application/xml" in sitemap.headers["content-type"]
+    assert "<loc>https://kadrplatform.pythonanywhere.com/</loc>" in sitemap.text
+    assert "<loc>https://kadrplatform.pythonanywhere.com/privacy</loc>" in sitemap.text
+    # Seeded demo photographers are real rows (not showcase) and get pages.
+    assert "/photographer/youssef-mansoury" in sitemap.text
+
+    home = client.get("/")
+    assert home.status_code == 200
+    assert 'rel="canonical"' in home.text
+    assert 'property="og:title"' in home.text
+    assert '"@type":"WebSite"' in home.text
+    assert '"@type": "ItemList"' in home.text
+    assert 'href="/photographer/youssef-mansoury"' in home.text  # noscript links
+
+    home_en = client.get("/?lang=en")
+    assert "Kadr | Photographers Platform" in home_en.text
+    assert '<html lang="en" dir="ltr">' in home_en.text
+
+    page = client.get("/photographer/youssef-mansoury")
+    assert page.status_code == 200
+    assert "يوسف المنصوري" in page.text
+    assert 'rel="canonical" href="https://kadrplatform.pythonanywhere.com/photographer/youssef-mansoury"' in page.text
+    assert '"@type": "ProfessionalService"' in page.text
+    assert "/?photographer=youssef-mansoury" in page.text
+
+    assert client.get("/photographer/does-not-exist").status_code == 404

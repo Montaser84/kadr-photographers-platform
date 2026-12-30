@@ -12,6 +12,8 @@ Features:
 - Serves the static web/PWA frontend on the same origin
 """
 import hashlib
+import html as html_lib
+import json as json_lib
 import hmac
 import os
 import re
@@ -24,7 +26,7 @@ from typing import Any, List, Optional
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -1867,6 +1869,202 @@ def admin_edit_photographer(photographer_id: str, req: AdminPhotographerEditReq,
         return {"ok": True, "photographer": serialize_photographer(conn, row, include_details=True)}
 
 
+
+# ---- SEO: crawlable pages, robots.txt, sitemap.xml ----
+# Public base URL for canonical/sitemap links; override with KADR_SITE_URL
+# when a custom domain is added later.
+SITE_URL = os.environ.get("KADR_SITE_URL", "https://kadrplatform.pythonanywhere.com").rstrip("/")
+
+SEO_EN_TITLE = "Kadr | Photographers Platform — Find & Book a Photographer, No Fees"
+SEO_EN_DESC = ("Kadr is a free platform connecting photographers and clients across Egypt "
+               "and the Arab world: find a wedding, portrait or product photographer in your "
+               "city, see their work, packages and reviews, and book with no fees.")
+
+
+def _real_photographers(conn):
+    """Real (non-showcase) photographers only — showcase profiles are
+    temporary demos and must never be indexed as real people."""
+    return conn.execute(
+        "SELECT * FROM photographers WHERE COALESCE(is_showcase, 0) = 0 ORDER BY created_at, id"
+    ).fetchall()
+
+
+def _photographer_url(pid: str) -> str:
+    return f"{SITE_URL}/photographer/{pid}"
+
+
+@app.get("/robots.txt")
+def serve_robots():
+    body = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /api/\n"
+        "Disallow: /download/\n"
+        f"\nSitemap: {SITE_URL}/sitemap.xml\n"
+    )
+    return PlainTextResponse(body, media_type="text/plain")
+
+
+@app.get("/sitemap.xml")
+def serve_sitemap():
+    urls = [
+        (f"{SITE_URL}/", None, "daily", "1.0"),
+        (f"{SITE_URL}/?lang=en", None, "daily", "0.8"),
+        (f"{SITE_URL}/privacy", None, "monthly", "0.3"),
+    ]
+    with get_db() as conn:
+        for row in _real_photographers(conn):
+            lastmod = (row["created_at"] or "")[:10] or None
+            urls.append((_photographer_url(row["id"]), lastmod, "weekly", "0.9"))
+    parts = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, lastmod, freq, prio in urls:
+        parts.append("  <url>")
+        parts.append(f"    <loc>{html_lib.escape(loc)}</loc>")
+        if lastmod:
+            parts.append(f"    <lastmod>{html_lib.escape(lastmod)}</lastmod>")
+        parts.append(f"    <changefreq>{freq}</changefreq>")
+        parts.append(f"    <priority>{prio}</priority>")
+        parts.append("  </url>")
+    parts.append("</urlset>")
+    return Response("\n".join(parts), media_type="application/xml")
+
+
+def _seo_index_html(lang: str = "") -> str:
+    """SPA shell with server-injected crawlable photographer links and an
+    ItemList, so search engines see real content/links without running JS."""
+    page = (BASE_DIR / "index.html").read_text(encoding="utf-8")
+    with get_db() as conn:
+        rows = _real_photographers(conn)
+    links = "".join(
+        f'<li><a href="/photographer/{html_lib.escape(r["id"])}">'
+        f'{html_lib.escape(r["name"])} — {html_lib.escape(r["specialty_label"])}، '
+        f'{html_lib.escape(r["city"])}</a></li>'
+        for r in rows
+    ) or "<li>المصورون بينضموا للمنصة كل يوم.</li>"
+    page = page.replace("<!--SEO_PHOTOGRAPHERS-->", f"<ul>{links}</ul>")
+    item_list = {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "مصورون على منصة كادر",
+        "itemListElement": [
+            {"@type": "ListItem", "position": i + 1,
+             "url": _photographer_url(r["id"]), "name": r["name"]}
+            for i, r in enumerate(rows)
+        ],
+    }
+    page = page.replace(
+        "<!--SEO_ITEMLIST-->",
+        '<script type="application/ld+json">'
+        + json_lib.dumps(item_list, ensure_ascii=False) + "</script>",
+    )
+    if lang == "en":
+        page = page.replace('<html lang="ar" dir="rtl">', '<html lang="en" dir="ltr">', 1)
+        page = page.replace(
+            "<title>كادر | منصة المصورين — ابحث عن مصور واحجز من غير رسوم</title>",
+            f"<title>{SEO_EN_TITLE}</title>", 1)
+        import re as _re
+        page = _re.sub(r'<meta name="description" content="[^"]*" />',
+                       f'<meta name="description" content="{SEO_EN_DESC}" />', page, count=1)
+        page = page.replace(
+            '<link rel="canonical" href="https://kadrplatform.pythonanywhere.com/" />',
+            f'<link rel="canonical" href="{SITE_URL}/?lang=en" />', 1)
+    return page
+
+
+@app.get("/photographer/{photographer_id}")
+def serve_photographer_page(photographer_id: str):
+    """Server-rendered, crawlable profile page for a real photographer.
+    Humans get a clear button into the SPA profile; crawlers get the full
+    title/description/structured data without executing JavaScript."""
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM photographers WHERE id = ? AND COALESCE(is_showcase, 0) = 0",
+            (photographer_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        data = serialize_photographer(conn, row, include_details=True)
+    e = html_lib.escape
+    name, spec = data["name"], data["specialty_label"]
+    place = "، ".join(x for x in [data["city"], data["area"], data["country_name"]] if x)
+    title = f"{name} — مصور {spec} في {data['city']} | كادر"
+    desc = (data["bio"] or "").strip()[:160] or (
+        f"{name} مصور {spec} في {place}. شوف شغله وباقاته وتقييماته على كادر "
+        "وتواصل أو احجز معاه مباشرة من غير رسوم.")
+    url = _photographer_url(data["id"])
+    cover = data["cover"] or ""
+    image = cover if cover.startswith("http") else f"{SITE_URL}{cover if cover.startswith('/') else '/' + cover}"
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "ProfessionalService",
+        "name": name,
+        "description": desc,
+        "url": url,
+        "image": image,
+        "telephone": data["phone_display"],
+        "address": {"@type": "PostalAddress", "addressLocality": data["city"],
+                    "addressCountry": data["country"]},
+        "areaServed": place,
+        "knowsAbout": spec,
+    }
+    if data["review_count"]:
+        ld["aggregateRating"] = {"@type": "AggregateRating",
+                                 "ratingValue": data["rating"],
+                                 "reviewCount": data["review_count"]}
+    if data["packages"]:
+        ld["makesOffer"] = [
+            {"@type": "Offer", "name": pkg["name"],
+             "price": pkg["price_egp"], "priceCurrency": "EGP"}
+            for pkg in data["packages"]
+        ]
+    pkgs_html = "".join(
+        f"<li>{e(pkg['name'])} — {pkg['price_egp']} ج.م ({e(pkg['duration'])})</li>"
+        for pkg in data["packages"]) or "<li>الباقات بتتفق عليها مع المصور مباشرة.</li>"
+    rating_html = (f"<p>التقييم: {data['rating']} من 5 ({data['review_count']} تقييم)</p>"
+                   if data["review_count"] else "")
+    page = f"""<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{e(title)}</title>
+<meta name="description" content="{e(desc)}" />
+<meta name="robots" content="index, follow" />
+<link rel="canonical" href="{e(url)}" />
+<meta property="og:type" content="profile" />
+<meta property="og:site_name" content="كادر | Kadr" />
+<meta property="og:title" content="{e(title)}" />
+<meta property="og:description" content="{e(desc)}" />
+<meta property="og:url" content="{e(url)}" />
+<meta property="og:image" content="{e(image)}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{e(title)}" />
+<meta name="twitter:description" content="{e(desc)}" />
+<meta name="twitter:image" content="{e(image)}" />
+<script type="application/ld+json">{json_lib.dumps(ld, ensure_ascii=False)}</script>
+<style>body{{font-family:Tahoma,Arial,sans-serif;background:#181816;color:#f5efe6;margin:0;padding:24px 16px;line-height:1.9}}
+main{{max-width:760px;margin:0 auto}}img.cover{{width:100%;border-radius:16px}}
+a.btn{{display:inline-block;background:#b87c32;color:#fff;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:bold}}
+a{{color:#e0aa5e}}</style>
+</head>
+<body>
+<main>
+<p><a href="/">كادر — منصة المصورين</a></p>
+<h1>{e(name)}</h1>
+<p>مصور {e(spec)} في {e(place)}</p>
+<img class="cover" src="{e(image)}" alt="{e(name)} — مصور {e(spec)}" />
+{rating_html}
+<p>{e(data['bio'] or '')}</p>
+<h2>الباقات</h2>
+<ul>{pkgs_html}</ul>
+<p><a class="btn" href="/?photographer={e(data['id'])}">شوف البروفايل واحجز على كادر — من غير رسوم</a></p>
+</main>
+</body>
+</html>"""
+    return HTMLResponse(page)
+
+
 # ---- Static Assets & SPA Serving ----
 app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="assets")
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
@@ -1905,8 +2103,8 @@ def serve_privacy_policy():
 
 
 @app.get("/")
-def serve_index():
-    return FileResponse(BASE_DIR / "index.html")
+def serve_index(lang: str = ""):
+    return HTMLResponse(_seo_index_html(lang))
 
 
 @app.get("/{filename}")
@@ -1915,7 +2113,7 @@ def serve_root_file(filename: str):
         fp = BASE_DIR / filename
         if fp.exists():
             return FileResponse(fp)
-    return FileResponse(BASE_DIR / "index.html")
+    return HTMLResponse(_seo_index_html())
 
 
 init_db()

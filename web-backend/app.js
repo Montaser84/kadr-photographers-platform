@@ -457,7 +457,9 @@
     const btn = document.getElementById("lang-toggle-btn");
     if (btn) btn.textContent = lang === "en" ? "العربية" : "English";
     if (lang === "en") {
-      document.title = tr(document.title);
+      document.title = "Kadr | Photographers Platform — Find & Book a Photographer, No Fees";
+      document.querySelector('meta[name="description"]')?.setAttribute("content",
+        "Kadr is a free platform connecting photographers and clients across Egypt and the Arab world: find a photographer in your city, see their work, packages and reviews, and book with no fees.");
       translateDom();
       // Views re-render via innerHTML; keep translating whatever appears.
       let queued = false;
@@ -673,6 +675,8 @@
     }
     await loadPhotographers();
     render();
+    const deepId = new URLSearchParams(location.search).get("photographer");
+    if (deepId) { try { await openProfile(deepId); } catch {} }
   }
 
   async function loadPhotographers() {
@@ -1831,6 +1835,9 @@
     document.getElementById("theme-icon-moon").hidden = true;
     document.getElementById("theme-icon-sun").hidden = false;
   }
+
+  const urlLang = new URLSearchParams(location.search).get("lang");
+  if (urlLang === "en" || urlLang === "ar") localStorage.setItem(LS_LANG, urlLang);
 
   document.getElementById("lang-toggle-btn")?.addEventListener("click", () => {
     localStorage.setItem(LS_LANG, currentLang() === "en" ? "ar" : "en");
