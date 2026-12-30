@@ -408,3 +408,19 @@ button.dash-stat:hover { border-color: var(--accent); }
   .currency-select { padding: 6px 7px; font-size: 0.78rem; }
   .header-actions .icon-btn { width: 30px; height: 30px; }
 }
+
+/* Session restore: while a saved login is revalidated after a refresh,
+   show a neutral loading veil instead of flashing the logged-out UI. */
+#boot-overlay { display: none; }
+html.session-restoring #boot-overlay {
+  display: flex; position: fixed; inset: 0; z-index: 999;
+  align-items: center; justify-content: center;
+  background: var(--bg, #141311);
+}
+.boot-spinner {
+  width: 42px; height: 42px; border-radius: 50%;
+  border: 3px solid rgba(184, 124, 50, .25);
+  border-top-color: #b87c32;
+  animation: boot-spin .8s linear infinite;
+}
+@keyframes boot-spin { to { transform: rotate(360deg); } }

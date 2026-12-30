@@ -1391,3 +1391,29 @@ def test_header_currency_select_fits_selected_currency():
     dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
                 encoding="utf-8").read()
     assert "isExpanded: true" in dart
+
+
+def test_session_survives_refresh_without_logged_out_flash():
+    """Refresh must restore the session before first paint: boot overlay
+    while revalidating, cached profile, persisted tab, and the token is
+    only cleared on an explicit 401 (never on a network hiccup)."""
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    index = (root / "index.html").read_text(encoding="utf-8")
+    css = (root / "style.css").read_text(encoding="utf-8")
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    # Web: overlay shown pre-paint only when a token exists, removed after restore.
+    assert "session-restoring" in index and "boot-overlay" in index
+    assert "session-restoring" in css
+    assert 'document.getElementById("boot-overlay")?.remove()' in app_js
+    # Cached profile + persisted tab restore the right dashboard on refresh.
+    assert "kadr_user_v1" in app_js and "kadr_view_v1" in app_js
+    assert "persistView()" in app_js and "saveSessionUser" in app_js
+    # Token cleared only via clearSession on explicit 401 / logout.
+    assert "err.status === 401" in app_js
+    assert app_js.count("localStorage.removeItem(LS_TOKEN)") == 1  # inside clearSession
+    # App: same guarantees.
+    assert "class ApiException" in dart and "e.statusCode == 401" in dart
+    assert "kadr_user" in dart and "kadr_tab" in dart
+    assert "_restoringSession" in dart

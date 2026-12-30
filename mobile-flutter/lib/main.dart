@@ -305,6 +305,8 @@ class LocalConfigStore {
   static const _kBaseUrl = 'kadr_base_url';
   static const _kToken = 'kadr_token';
   static const _kDarkMode = 'kadr_dark_mode';
+  static const _kUser = 'kadr_user';
+  static const _kTab = 'kadr_tab';
 
   static Future<Map<String, dynamic>> load() async {
     try {
@@ -314,6 +316,11 @@ class LocalConfigStore {
       if (baseUrl != null) out['base_url'] = baseUrl;
       final token = prefs.getString(_kToken);
       if (token != null) out['token'] = token;
+      final userJson = prefs.getString(_kUser);
+      if (userJson != null && userJson.isNotEmpty) {
+        try { out['user'] = Map<String, dynamic>.from(jsonDecode(userJson) as Map); } catch (_) {}
+      }
+      out['tab'] = prefs.getInt(_kTab) ?? 0;
       out['dark_mode'] = prefs.getBool(_kDarkMode) ?? false;
       if (out.length <= 1) {
         // One-time migration from the old temp-file store.
@@ -341,7 +348,7 @@ class LocalConfigStore {
     return <String, dynamic>{'dark_mode': false};
   }
 
-  static Future<void> save({String? baseUrl, String? token, bool? darkMode}) async {
+  static Future<void> save({String? baseUrl, String? token, bool? darkMode, Map<String, dynamic>? user, bool clearUser = false, int? tab}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (baseUrl != null) await prefs.setString(_kBaseUrl, baseUrl);
@@ -353,8 +360,19 @@ class LocalConfigStore {
         }
       }
       if (darkMode != null) await prefs.setBool(_kDarkMode, darkMode);
+      if (clearUser) await prefs.remove(_kUser);
+      if (user != null) await prefs.setString(_kUser, jsonEncode(user));
+      if (tab != null) await prefs.setInt(_kTab, tab);
     } catch (_) {}
   }
+}
+
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+  ApiException(this.statusCode, this.message);
+  @override
+  String toString() => message;
 }
 
 class ApiClient {
@@ -391,7 +409,7 @@ class ApiClient {
       final text = await resp.transform(utf8.decoder).join();
       final data = text.isNotEmpty ? jsonDecode(text) as Map<String, dynamic> : <String, dynamic>{};
       if (resp.statusCode >= 400) {
-        throw Exception(data['detail'] ?? 'حدث خطأ في الاتصال بالسيرفر');
+        throw ApiException(resp.statusCode, data['detail']?.toString() ?? 'حدث خطأ في الاتصال بالسيرفر');
       }
       return data;
     } finally {
@@ -510,6 +528,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   bool _loading = true;
+  bool _restoringSession = true;
   bool _connected = false;
   String _category = 'all';
   String _country = 'all';
@@ -532,16 +551,32 @@ class _HomeShellState extends State<HomeShell> {
         widget.api.baseUrl = savedUrl;
       }
     }
+    final savedTab = cfg['tab'] as int? ?? 0;
+    if (mounted && savedTab >= 0 && savedTab <= 2) setState(() => _tab = savedTab);
     if (savedToken != null && savedToken.isNotEmpty) {
       widget.api.token = savedToken;
+      // Show the cached profile immediately; revalidate in the background
+      // so reopening/refreshing never flashes the logged-out screen.
+      final cachedUser = cfg['user'] as Map<String, dynamic>?;
+      if (cachedUser != null) widget.onUserChanged(cachedUser);
       try {
         final me = await widget.api.request('/api/auth/me');
-        widget.onUserChanged(Map<String, dynamic>.from(me['user'] as Map));
+        final user = Map<String, dynamic>.from(me['user'] as Map);
+        widget.onUserChanged(user);
+        await LocalConfigStore.save(user: user);
+      } on ApiException catch (e) {
+        // Only an explicit 401 ends the session; network/server errors
+        // keep the token and the cached profile.
+        if (e.statusCode == 401) {
+          widget.api.token = null;
+          widget.onUserChanged(null);
+          await LocalConfigStore.save(token: '', clearUser: true);
+        }
       } catch (_) {
-        widget.api.token = null;
-        await LocalConfigStore.save(token: '');
+        // Offline or timeout: keep the saved session as-is.
       }
     }
+    if (mounted) setState(() => _restoringSession = false);
     await _loadData();
   }
 
@@ -892,11 +927,14 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _buildDashboardTab() {
+    if (_restoringSession && widget.currentUser == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
     if (widget.currentUser == null) {
       return LoginPromptView(
         api: widget.api,
         onLoggedIn: (user) async {
-          await LocalConfigStore.save(token: widget.api.token ?? '');
+          await LocalConfigStore.save(token: widget.api.token ?? '', user: user);
           widget.onUserChanged(user);
         },
       );
@@ -911,7 +949,7 @@ class _HomeShellState extends State<HomeShell> {
           await widget.api.request('/api/auth/logout', method: 'POST');
         } catch (_) {}
         widget.api.token = null;
-        await LocalConfigStore.save(token: '');
+        await LocalConfigStore.save(token: '', clearUser: true);
         widget.onUserChanged(null);
       },
     );
@@ -954,7 +992,10 @@ class _HomeShellState extends State<HomeShell> {
       body: pages[_tab],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) {
+          setState(() => _tab = i);
+          LocalConfigStore.save(tab: i);
+        },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.camera_alt_outlined), label: 'المصورون'),
           NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'حسابي ولوحتي'),

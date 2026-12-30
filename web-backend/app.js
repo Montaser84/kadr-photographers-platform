@@ -3,6 +3,8 @@
   const LS_FAVS = "kadr_favorites_v2";
   const LS_THEME_MODE = "kadr_dark_v2";
   const LS_CURRENCY = "kadr_currency_v1";
+  const LS_USER = "kadr_user_v1";
+  const LS_VIEW = "kadr_view_v1";
 
   const LS_LANG = "kadr_lang_v1";
 
@@ -558,20 +560,26 @@
     camera: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`
   };
 
+  const savedViewState = (() => { try { return JSON.parse(localStorage.getItem(LS_VIEW) || "{}"); } catch { return {}; } })();
+  const savedToken = localStorage.getItem(LS_TOKEN) || "";
+  const savedUser = savedToken ? (() => { try { return JSON.parse(localStorage.getItem(LS_USER) || "null"); } catch { return null; } })() : null;
   const state = {
-    view: "explore",
+    view: ["explore", "favorites", "bookings", "dashboard", "admin"].includes(savedViewState.view) ? savedViewState.view : "explore",
     selectedId: null,
     selectedProfile: null,
     profileTab: "portfolio",
-    dashTab: "profile",
-    adminTab: "photographers",
+    dashTab: savedViewState.dashTab || "profile",
+    adminTab: savedViewState.adminTab || "photographers",
     query: "",
     category: "all",
     country: "all",
     city: "الكل",
     sort: "rating",
-    token: localStorage.getItem(LS_TOKEN) || "",
-    user: null,
+    token: savedToken,
+    // Cached profile renders the correct chrome immediately on refresh;
+    // it is revalidated against /api/auth/me before first render.
+    user: savedUser,
+    authReady: !savedToken,
     photographers: [],
     bookings: [],
     dashData: null,
@@ -693,6 +701,19 @@
   function isStaff() { return !!(state.user?.admin_role || state.user?.role === "admin"); }
   function can(permission) { return (state.user?.permissions || []).includes(permission); }
 
+  function persistView() {
+    try { localStorage.setItem(LS_VIEW, JSON.stringify({ view: state.view, adminTab: state.adminTab, dashTab: state.dashTab })); } catch {}
+  }
+  function saveSessionUser(user) {
+    state.user = user;
+    try { localStorage.setItem(LS_USER, JSON.stringify(user)); } catch {}
+  }
+  function clearSession() {
+    state.token = "";
+    state.user = null;
+    try { localStorage.removeItem(LS_TOKEN); localStorage.removeItem(LS_USER); } catch {}
+  }
+
   function syncChrome() {
     applySettings();
     document.getElementById("fav-count-badge").textContent = String(state.favorites.size);
@@ -719,33 +740,37 @@
   }
 
   async function loadInitial() {
-    try {
-      const s = await api("/api/settings");
-      state.settings = s;
-      refreshRegCountries();
-    } catch {}
+    // Restore the session BEFORE the first render: while a saved token is
+    // being revalidated the boot overlay stays up, so a refresh never
+    // flashes the logged-out UI or the wrong dashboard.
+    const settingsPromise = api("/api/settings").then((cfg) => { state.settings = cfg; refreshRegCountries(); }).catch(() => {});
     if (state.token) {
       try {
         const res = await api("/api/auth/me");
-        state.user = res.user;
-        await loadBookings();
+        saveSessionUser(res.user);
       } catch (err) {
         // Only an explicit 401 ends the session; a network hiccup or a
-        // server error must not log the user out.
-        if (err.status === 401) {
-          state.token = "";
-          localStorage.removeItem(LS_TOKEN);
-        }
+        // server error keeps the token and the cached profile.
+        if (err.status === 401) { clearSession(); state.view = "explore"; }
       }
     }
+    state.authReady = true;
+    await settingsPromise;
     // Currency is a personal display preference for everyone except the
     // admin, whose choice sets the platform default on the server.
     const savedCurrency = localStorage.getItem(LS_CURRENCY);
     if (!can("settings") && savedCurrency && state.settings.currencies?.[savedCurrency]) {
       state.settings.currency = savedCurrency;
     }
-    await loadPhotographers();
+    // Land back on the tab that was open before the refresh, with its
+    // data loaded before painting.
+    if (state.view === "admin" && isStaff()) { try { await loadAdmin(); } catch {} }
+    else if (state.view === "dashboard" && isStaff()) { state.view = "admin"; try { await loadAdmin(); } catch {} }
+    else if (state.view === "dashboard" && state.user?.photographer_id) { try { await loadDashboard(); } catch {} }
+    if (state.token) await loadBookings();
+    await loadPhotographers().catch(() => {});
     render();
+    document.getElementById("boot-overlay")?.remove();
     const deepId = new URLSearchParams(location.search).get("photographer");
     if (deepId) { try { await openProfile(deepId); } catch {} }
   }
@@ -784,13 +809,9 @@
     if (!state.token) return;
     try {
       const res = await api("/api/auth/me");
-      state.user = res.user;
+      saveSessionUser(res.user);
     } catch (err) {
-      if (err.status === 401) {
-        state.token = "";
-        state.user = null;
-        localStorage.removeItem(LS_TOKEN);
-      }
+      if (err.status === 401) clearSession();
     }
   }
 
@@ -1235,7 +1256,7 @@
                   method: "POST",
                   body: { photographer_id: btn.dataset.linkProfile }
                 });
-                state.user = res.user;
+                saveSessionUser(res.user);
                 await loadPhotographers();
                 await loadDashboard();
                 state.view = "dashboard";
@@ -1279,7 +1300,7 @@
               bio: document.getElementById("cp-bio").value.trim()
             }
           });
-          state.user = res.user;
+          saveSessionUser(res.user);
           await loadPhotographers();
           await loadDashboard();
           state.view = "dashboard";
@@ -1918,6 +1939,7 @@
   }
 
   function render() {
+    if (state.authReady) persistView();
     syncChrome();
     if (state.selectedId && state.selectedProfile) { renderProfile(state.selectedProfile); return; }
     if (state.view === "bookings") renderBookings();
@@ -1976,8 +1998,8 @@
     async function doLogin(email, password) {
       const res = await api("/api/auth/login", { method: "POST", body: { email, password } });
       state.token = res.token;
-      state.user = res.user;
       localStorage.setItem(LS_TOKEN, res.token);
+      saveSessionUser(res.user);
       closeModal("auth-modal");
       await loadBookings();
       if (isStaff()) {
@@ -2023,8 +2045,8 @@
           }
         });
         state.token = res.token;
-        state.user = res.user;
         localStorage.setItem(LS_TOKEN, res.token);
+        saveSessionUser(res.user);
         closeModal("auth-modal");
         await loadPhotographers();
         await loadBookings();
@@ -2039,8 +2061,7 @@
     async function handleAuthClick() {
       if (state.user) {
         try { await api("/api/auth/logout", { method: "POST" }); } catch {}
-        state.token = ""; state.user = null; state.dashData = null; state.bookings = [];
-        localStorage.removeItem(LS_TOKEN);
+        clearSession(); state.dashData = null; state.bookings = [];
         state.view = "explore";
         toast("تم تسجيل الخروج");
         render();
