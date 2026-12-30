@@ -96,6 +96,52 @@ COUNTRIES = [
     {"code": "IR", "name": "إيران", "dial_code": "98", "currency": "IRR", "cities": ["طهران", "مشهد", "أصفهان", "شيراز", "تبريز", "قم", "الأهواز", "كرمان"]},
     {"code": "CY", "name": "قبرص", "dial_code": "357", "currency": "EUR", "cities": ["نيقوسيا", "ليماسول", "لارنكا", "فاماغوستا", "بافوس"]},
 ]
+AREAS_BY_CITY = {
+ "EG": {
+  "القاهرة": ["مدينة نصر","مصر الجديدة","التجمع الخامس","التجمع الأول","المعادي","زهراء المعادي","حلوان","شبرا","روض الفرج","الزيتون","عين شمس","المطرية","المرج","السلام","النزهة","الوايلي","باب الشعرية","الجمالية","الدرب الأحمر","السيدة زينب","مصر القديمة","الخليفة","المقطم","البساتين","دار السلام","حدائق القبة","الشرابية","الزاوية الحمراء","وسط البلد","جاردن سيتي","الزمالك","المنيل","القاهرة الجديدة","العاصمة الإدارية","بدر","الشروق","مدينتي","الرحاب"],
+  "الجيزة": ["المهندسين","الدقي","العجوزة","إمبابة","بولاق الدكرور","الهرم","فيصل","حدائق الأهرام","الشيخ زايد","6 أكتوبر","العمرانية","الطالبية","الوراق","أوسيم","كرداسة","البدرشين","العياط","الصف","أطفيح","منشأة القناطر"],
+  "الإسكندرية": ["سموحة","سيدي جابر","محرم بك","المنتزه","العصافرة","ميامي","سيدي بشر","لوران","جليم","ستانلي","رشدي","كليوباترا","سبورتنج","الإبراهيمية","الشاطبي","الأزاريطة","محطة الرمل","المنشية","بحري","الأنفوشي","القباري","العجمي","الهانوفيل","برج العرب","أبو قير","المندرة","فلمنج","باكوس","الحضرة"],
+  "المنصورة": ["حي الجامعة","توريل","المختلط","جديلة","قولنجيل","الجلاء","شارع قناة السويس","ميت حدر","سندوب","الدراسات"],
+  "طنطا": ["حي أول طنطا","حي ثان طنطا","الاستاد","الجلاء","سبرباي","العجيزي","سيجر","كفر عصام"],
+  "الزقازيق": ["القومية","المنتزه","الحسينية","الزراعة","الجامعة","الإشارة","كفر الزقازيق","شيبة"],
+  "بنها": ["وسط بنها","الفلل","كفر الجزار","بطا","عزبة السوق","المنشية"],
+  "بورسعيد": ["حي الشرق","حي العرب","حي المناخ","حي الضواحي","حي الزهور","بورفؤاد"],
+  "الإسماعيلية": ["حي أول","حي ثان","حي ثالث","الشيخ زايد","الجامعة القديمة","التل الكبير","فايد","القنطرة"],
+  "أسيوط": ["حي شرق","حي غرب","الوليدية","الأربعين","سيتي","الجمهورية","أسيوط الجديدة"],
+  "الأقصر": ["وسط الأقصر","الكرنك","العوامية","البياضية","أرمنت","إسنا","القرنة"],
+  "أسوان": ["وسط أسوان","كورنيش النيل","الصداقة","السيل","المحمودية","إدفو","كوم أمبو","دراو"],
+  "الغردقة": ["الدهار","السقالة","الممشى السياحي","الأحياء","الجونة","سهل حشيش","مكادي"],
+  "شرم الشيخ": ["نعمة باي","خليج القرش","الهضبة","نبق","السوق القديم","رأس نصراني"],
+  "الساحل الشمالي": ["مارينا","العلمين الجديدة","سيدي عبد الرحمن","مراسي","أمواج","هاسيندا","سيدي كرير","الكيلو 21"],
+ },
+ "SA": {"الرياض":["الملز","العليا","النرجس","الياسمين","حطين","الروضة","الشفا","لبن","البديعة","النسيم"],"جدة":["الروضة","السلامة","الحمراء","الصفا","أبحر الشمالية","أبحر الجنوبية","البلد","الفيصلية"],"مكة المكرمة":["العزيزية","الشوقية","العوالي","الزاهر","الششة"],"المدينة المنورة":["العوالي","قرباء","العزيزية","بني حارثة"],"الدمام":["الشاطئ","الفيصلية","الجلوية","العنود"],"الخبر":["العقربية","الراكة","الثقبة","الكورنيش"]},
+ "AE": {"دبي":["ديرة","بر دبي","جميرا","البرشاء","مارينا دبي","الخليج التجاري","القصيص","المحيصنة","جبل علي","الورقاء"],"أبوظبي":["الكورنيش","الخالدية","المصفح","بني ياس","جزيرة الريم","جزيرة ياس"],"الشارقة":["المجاز","الخان","القاسمية","مويلح","النهدة"],"العين":["المركزية","الجيمي","المقام","الهيلي"]},
+ "QA": {"الدوحة":["الخليج الغربي","اللؤلؤة","مشيرب","السد","الوعب","الغرافة"],"الريان":["الريان الجديد","معيذر","الغرافة"],"لوسيل":["المارينا","فوكس هيلز"]},
+ "KW": {"مدينة الكويت":["شرق","القبلة","المرقاب","الدسمة","الشويخ"],"حولي":["السالمية","الجابرية","مشرف","بيان"],"الفروانية":["خيطان","العارضية","الرقعي"]},
+ "BH": {"المنامة":["الجفير","العدلية","الحورة","القضيبية"],"المحرق":["الحد","عراد","قلالي"],"الرفاع":["الرفاع الشرقي","الرفاع الغربي","البحير"]},
+ "OM": {"مسقط":["الخوير","الغبرة","بوشر","السيب","مطرح","العامرات"],"صلالة":["الدهاريز","الحافة","عوقد"]},
+ "YE": {"صنعاء":["حدة","السبعين","التحرير","شعوب"],"عدن":["كريتر","المعلا","التواهي","المنصورة","خور مكسر"]},
+ "IQ": {"بغداد":["الكرادة","المنصور","الأعظمية","الكاظمية","زيونة","الدورة","الشعب"],"البصرة":["العشار","الجبيلة","المعقل"],"أربيل":["عينكاوة","القلعة","شورش"],"الموصل":["الجانب الأيمن","الجانب الأيسر","الجامعة"]},
+ "SY": {"دمشق":["المزة","الشعلان","المالكي","جرمانا","برزة","القابون"],"حلب":["الفرقان","حلب الجديدة","الجميلية","السريان"],"اللاذقية":["المشروع","الكورنيش","الصليبة"]},
+ "LB": {"بيروت":["الحمراء","الأشرفية","الجميرة","راس بيروت","المزرعة"],"طرابلس":["الميناء","أبو سمراء","التبانة"],"صيدا":["الهلالية","عبرا"],"جونية":["ساحل علما","غزير","حريصا"]},
+ "JO": {"عمّان":["عبدون","الجبيهة","تلاع العلي","خلدا","الصويفية","ماركا","طبربور","الشميساني"],"إربد":["الحي الشرقي","الحي الجنوبي","إيدون"],"الزرقاء":["الزرقاء الجديدة","الرصيفة","الهاشمية"]},
+ "PS": {"القدس":["البلدة القديمة","الشيخ جراح","بيت حنينا","شعفاط"],"رام الله":["الماصيون","الطيرة","البالوع"],"غزة":["الرمال","الشجاعية","تل الهوا","النصر"],"نابلس":["رفيديا","المخفية"],"الخليل":["عين سارة","الحرس"]},
+ "LY": {"طرابلس":["حي الأندلس","سوق الجمعة","عين زارة","تاجوراء","جنزور"],"بنغازي":["البركة","السلماني","الفويهات","الكويفية"],"مصراتة":["وسط مصراتة","قصر أحمد"]},
+ "TN": {"تونس":["المنزه","لافاييت","باب البحر","المرسى","قرطاج"],"صفاقس":["وسط صفاقس","ساقية الزيت","طريق تونس"],"سوسة":["خزامة","سهلول","القلعة الكبرى"]},
+ "DZ": {"الجزائر العاصمة":["باب الزوار","حيدرة","الشراقة","درارية","القصبة"],"وهران":["وسط وهران","السانية","بئر الجير"],"قسنطينة":["وسط قسنطينة","الخروب","علي منجلي"]},
+ "MA": {"الدار البيضاء":["المعاريف","عين الذئاب","أنفا","الحي المحمدي","سيدي البرنوصي"],"الرباط":["أكدال","السويسي","حسان","يعقوب المنصور"],"مراكش":["جيليز","المدينة القديمة","المحاميد"],"طنجة":["وسط طنجة","مالاباطا","بني مكادة"],"أكادير":["حي السلام","فونتي","الداخلة"]},
+ "MR": {"نواكشوط":["تفرغ زينة","لكصر","السبخة","عرفات"],"نواذيبو":["وسط نواذيبو","الغيران"]},
+ "SD": {"الخرطوم":["الرياض","العمارات","المنشية","جبرة","الصحافة"],"أم درمان":["المهندسين","الثورة","العرضة"],"بحري":["شمبات","الصبابي","كافوري"],"بورتسودان":["وسط بورتسودان","ديم مدينة"]},
+ "SO": {"مقديشو":["هودان","وابري","شنغاني","عبد العزيز"],"هرجيسا":["وسط هرجيسا","إبراهيم كودبور"]},
+ "DJ": {"مدينة جيبوتي":["وسط جيبوتي","بلبالا","الهراموس"]},
+ "KM": {"موروني":["وسط موروني","إكوني"]},
+ "TR": {"إسطنبول":["تقسيم","شيشلي","بشكتاش","كاديكوي","أسكودار","الفاتح","بكركوي"],"أنقرة":["تشانكايا","كيزيلاي","ماماك"],"إزمير":["ألسانجاك","كوناك","بورنوفا"],"أنطاليا":["لارا","كونيالتي","مراد باشا"]},
+ "IR": {"طهران":["ونك","سعادت آباد","تجريش","بازار طهران"],"مشهد":["أحمد آباد","قاسم آباد"],"أصفهان":["مرداويج","جلفا"],"شيراز":["قصر الدشت","معالي آباد"]},
+ "CY": {"نيقوسيا":["وسط نيقوسيا","ستروفولوس","لاكاتاميا"],"ليماسول":["وسط ليماسول","غيرماسوغيا"],"لارنكا":["وسط لارنكا","فينكودس"]},
+}
+
+for _c in COUNTRIES:
+    _c["areas_by_city"] = AREAS_BY_CITY.get(_c["code"], {})
 COUNTRY_BY_CODE = {c["code"]: c for c in COUNTRIES}
 DEFAULT_COUNTRY = "EG"
 
@@ -126,6 +172,31 @@ CATEGORY_LABELS = {
     "architecture": "عقارات ومعمار",
     "events": "فعاليات وحفلات",
 }
+
+def normalize_specialties(specialties=None, specialty=None, default="portrait"):
+    """Valid, de-duplicated specialty list; falls back to legacy single field."""
+    out=[]
+    for item in (specialties or []):
+        if item in CATEGORY_LABELS and item not in out:
+            out.append(item)
+    if not out and specialty in CATEGORY_LABELS:
+        out=[specialty]
+    if not out and default in CATEGORY_LABELS:
+        out=[default]
+    return out
+
+def specialties_from_row(row):
+    import json
+    raw = row["specialties_json"] if "specialties_json" in row.keys() else None
+    try:
+        parsed=json.loads(raw) if raw else []
+    except Exception:
+        parsed=[]
+    return normalize_specialties(parsed, row["specialty"])
+
+def specialty_labels(specialties):
+    return [CATEGORY_LABELS[x] for x in specialties]
+
 
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
@@ -418,6 +489,7 @@ def init_db():
                 name TEXT NOT NULL,
                 specialty TEXT NOT NULL,
                 specialty_label TEXT NOT NULL,
+                specialties_json TEXT DEFAULT '[]',
                 country TEXT NOT NULL DEFAULT 'EG',
                 city TEXT NOT NULL,
                 area TEXT DEFAULT '',
@@ -518,6 +590,18 @@ def init_db():
             # are Egyptian; new registrations choose their own country.
             conn.execute("ALTER TABLE photographers ADD COLUMN country TEXT NOT NULL DEFAULT 'EG'")
         conn.execute("UPDATE photographers SET country = 'EG' WHERE country IS NULL OR country = ''")
+        if "specialties_json" not in cols:
+            conn.execute("ALTER TABLE photographers ADD COLUMN specialties_json TEXT DEFAULT '[]'")
+        # Backfill multi-specialty list from the legacy single specialty.
+        import json as _json
+        for _r in conn.execute("SELECT id, specialty, specialties_json FROM photographers").fetchall():
+            try:
+                _parsed=_json.loads(_r[2]) if _r[2] else []
+            except Exception:
+                _parsed=[]
+            _specs=normalize_specialties(_parsed, _r[1])
+            conn.execute("UPDATE photographers SET specialties_json=?, specialty=?, specialty_label=? WHERE id=?",
+                         (_json.dumps(_specs), _specs[0], "، ".join(specialty_labels(_specs)), _r[0]))
         # Migration: admin-team roles. Legacy admins become 'admin';
         # the fixed owner email becomes (and stays) 'owner'.
         user_cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
@@ -805,9 +889,9 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
         conn.execute(
             """
             INSERT INTO photographers
-            (id, user_id, name, specialty, specialty_label, country, city, area, phone_display, phone_raw,
+            (id, user_id, name, specialty, specialty_label, specialties_json, country, city, area, phone_display, phone_raw,
              years_exp, shoots_completed, response_time, verified, is_showcase, bio, gear, cover_url, created_at)
-            VALUES (?, ?, ?, ?, ?, 'EG', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, 'EG', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 p["id"],
@@ -815,6 +899,7 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
                 p["name"],
                 p["specialty"],
                 CATEGORY_LABELS[p["specialty"]],
+                json.dumps([p["specialty"]]),
                 p["city"],
                 p["area"],
                 # Showcase profiles seed with no number; the optional
@@ -910,8 +995,10 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "id": pid,
         "user_id": row["user_id"],
         "name": row["name"],
-        "specialty": row["specialty"],
-        "specialty_label": row["specialty_label"],
+        "specialty": specialties_from_row(row)[0],
+        "specialties": specialties_from_row(row),
+        "specialties_labels": specialty_labels(specialties_from_row(row)),
+        "specialty_label": "، ".join(specialty_labels(specialties_from_row(row))),
         "country": (row["country"] if "country" in row.keys() else None) or DEFAULT_COUNTRY,
         "country_name": COUNTRY_BY_CODE.get((row["country"] if "country" in row.keys() else None) or DEFAULT_COUNTRY, COUNTRY_BY_CODE[DEFAULT_COUNTRY])["name"],
         "currency": COUNTRY_BY_CODE.get((row["country"] if "country" in row.keys() else None) or DEFAULT_COUNTRY, COUNTRY_BY_CODE[DEFAULT_COUNTRY])["currency"],
@@ -1052,6 +1139,7 @@ class RegisterReq(BaseModel):
     role: str = "client"
     phone: str = ""
     specialty: str = "weddings"
+    specialties: List[str] = []
     country: str = "EG"
     city: str = "القاهرة"
     area: str = ""
@@ -1067,6 +1155,7 @@ class LoginReq(BaseModel):
 class PhotographerProfileCreateReq(BaseModel):
     name: Optional[str] = None
     specialty: str = "portrait"
+    specialties: List[str] = []
     country: str = "EG"
     city: str = ""
     area: str = ""
@@ -1082,6 +1171,7 @@ class PhotographerProfileLinkReq(BaseModel):
 class ProfileUpdateReq(BaseModel):
     name: Optional[str] = None
     specialty: Optional[str] = None
+    specialties: Optional[List[str]] = None
     country: Optional[str] = None
     city: Optional[str] = None
     area: Optional[str] = None
@@ -1142,6 +1232,7 @@ class AdminMemberReq(BaseModel):
 class AdminPhotographerEditReq(BaseModel):
     name: Optional[str] = None
     specialty: Optional[str] = None
+    specialties: Optional[List[str]] = None
     city: Optional[str] = None
     area: Optional[str] = None
     bio: Optional[str] = None
@@ -1234,7 +1325,8 @@ def register(req: RegisterReq):
         if role == "photographer":
             slug = re.sub(r"[^a-z0-9]+", "-", email.split("@")[0]).strip("-") or "photographer"
             photographer_id = f"{slug}-{user_id}"
-            spec = req.specialty if req.specialty in CATEGORY_LABELS else "portrait"
+            specs = normalize_specialties(req.specialties, req.specialty)
+            spec = specs[0]
             cover_map = {
                 "weddings": "./assets/wedding_hero.webp",
                 "portrait": "./assets/portrait_hero.webp",
@@ -1247,16 +1339,17 @@ def register(req: RegisterReq):
             conn.execute(
                 """
                 INSERT INTO photographers
-                (id, user_id, name, specialty, specialty_label, country, city, area, phone_display, phone_raw,
+                (id, user_id, name, specialty, specialty_label, specialties_json, country, city, area, phone_display, phone_raw,
                  years_exp, shoots_completed, response_time, verified, bio, gear, cover_url, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
                 """,
                 (
                     photographer_id,
                     user_id,
                     req.name.strip(),
                     spec,
-                    CATEGORY_LABELS[spec],
+                    "، ".join(specialty_labels(specs)),
+                    __import__('json').dumps(specs),
                     country,
                     req.city.strip() or COUNTRY_BY_CODE[country]["cities"][0],
                     req.area.strip(),
@@ -1371,7 +1464,7 @@ def list_photographers(
         items = [serialize_photographer(conn, r, include_details=False) for r in rows]
 
     if category and category != "all":
-        items = [x for x in items if x["specialty"] == category]
+        items = [x for x in items if category in x.get("specialties", [x["specialty"]])]
     if country and country not in ("all", "الكل"):
         code = country.strip().upper()
         items = [x for x in items if x["country"] == code or x["country_name"] == country.strip()]
@@ -1595,7 +1688,8 @@ def create_my_photographer_profile(
         name = (req.name or user["name"]).strip() or user["name"]
         slug = re.sub(r"[^a-z0-9]+", "-", user["email"].split("@")[0]).strip("-") or "photographer"
         photographer_id = f"{slug}-{user['id']}"
-        spec = req.specialty if req.specialty in CATEGORY_LABELS else "portrait"
+        specs = normalize_specialties(req.specialties, req.specialty)
+        spec = specs[0]
         cover_map = {
             "weddings": "./assets/wedding_hero.webp",
             "portrait": "./assets/portrait_hero.webp",
@@ -1608,16 +1702,17 @@ def create_my_photographer_profile(
         conn.execute(
             """
             INSERT INTO photographers
-            (id, user_id, name, specialty, specialty_label, country, city, area, phone_display, phone_raw,
+            (id, user_id, name, specialty, specialty_label, specialties_json, country, city, area, phone_display, phone_raw,
              years_exp, shoots_completed, response_time, verified, bio, gear, cover_url, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 'خلال ساعة', 0, ?, 'Full-Frame Camera, Prime Lenses', ?, ?)
             """,
             (
                 photographer_id,
                 user["id"],
                 name,
                 spec,
-                CATEGORY_LABELS[spec],
+                "، ".join(specialty_labels(specs)),
+                __import__('json').dumps(specs),
                 country,
                 req.city.strip() or COUNTRY_BY_CODE[country]["cities"][0],
                 req.area.strip(),
@@ -1838,7 +1933,10 @@ def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends
     with get_db() as conn:
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
         name = (req.name or row["name"]).strip()
-        spec = req.specialty if req.specialty in CATEGORY_LABELS else row["specialty"]
+        specs = normalize_specialties(req.specialties, req.specialty, default=None) if (req.specialties is not None or req.specialty) else specialties_from_row(row)
+        if not specs:
+            raise HTTPException(status_code=400, detail="اختر تخصصًا واحدًا على الأقل")
+        spec = specs[0]
         country = normalize_country(req.country) if req.country else (row["country"] or DEFAULT_COUNTRY)
         city = req.city or row["city"]
         area = req.area if req.area is not None else row["area"]
@@ -1854,11 +1952,11 @@ def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends
         conn.execute(
             """
             UPDATE photographers
-            SET name=?, specialty=?, specialty_label=?, country=?, city=?, area=?, phone_display=?, phone_raw=?,
+            SET name=?, specialty=?, specialty_label=?, specialties_json=?, country=?, city=?, area=?, phone_display=?, phone_raw=?,
                 years_exp=?, response_time=?, bio=?, gear=?, cover_url=?
             WHERE id=?
             """,
-            (name, spec, CATEGORY_LABELS[spec], country, city, area, phone_display, phone_raw, years, resp_time, bio, gear, cover, pid),
+            (name, spec, "، ".join(specialty_labels(specs)), __import__('json').dumps(specs), country, city, area, phone_display, phone_raw, years, resp_time, bio, gear, cover, pid),
         )
         conn.execute("UPDATE users SET name=? WHERE id=?", (name, user["id"]))
         updated = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
@@ -2114,9 +2212,13 @@ def admin_edit_photographer(photographer_id: str, req: AdminPhotographerEditReq,
         updates = {}
         if req.name and req.name.strip():
             updates["name"] = req.name.strip()[:100]
-        if req.specialty and req.specialty in CATEGORY_LABELS:
-            updates["specialty"] = req.specialty
-            updates["specialty_label"] = CATEGORY_LABELS[req.specialty]
+        if req.specialties is not None or req.specialty:
+            _specs = normalize_specialties(req.specialties, req.specialty, default=None)
+            if not _specs:
+                raise HTTPException(status_code=400, detail="اختر تخصصًا واحدًا على الأقل")
+            updates["specialty"] = _specs[0]
+            updates["specialty_label"] = "، ".join(specialty_labels(_specs))
+            updates["specialties_json"] = __import__('json').dumps(_specs)
         for field in ("city", "area", "bio", "gear", "response_time"):
             value = getattr(req, field)
             if value is not None:

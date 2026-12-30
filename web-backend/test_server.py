@@ -1236,3 +1236,48 @@ def test_owner_transfers_profile_linked_to_another_account():
     assert "مرتبط بحساب آخر" in app_js
     assert "نقل هذا البروفايل لحسابي" in app_js
     assert "refreshCurrentUser" in app_js
+
+
+def test_multiple_specialties_and_area_dropdown_data():
+    # Register a photographer with several specialties and a listed area.
+    res = client.post("/api/auth/register", json={
+        "name": "مصور متعدد", "email": "multi@kadr.test", "password": "secret123",
+        "role": "photographer", "phone": "01012345678",
+        "specialties": ["weddings", "portrait", "events"], "specialty": "weddings",
+        "country": "EG", "city": "القاهرة", "area": "مدينة نصر",
+    })
+    assert res.status_code == 200, res.text
+    headers = auth(res.json()["token"])
+    me = client.get("/api/me/photographer", headers=headers).json()["photographer"]
+    assert me["specialties"] == ["weddings", "portrait", "events"]
+    assert me["specialties_labels"] == ["أفراح ومناسبات", "بورتريه وفاشون", "فعاليات وحفلات"]
+    assert me["specialty"] == "weddings"  # legacy field = first specialty
+    assert me["area"] == "مدينة نصر"
+    # Filter/search finds the photographer under every specialty and area.
+    for cat in ("weddings", "portrait", "events"):
+        ids = [p["id"] for p in client.get(f"/api/photographers?category={cat}").json()["photographers"]]
+        assert me["id"] in ids
+    ids = [p["id"] for p in client.get("/api/photographers", params={"q": "مدينة نصر"}).json()["photographers"]]
+    assert me["id"] in ids
+    # Editing replaces the set; empty set is rejected.
+    upd = client.put("/api/me/photographer", headers=headers,
+                     json={"specialties": ["products", "family"], "area": "التجمع الخامس"})
+    assert upd.status_code == 200, upd.text
+    assert upd.json()["photographer"]["specialties"] == ["products", "family"]
+    assert upd.json()["photographer"]["area"] == "التجمع الخامس"
+    assert client.put("/api/me/photographer", headers=headers,
+                      json={"specialties": []}).status_code == 400
+    # Legacy single-specialty profiles still serialize as a one-item list.
+    legacy = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    assert legacy["specialties"] and legacy["specialty"] == legacy["specialties"][0]
+    # Areas data ships with countries for the dependent dropdowns.
+    countries = {c["code"]: c for c in client.get("/api/countries").json()["countries"]}
+    assert "مدينة نصر" in countries["EG"]["areas_by_city"]["القاهرة"]
+    assert "التجمع الخامس" in countries["EG"]["areas_by_city"]["القاهرة"]
+    assert countries["SA"]["areas_by_city"]["الرياض"]
+    # Web + app pickers exist.
+    app_js = client.get("/app.js").text
+    assert "specialtyPicker" in app_js and "منطقة أخرى" in app_js and "fillAreaSelect" in app_js
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "FilterChip" in dart and "kAreasByCity" in dart and "منطقة أخرى" in dart

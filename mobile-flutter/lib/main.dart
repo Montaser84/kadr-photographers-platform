@@ -229,11 +229,21 @@ const List<CountryOption> kCountries = [
   CountryOption(code: 'CY', name: 'قبرص', dialCode: '357', currency: 'EUR', cities: ['نيقوسيا', 'ليماسول', 'لارنكا', 'فاماغوستا', 'بافوس']),
 ];
 
+const Map<String, Map<String, List<String>>> kAreasByCity = {"EG": {"القاهرة": ["مدينة نصر", "مصر الجديدة", "التجمع الخامس", "التجمع الأول", "المعادي", "زهراء المعادي", "حلوان", "شبرا", "روض الفرج", "الزيتون", "عين شمس", "المطرية", "المرج", "السلام", "النزهة", "الوايلي", "باب الشعرية", "الجمالية", "الدرب الأحمر", "السيدة زينب", "مصر القديمة", "الخليفة", "المقطم", "البساتين", "دار السلام", "حدائق القبة", "الشرابية", "الزاوية الحمراء", "وسط البلد", "جاردن سيتي", "الزمالك", "المنيل", "القاهرة الجديدة", "العاصمة الإدارية", "بدر", "الشروق", "مدينتي", "الرحاب"], "الجيزة": ["المهندسين", "الدقي", "العجوزة", "إمبابة", "بولاق الدكرور", "الهرم", "فيصل", "حدائق الأهرام", "الشيخ زايد", "6 أكتوبر", "العمرانية", "الطالبية", "الوراق", "أوسيم", "كرداسة", "البدرشين", "العياط", "الصف", "أطفيح", "منشأة القناطر"], "الإسكندرية": ["سموحة", "سيدي جابر", "محرم بك", "المنتزه", "العصافرة", "ميامي", "سيدي بشر", "لوران", "جليم", "ستانلي", "رشدي", "كليوباترا", "سبورتنج", "الإبراهيمية", "الشاطبي", "الأزاريطة", "محطة الرمل", "المنشية", "بحري", "الأنفوشي", "القباري", "العجمي", "الهانوفيل", "برج العرب", "أبو قير", "المندرة", "فلمنج", "باكوس", "الحضرة"], "المنصورة": ["حي الجامعة", "توريل", "المختلط", "جديلة", "قولنجيل", "الجلاء", "شارع قناة السويس", "ميت حدر", "سندوب", "الدراسات"], "طنطا": ["حي أول طنطا", "حي ثان طنطا", "الاستاد", "الجلاء", "سبرباي", "العجيزي", "سيجر", "كفر عصام"], "الزقازيق": ["القومية", "المنتزه", "الحسينية", "الزراعة", "الجامعة", "الإشارة", "كفر الزقازيق", "شيبة"], "بنها": ["وسط بنها", "الفلل", "كفر الجزار", "بطا", "عزبة السوق", "المنشية"], "بورسعيد": ["حي الشرق", "حي العرب", "حي المناخ", "حي الضواحي", "حي الزهور", "بورفؤاد"], "الإسماعيلية": ["حي أول", "حي ثان", "حي ثالث", "الشيخ زايد", "الجامعة القديمة", "التل الكبير", "فايد", "القنطرة"], "أسيوط": ["حي شرق", "حي غرب", "الوليدية", "الأربعين", "سيتي", "الجمهورية", "أسيوط الجديدة"], "الأقصر": ["وسط الأقصر", "الكرنك", "العوامية", "البياضية", "أرمنت", "إسنا", "القرنة"], "أسوان": ["وسط أسوان", "كورنيش النيل", "الصداقة", "السيل", "المحمودية", "إدفو", "كوم أمبو", "دراو"], "الغردقة": ["الدهار", "السقالة", "الممشى السياحي", "الأحياء", "الجونة", "سهل حشيش", "مكادي"], "شرم الشيخ": ["نعمة باي", "خليج القرش", "الهضبة", "نبق", "السوق القديم", "رأس نصراني"], "الساحل الشمالي": ["مارينا", "العلمين الجديدة", "سيدي عبد الرحمن", "مراسي", "أمواج", "هاسيندا", "سيدي كرير", "الكيلو 21"]}, "SA": {"الرياض": ["الملز", "العليا", "النرجس", "الياسمين", "حطين", "الروضة", "الشفا", "لبن", "البديعة", "النسيم"], "جدة": ["الروضة", "السلامة", "الحمراء", "الصفا", "أبحر الشمالية", "أبحر الجنوبية", "البلد", "الفيصلية"], "مكة المكرمة": ["العزيزية", "الشوقية", "العوالي", "الزاهر", "الششة"], "المدينة المنورة": ["العوالي", "قرباء", "العزيزية", "بني حارثة"], "الدمام": ["الشاطئ", "الفيصلية", "الجلوية", "العنود"], "الخبر": ["العقربية", "الراكة", "الثقبة", "الكورنيش"]}, "AE": {"دبي": ["ديرة", "بر دبي", "جميرا", "البرشاء", "مارينا دبي", "الخليج التجاري", "القصيص", "المحيصنة", "جبل علي", "الورقاء"], "أبوظبي": ["الكورنيش", "الخالدية", "المصفح", "بني ياس", "جزيرة الريم", "جزيرة ياس"], "الشارقة": ["المجاز", "الخان", "القاسمية", "مويلح", "النهدة"], "العين": ["المركزية", "الجيمي", "المقام", "الهيلي"]}, "QA": {"الدوحة": ["الخليج الغربي", "اللؤلؤة", "مشيرب", "السد", "الوعب", "الغرافة"], "الريان": ["الريان الجديد", "معيذر", "الغرافة"], "لوسيل": ["المارينا", "فوكس هيلز"]}, "KW": {"مدينة الكويت": ["شرق", "القبلة", "المرقاب", "الدسمة", "الشويخ"], "حولي": ["السالمية", "الجابرية", "مشرف", "بيان"], "الفروانية": ["خيطان", "العارضية", "الرقعي"]}, "BH": {"المنامة": ["الجفير", "العدلية", "الحورة", "القضيبية"], "المحرق": ["الحد", "عراد", "قلالي"], "الرفاع": ["الرفاع الشرقي", "الرفاع الغربي", "البحير"]}, "OM": {"مسقط": ["الخوير", "الغبرة", "بوشر", "السيب", "مطرح", "العامرات"], "صلالة": ["الدهاريز", "الحافة", "عوقد"]}, "YE": {"صنعاء": ["حدة", "السبعين", "التحرير", "شعوب"], "عدن": ["كريتر", "المعلا", "التواهي", "المنصورة", "خور مكسر"]}, "IQ": {"بغداد": ["الكرادة", "المنصور", "الأعظمية", "الكاظمية", "زيونة", "الدورة", "الشعب"], "البصرة": ["العشار", "الجبيلة", "المعقل"], "أربيل": ["عينكاوة", "القلعة", "شورش"], "الموصل": ["الجانب الأيمن", "الجانب الأيسر", "الجامعة"]}, "SY": {"دمشق": ["المزة", "الشعلان", "المالكي", "جرمانا", "برزة", "القابون"], "حلب": ["الفرقان", "حلب الجديدة", "الجميلية", "السريان"], "اللاذقية": ["المشروع", "الكورنيش", "الصليبة"]}, "LB": {"بيروت": ["الحمراء", "الأشرفية", "الجميرة", "راس بيروت", "المزرعة"], "طرابلس": ["الميناء", "أبو سمراء", "التبانة"], "صيدا": ["الهلالية", "عبرا"], "جونية": ["ساحل علما", "غزير", "حريصا"]}, "JO": {"عمّان": ["عبدون", "الجبيهة", "تلاع العلي", "خلدا", "الصويفية", "ماركا", "طبربور", "الشميساني"], "إربد": ["الحي الشرقي", "الحي الجنوبي", "إيدون"], "الزرقاء": ["الزرقاء الجديدة", "الرصيفة", "الهاشمية"]}, "PS": {"القدس": ["البلدة القديمة", "الشيخ جراح", "بيت حنينا", "شعفاط"], "رام الله": ["الماصيون", "الطيرة", "البالوع"], "غزة": ["الرمال", "الشجاعية", "تل الهوا", "النصر"], "نابلس": ["رفيديا", "المخفية"], "الخليل": ["عين سارة", "الحرس"]}, "LY": {"طرابلس": ["حي الأندلس", "سوق الجمعة", "عين زارة", "تاجوراء", "جنزور"], "بنغازي": ["البركة", "السلماني", "الفويهات", "الكويفية"], "مصراتة": ["وسط مصراتة", "قصر أحمد"]}, "TN": {"تونس": ["المنزه", "لافاييت", "باب البحر", "المرسى", "قرطاج"], "صفاقس": ["وسط صفاقس", "ساقية الزيت", "طريق تونس"], "سوسة": ["خزامة", "سهلول", "القلعة الكبرى"]}, "DZ": {"الجزائر العاصمة": ["باب الزوار", "حيدرة", "الشراقة", "درارية", "القصبة"], "وهران": ["وسط وهران", "السانية", "بئر الجير"], "قسنطينة": ["وسط قسنطينة", "الخروب", "علي منجلي"]}, "MA": {"الدار البيضاء": ["المعاريف", "عين الذئاب", "أنفا", "الحي المحمدي", "سيدي البرنوصي"], "الرباط": ["أكدال", "السويسي", "حسان", "يعقوب المنصور"], "مراكش": ["جيليز", "المدينة القديمة", "المحاميد"], "طنجة": ["وسط طنجة", "مالاباطا", "بني مكادة"], "أكادير": ["حي السلام", "فونتي", "الداخلة"]}, "MR": {"نواكشوط": ["تفرغ زينة", "لكصر", "السبخة", "عرفات"], "نواذيبو": ["وسط نواذيبو", "الغيران"]}, "SD": {"الخرطوم": ["الرياض", "العمارات", "المنشية", "جبرة", "الصحافة"], "أم درمان": ["المهندسين", "الثورة", "العرضة"], "بحري": ["شمبات", "الصبابي", "كافوري"], "بورتسودان": ["وسط بورتسودان", "ديم مدينة"]}, "SO": {"مقديشو": ["هودان", "وابري", "شنغاني", "عبد العزيز"], "هرجيسا": ["وسط هرجيسا", "إبراهيم كودبور"]}, "DJ": {"مدينة جيبوتي": ["وسط جيبوتي", "بلبالا", "الهراموس"]}, "KM": {"موروني": ["وسط موروني", "إكوني"]}, "TR": {"إسطنبول": ["تقسيم", "شيشلي", "بشكتاش", "كاديكوي", "أسكودار", "الفاتح", "بكركوي"], "أنقرة": ["تشانكايا", "كيزيلاي", "ماماك"], "إزمير": ["ألسانجاك", "كوناك", "بورنوفا"], "أنطاليا": ["لارا", "كونيالتي", "مراد باشا"]}, "IR": {"طهران": ["ونك", "سعادت آباد", "تجريش", "بازار طهران"], "مشهد": ["أحمد آباد", "قاسم آباد"], "أصفهان": ["مرداويج", "جلفا"], "شيراز": ["قصر الدشت", "معالي آباد"]}, "CY": {"نيقوسيا": ["وسط نيقوسيا", "ستروفولوس", "لاكاتاميا"], "ليماسول": ["وسط ليماسول", "غيرماسوغيا"], "لارنكا": ["وسط لارنكا", "فينكودس"]}};
+
+List<String> areasFor(String country, String city) => kAreasByCity[country]?[city] ?? const [];
+
 CountryOption countryByCode(String? code) =>
     kCountries.firstWhere((c) => c.code == code, orElse: () => kCountries.first);
 
 String locationLabel(Map<String, dynamic> p) =>
     '${p['country_name'] ?? countryByCode(p['country']?.toString()).name} · ${p['city']}';
+
+String specialtiesLabel(Map<String, dynamic> p) {
+  final ids = (p['specialties'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+      [p['specialty']?.toString() ?? ''];
+  return ids.map((id) => kCategories.firstWhere((c) => c['id'] == id, orElse: () => {'label': p['specialty_label']?.toString() ?? id})['label']).join('، ');
+}
 
 const Map<String, Color> kThemes = {
   'bronze': Color(0xFFB87C32),
@@ -569,7 +579,7 @@ class _HomeShellState extends State<HomeShell> {
       if (!mounted) return;
       setState(() {
         _photographers = _sampleFallback().where((p) {
-          final matchCat = _category == 'all' || p['specialty'] == _category;
+          final matchCat = _category == 'all' || ((p['specialties'] as List<dynamic>?)?.contains(_category) ?? p['specialty'] == _category);
           final matchCountry = _country == 'all' || p['country'] == _country;
           final matchCity = _city == 'الكل' || p['city'] == _city;
           final matchQ = _query.isEmpty || p['name'].toString().contains(_query);
@@ -794,7 +804,7 @@ class _HomeShellState extends State<HomeShell> {
                                       ],
                                     ),
                                     Text(
-                                      '${p['specialty_label']} · ${locationLabel(p)}',
+                                      '${specialtiesLabel(p)} · ${locationLabel(p)}',
                                       style: TextStyle(color: Theme.of(context).colorScheme.outline),
                                     ),
                                     const SizedBox(height: 6),
@@ -1459,7 +1469,9 @@ class _LoginPromptViewState extends State<LoginPromptView> {
   final _cityOther = TextEditingController();
   String _country = 'EG';
   String _city = 'القاهرة';
-  String _specialty = 'weddings';
+  final Set<String> _specialties = {'weddings'};
+  String _area = 'مدينة نصر';
+  final _areaOther = TextEditingController();
   bool _busy = false;
   bool _registerMode = false;
   String _role = 'client';
@@ -1471,10 +1483,15 @@ class _LoginPromptViewState extends State<LoginPromptView> {
     _name.dispose();
     _phone.dispose();
     _cityOther.dispose();
+    _areaOther.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_registerMode && _role == 'photographer' && _specialties.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر تخصصًا واحدًا على الأقل')));
+      return;
+    }
     setState(() => _busy = true);
     try {
       final res = _registerMode
@@ -1484,7 +1501,9 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'password': _pass.text,
               'role': _role,
               'phone': _phone.text.trim(),
-              'specialty': _specialty,
+              'specialties': _specialties.toList(),
+              'specialty': _specialties.isEmpty ? 'weddings' : _specialties.first,
+              'area': _area == '__other__' ? _areaOther.text.trim() : _area,
               'country': _country,
               'city': _city == '__other__'
                   ? (_cityOther.text.trim().isEmpty ? countryByCode(_country).cities.first : _cityOther.text.trim())
@@ -1557,15 +1576,13 @@ class _LoginPromptViewState extends State<LoginPromptView> {
           ),
           if (_role == 'photographer') ...[
           const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            initialValue: _specialty,
-            decoration: const InputDecoration(labelText: 'التخصص', border: OutlineInputBorder()),
-            items: kCategories
-                .where((c) => c['id'] != 'all')
-                .map((c) => DropdownMenuItem(value: c['id'], child: Text(c['label']!)))
-                .toList(),
-            onChanged: (v) => setState(() => _specialty = v ?? 'weddings'),
-          ),
+          const Align(alignment: AlignmentDirectional.centerStart, child: Text('التخصصات (اختر واحدًا أو أكثر)', style: TextStyle(fontWeight: FontWeight.w700))),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: kCategories.where((c) => c['id'] != 'all').map((c) => FilterChip(
+            label: Text(c['label']!),
+            selected: _specialties.contains(c['id']),
+            onSelected: (sel) => setState(() => sel ? _specialties.add(c['id']!) : _specialties.remove(c['id'])),
+          )).toList()),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             initialValue: _country,
@@ -1577,6 +1594,8 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             onChanged: (v) => setState(() {
               _country = v ?? 'EG';
               _city = countryByCode(_country).cities.first;
+              final areas = areasFor(_country, _city);
+              _area = areas.isEmpty ? '__other__' : areas.first;
             }),
           ),
           const SizedBox(height: 10),
@@ -1588,11 +1607,30 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               ...countryByCode(_country).cities.map((c) => DropdownMenuItem(value: c, child: Text(c))),
               const DropdownMenuItem(value: '__other__', child: Text('مدينة أخرى…')),
             ],
-            onChanged: (v) => setState(() => _city = v ?? countryByCode(_country).cities.first),
+            onChanged: (v) => setState(() {
+              _city = v ?? countryByCode(_country).cities.first;
+              final areas = areasFor(_country, _city);
+              _area = areas.isEmpty ? '__other__' : areas.first;
+            }),
           ),
           if (_city == '__other__') ...[
             const SizedBox(height: 10),
             TextField(controller: _cityOther, decoration: const InputDecoration(labelText: 'اكتب اسم مدينتك', border: OutlineInputBorder())),
+          ],
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _area,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder()),
+            items: [
+              ...areasFor(_country, _city).map((a) => DropdownMenuItem(value: a, child: Text(a))),
+              const DropdownMenuItem(value: '__other__', child: Text('منطقة أخرى…')),
+            ],
+            onChanged: (v) => setState(() => _area = v ?? '__other__'),
+          ),
+          if (_area == '__other__') ...[
+            const SizedBox(height: 10),
+            TextField(controller: _areaOther, decoration: const InputDecoration(labelText: 'اكتب اسم منطقتك', border: OutlineInputBorder())),
           ],
           ],
           const SizedBox(height: 10),
@@ -1730,6 +1768,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+
+  Future<void> _editProfileDialog() async {
+    final p = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
+    if (p.isEmpty) return;
+    final specs = <String>{...((p['specialties'] as List<dynamic>?)?.map((e) => e.toString()) ?? [p['specialty']?.toString() ?? 'weddings'])};
+    var country = p['country']?.toString() ?? 'EG';
+    var city = p['city']?.toString() ?? countryByCode(country).cities.first;
+    if (!countryByCode(country).cities.contains(city)) city = '__other__';
+    final cityOther = TextEditingController(text: city == '__other__' ? (p['city']?.toString() ?? '') : '');
+    var area = p['area']?.toString() ?? '';
+    final areaOther = TextEditingController();
+    if (!areasFor(country, city).contains(area)) { areaOther.text = area; area = '__other__'; }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) => AlertDialog(
+        title: const Text('تعديل البروفايل'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('التخصصات (اختر واحدًا أو أكثر)', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: kCategories.where((c) => c['id'] != 'all').map((c) => FilterChip(
+            label: Text(c['label']!), selected: specs.contains(c['id']),
+            onSelected: (sel) => setLocal(() => sel ? specs.add(c['id']!) : specs.remove(c['id'])),
+          )).toList()),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(initialValue: country, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'الدولة', border: OutlineInputBorder()),
+            items: kCountries.map((c) => DropdownMenuItem(value: c.code, child: Text(c.name))).toList(),
+            onChanged: (v) => setLocal(() { country = v ?? 'EG'; city = countryByCode(country).cities.first; final a = areasFor(country, city); area = a.isEmpty ? '__other__' : a.first; })),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(initialValue: city, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'المدينة', border: OutlineInputBorder()),
+            items: [...countryByCode(country).cities.map((c) => DropdownMenuItem(value: c, child: Text(c))), const DropdownMenuItem(value: '__other__', child: Text('مدينة أخرى…'))],
+            onChanged: (v) => setLocal(() { city = v ?? countryByCode(country).cities.first; final a = areasFor(country, city); area = a.isEmpty ? '__other__' : a.first; })),
+          if (city == '__other__') ...[const SizedBox(height: 10), TextField(controller: cityOther, decoration: const InputDecoration(labelText: 'اكتب اسم مدينتك', border: OutlineInputBorder()))],
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(initialValue: area, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder()),
+            items: [...areasFor(country, city).map((a) => DropdownMenuItem(value: a, child: Text(a))), const DropdownMenuItem(value: '__other__', child: Text('منطقة أخرى…'))],
+            onChanged: (v) => setLocal(() => area = v ?? '__other__')),
+          if (area == '__other__') ...[const SizedBox(height: 10), TextField(controller: areaOther, decoration: const InputDecoration(labelText: 'اكتب اسم منطقتك', border: OutlineInputBorder()))],
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () async {
+            if (specs.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر تخصصًا واحدًا على الأقل')));
+              return;
+            }
+            try {
+              await widget.api.request('/api/me/photographer', method: 'PUT', body: {
+                'specialties': specs.toList(), 'specialty': specs.first, 'country': country,
+                'city': city == '__other__' ? cityOther.text.trim() : city,
+                'area': area == '__other__' ? areaOther.text.trim() : area,
+              });
+              if (ctx.mounted) Navigator.pop(ctx);
+              await _load(); await widget.onRefreshCatalog();
+            } catch (e) {
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+            }
+          }, child: const Text('حفظ')),
+        ],
+      )),
+    );
+  }
+
   Future<void> _addMemberDialog() async {
     final emailCtrl = TextEditingController();
     var role = 'moderator';
@@ -1798,6 +1901,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           if (isPhotog) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _editProfileDialog,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('تعديل التخصصات والمنطقة'),
+            ),
             const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: _addPackageDialog,
