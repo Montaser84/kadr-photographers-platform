@@ -409,7 +409,7 @@ def test_apk_download_redirects_to_latest_release(monkeypatch):
     assert res.status_code in (302, 307)
     assert res.headers["location"] == (
         "https://github.com/Montaser84/kadr-photographers-platform"
-        "/releases/download/v1.0.4/kadr-app-release.apk"
+        "/releases/download/v1.0.5/kadr-app-release.apk"
     )
 
 

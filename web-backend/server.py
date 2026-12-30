@@ -1665,7 +1665,7 @@ app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 # e.g. offline/local testing); it is never set in production.
 APK_RELEASE_URL = (
     "https://github.com/Montaser84/kadr-photographers-platform"
-    "/releases/download/v1.0.4/kadr-app-release.apk"
+    "/releases/download/v1.0.5/kadr-app-release.apk"
 )
 
 
