@@ -19,6 +19,9 @@ cd mobile-flutter
 flutter build apk --release --target-platform android-arm64 --dart-define=KADR_API_URL=https://kadrplatform.pythonanywhere.com
 ```
 
+## كل إصدارات التطبيق
+كل نسخ تطبيق كادر من أول نسخة لآخر نسخة موثّقة في مكان واحد: [`VERSIONS.md`](VERSIONS.md) — جدول بالنسخ وملخص تغييراتها وروابط تحميلها من [صفحة Releases](https://github.com/Montaser84/kadr-photographers-platform/releases). كل النسخ محفوظة ولا تُحذف، وملفات APK مكانها صفحة Releases لا الريبو نفسه لكبر حجمها.
+
 ## نسخة iOS (آيفون)
 نفس كود Flutter بيتبنى لآيفون: اسم العرض «كادر»، والـbundle id هو `com.kadr.kadrApp`، والحد الأدنى iOS 15. التطبيق بيستخدم الإنترنت فقط (HTTPS للموقع الحي) فلا يحتاج أي صلاحيات إضافية في `Info.plist` (لا كاميرا ولا صور ولا موقع). أيقونات iOS بتتولّد من أيقونة كادر بتاعة الـPWA (`web-backend/assets/icon-512.png`) بسكربت `mobile-flutter/ios/generate_app_icons.sh` على macOS.
 
