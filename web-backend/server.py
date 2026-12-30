@@ -869,6 +869,9 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "response_time": row["response_time"],
         "verified": bool(row["verified"]),
         "is_showcase": bool(row["is_showcase"]) if "is_showcase" in row.keys() else False,
+        # Booking is open immediately for every real photographer,
+        # verified or not; only temporary showcase profiles are closed.
+        "booking_open": not (bool(row["is_showcase"]) if "is_showcase" in row.keys() else False),
         "bio": row["bio"],
         "gear": [g.strip() for g in (row["gear"] or "").split(",") if g.strip()],
         "cover": row["cover_url"],
@@ -1340,16 +1343,23 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
         client_phone_display, _client_phone_raw = normalize_phone(
             req.client_phone, p["country"] or DEFAULT_COUNTRY
         )
+        # Booking is open to everyone from day one: guests, brand-new
+        # clients, and with brand-new (still unverified) photographers.
+        # The verified badge is a trust signal only, never a booking gate.
         # Package name/price always come from the database, never from the
         # client, so a tampered request cannot book a package for less.
+        # Without a package it is a custom booking request (price agreed
+        # with the photographer), so a new photographer with no packages
+        # yet can still receive bookings immediately.
         if req.package_id is None:
-            raise HTTPException(status_code=400, detail="من فضلك اختر باقة للحجز")
-        pkg = conn.execute(
-            "SELECT id, name, price_egp FROM packages WHERE id = ? AND photographer_id = ?",
-            (req.package_id, req.photographer_id),
-        ).fetchone()
-        if not pkg:
-            raise HTTPException(status_code=400, detail="الباقة المختارة غير متاحة لدى هذا المصور")
+            pkg = {"id": None, "name": "طلب حجز مخصص", "price_egp": 0}
+        else:
+            pkg = conn.execute(
+                "SELECT id, name, price_egp FROM packages WHERE id = ? AND photographer_id = ?",
+                (req.package_id, req.photographer_id),
+            ).fetchone()
+            if not pkg:
+                raise HTTPException(status_code=400, detail="الباقة المختارة غير متاحة لدى هذا المصور")
         avail = conn.execute(
             "SELECT status FROM availability WHERE photographer_id = ? AND date = ?",
             (req.photographer_id, req.booking_date),

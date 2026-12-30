@@ -138,6 +138,11 @@
     "الأكثر طلباً": "Most popular",
     "الحجز غير متاح — عرض مبدئي": "Booking unavailable — showcase profile",
     "احجز هذه الباقة": "Book this package",
+    "احجز الآن": "Book now",
+    "الحجز مفتوح للجميع — حتى من غير حساب": "Booking is open to everyone — even without an account",
+    "طلب حجز مخصص": "Custom booking request",
+    "السعر يُتفق عليه مع المصور": "Price agreed with the photographer",
+    "المصور لسه ما ضافش باقات، بس تقدر تبعتله طلب حجز مخصص دلوقتي.": "This photographer has not added packages yet, but you can send a custom booking request now.",
     "مواعيد التوفر والأيام المشغولة": "Availability and busy days",
     "كل الأيام غير المدرجة أدناه متاحة للحجز الفوري. النظام يمنع الحجز المزدوج تلقائياً.": "Every day not listed below is available for instant booking. The system prevents double booking automatically.",
     "محجوز": "Booked",
@@ -826,6 +831,7 @@
     `;
 
     const pricingHtml = `
+      ${!p.is_showcase && !(p.packages || []).length ? `<div class="panel-card" style="margin-bottom:14px;"><p style="margin:0 0 12px;">المصور لسه ما ضافش باقات، بس تقدر تبعتله طلب حجز مخصص دلوقتي.</p><button type="button" class="btn btn-accent" data-book-custom>احجز الآن</button></div>` : ""}
       <div class="pricing-grid">
         ${(p.packages || []).map((pk, i) => `
           <article class="price-card ${pk.featured ? "featured" : ""}">
@@ -939,6 +945,7 @@
               <a href="tel:+${esc(p.phone_raw)}" class="btn btn-primary">${ICONS.phone}<span>اتصال</span></a>
               <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp">${ICONS.whatsapp}<span>واتساب</span></a>
             </div>`}
+            ${p.is_showcase ? "" : `<button type="button" class="btn btn-accent" data-book-now style="width:100%; margin-top:12px;">احجز الآن</button><p style="font-size:0.8rem; color:var(--text-muted); text-align:center; margin:8px 0 0;">الحجز مفتوح للجميع — حتى من غير حساب</p>`}
             <div class="quick-facts">
               <div class="fact-cell"><strong>${fmtPriceHtml(p.min_price_egp)}</strong><span>يبدأ السعر</span></div>
               <div class="fact-cell"><strong class="ltr-num">+${p.shoots_completed}</strong><span>جلسة منفّذة</span></div>
@@ -963,6 +970,8 @@
       state.lightboxItems = p.portfolio; state.lightboxIndex = Number(b.dataset.lb); openLightbox();
     }));
     document.querySelectorAll("[data-book-pkg]").forEach((b) => b.addEventListener("click", () => openBookingModal(p, p.packages[Number(b.dataset.bookPkg)])));
+    document.querySelectorAll("[data-book-now]").forEach((b) => b.addEventListener("click", () => openBookingModal(p, (p.packages || []).find((x) => x.featured) || (p.packages || [])[0] || null)));
+    document.querySelectorAll("[data-book-custom]").forEach((b) => b.addEventListener("click", () => openBookingModal(p, null)));
     document.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", () => {
       state.draftStars = Number(b.dataset.star);
       document.querySelectorAll("[data-star]").forEach((x) => x.classList.toggle("active", Number(x.dataset.star) <= state.draftStars));
@@ -1460,8 +1469,8 @@
     state.bookingTarget = { p, pkg };
     document.getElementById("booking-summary-box").innerHTML = `
       <div><span class="price-label">المصور</span><strong>${esc(p.name)}</strong></div>
-      <div><span class="price-label">الباقة</span><strong>${esc(pkg.name)}</strong></div>
-      <div><span class="price-label">السعر</span><strong>${fmtPriceHtml(pkg.price_egp)}</strong></div>
+      <div><span class="price-label">الباقة</span><strong>${pkg ? esc(pkg.name) : "طلب حجز مخصص"}</strong></div>
+      <div><span class="price-label">السعر</span><strong>${pkg ? fmtPriceHtml(pkg.price_egp) : "السعر يُتفق عليه مع المصور"}</strong></div>
     `;
     document.getElementById("bk-client").value = state.user?.name || "";
     document.getElementById("bk-phone").value = state.user?.phone || "";
@@ -1659,9 +1668,9 @@
           method: "POST",
           body: {
             photographer_id: p.id,
-            package_id: pkg.id,
-            package_name: pkg.name,
-            price_egp: pkg.price_egp,
+            package_id: pkg ? pkg.id : null,
+            package_name: pkg ? pkg.name : "طلب حجز مخصص",
+            price_egp: pkg ? pkg.price_egp : 0,
             client_name: document.getElementById("bk-client").value.trim(),
             client_phone: document.getElementById("bk-phone").value.trim(),
             booking_date: document.getElementById("bk-date").value,

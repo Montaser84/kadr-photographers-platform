@@ -123,8 +123,16 @@ def test_booking_rejects_past_date_and_foreign_package():
     other = client.get("/api/photographers/salma-abdelrahman").json()["photographer"]["packages"][0]
     res = client.post("/api/bookings", json={**base, "package_id": other["id"]}, headers=auth(token))
     assert res.status_code == 400
-    res = client.post("/api/bookings", json={**base, "package_id": None}, headers=auth(token))
-    assert res.status_code == 400
+    # No package = custom booking request, open to everyone; the price
+    # is agreed with the photographer, never taken from the client.
+    res = client.post(
+        "/api/bookings",
+        json={**base, "package_id": None, "package_name": "وهمية", "price_egp": 99999},
+        headers=auth(token),
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["booking"]["package_name"] == "طلب حجز مخصص"
+    assert res.json()["booking"]["price_egp"] == 0
 
 
 def test_busy_date_conflict_and_review_flow():
@@ -671,3 +679,79 @@ def test_brand_logo_and_localized_app_name():
     assert '"كادر"' in (runner / "ar.lproj/InfoPlist.strings").read_text()
     assert '"Kadr"' in (runner / "en.lproj/InfoPlist.strings").read_text()
     assert "<string>Kadr</string>" in (runner / "Info.plist").read_text()
+
+
+def test_booking_open_for_new_users_and_guests():
+    # A brand-new photographer (unverified) can receive bookings at once.
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "مصور جديد",
+            "email": "new-photographer@example.com",
+            "password": "secret123",
+            "role": "photographer",
+            "phone": "01012345678",
+            "specialty": "portrait",
+            "city": "القاهرة",
+        },
+    )
+    assert res.status_code == 200, res.text
+    pid = res.json()["user"]["photographer_id"]
+    profile = client.get(f"/api/photographers/{pid}").json()["photographer"]
+    assert profile["verified"] is False
+    assert profile["booking_open"] is True
+    pkg = profile["packages"][0]
+
+    # A brand-new client books immediately after registering.
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "عميل جديد",
+            "email": "new-client@example.com",
+            "password": "secret123",
+            "role": "client",
+            "phone": "01055551234",
+        },
+    )
+    assert res.status_code == 200, res.text
+    client_token = res.json()["token"]
+    res = client.post(
+        "/api/bookings",
+        json={
+            "photographer_id": pid,
+            "package_id": pkg["id"],
+            "package_name": pkg["name"],
+            "price_egp": pkg["price_egp"],
+            "client_name": "عميل جديد",
+            "client_phone": "01055551234",
+            "booking_date": future(40),
+        },
+        headers=auth(client_token),
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["booking"]["status"] == "pending"
+
+    # A guest with no account at all can book with name + phone only.
+    res = client.post(
+        "/api/bookings",
+        json={
+            "photographer_id": pid,
+            "package_id": pkg["id"],
+            "package_name": pkg["name"],
+            "price_egp": pkg["price_egp"],
+            "client_name": "زائر",
+            "client_phone": "01055559876",
+            "booking_date": future(41),
+        },
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["booking"]["client_user_id"] is None
+
+    # The new photographer sees both bookings in their dashboard list.
+    photographer_token = login("new-photographer@example.com", "secret123")
+    bookings = client.get("/api/bookings", headers=auth(photographer_token)).json()["bookings"]
+    assert len([b for b in bookings if b["photographer_id"] == pid]) >= 2
+
+    # Showcase profiles stay closed even though booking is open.
+    listed = client.get("/api/photographers").json()["photographers"]
+    assert all(p["booking_open"] is True for p in listed if not p["is_showcase"])

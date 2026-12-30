@@ -1167,7 +1167,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _bookPackage(Map<String, dynamic> pkg) async {
+  Future<void> _bookPackage(Map<String, dynamic>? pkg) async {
     final nameCtrl = TextEditingController(text: widget.currentUser?['name']?.toString() ?? '');
     final phoneCtrl = TextEditingController(text: widget.currentUser?['phone']?.toString() ?? '');
     final dateCtrl = TextEditingController(text: '2027-01-20');
@@ -1175,7 +1175,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('حجز: ${pkg['name']}'),
+        title: Text(pkg == null ? 'طلب حجز مخصص' : 'حجز: ${pkg['name']}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1191,9 +1191,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               try {
                 await widget.api.request('/api/bookings', method: 'POST', body: {
                   'photographer_id': _data['id'],
-                  'package_id': pkg['id'],
-                  'package_name': pkg['name'],
-                  'price_egp': pkg['price_egp'],
+                  'package_id': pkg?['id'],
+                  'package_name': pkg?['name'] ?? 'طلب حجز مخصص',
+                  'price_egp': pkg?['price_egp'] ?? 0,
                   'client_name': nameCtrl.text.trim(),
                   'client_phone': phoneCtrl.text.trim(),
                   'booking_date': dateCtrl.text.trim(),
@@ -1366,6 +1366,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 16),
                 const Text('قائمة الأسعار', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
+                if (!isShowcase(_data)) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () {
+                        Map<String, dynamic>? chosen;
+                        for (final raw in packages) {
+                          final pk = Map<String, dynamic>.from(raw as Map);
+                          chosen ??= pk;
+                          if (pk['featured'] == true) chosen = pk;
+                        }
+                        _bookPackage(chosen);
+                      },
+                      child: const Text('احجز الآن'),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6, bottom: 8),
+                    child: Text('الحجز مفتوح للجميع — حتى من غير حساب', textAlign: TextAlign.center),
+                  ),
+                  if (packages.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text('المصور لسه ما ضافش باقات، بس تقدر تبعتله طلب حجز مخصص دلوقتي.'),
+                    ),
+                ],
                 ...packages.map((raw) {
                   final pk = Map<String, dynamic>.from(raw as Map);
                   return Card(
