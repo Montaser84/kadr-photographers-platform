@@ -1736,18 +1736,13 @@
       </section>
 
       <div class="dash-stats">
-        <div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></div>
-        <div class="dash-stat"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></div>
-        <div class="dash-stat"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></div>
-        <div class="dash-stat"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></div>
-      </div>
-
-      <div class="tabs-bar">
-        <button type="button" class="tab-btn ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers">المصورون (${d.photographers.length})</button>
-        <button type="button" class="tab-btn ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings">كل الحجوزات (${d.bookings.length})</button>
-        <button type="button" class="tab-btn ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews">مراقبة التقييمات (${d.reviews.length})</button>
-        ${can("accounts") ? `<button type="button" class="tab-btn ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">الحسابات (${(state.accountsData?.accounts || []).length})</button>` : ""}
-        ${can("team") ? `<button type="button" class="tab-btn ${state.adminTab === "team" ? "active" : ""}" data-atab="team">فريق الإدارة</button>` : ""}
+        ${can("accounts")
+          ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></button>`
+          : `<div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></div>`}
+        <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
+        <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
+        <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
+        ${can("team") ? `<button type="button" class="dash-stat ${state.adminTab === "team" ? "active" : ""}" data-atab="team"><strong class="ltr-num">${(state.teamData?.members || []).length + (state.teamData?.invites || []).length}</strong><span>فريق الإدارة</span></button>` : ""}
       </div>
 
       ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : reviewsPane}

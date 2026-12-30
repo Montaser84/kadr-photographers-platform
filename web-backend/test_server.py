@@ -1340,3 +1340,20 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
                 encoding="utf-8").read()
     assert "محذوف" in dart and "الرقم القومي" in dart and "حذف الحساب" in dart and "استرجاع" in dart and "حذف نهائي" in dart
     assert "/api/admin/accounts/" in dart and "/api/admin/archive/accounts/" in dart
+
+
+def test_admin_stat_cards_are_the_section_buttons():
+    # Web: the stat cards themselves are the buttons (same numbers/labels),
+    # with no duplicated tabs row underneath; team is a card too.
+    app_js = client.get("/app.js").text
+    for tab in ("accounts", "photographers", "bookings", "reviews", "team"):
+        assert f'class="dash-stat ${{state.adminTab === "{tab}" ? "active" : ""}}" data-atab="{tab}"' in app_js
+    assert app_js.count('class="tabs-bar"') == 2  # profile/dashboard only, not admin
+    assert "المصورون (${d.photographers.length})" not in app_js
+    css = client.get("/style.css").text
+    assert "button.dash-stat" in css and ".dash-stat.active" in css
+    # App: same stat cards select the admin section, active card highlighted.
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "statCard('accounts'" in dart and "statCard('team'" in dart
+    assert "_adminSection = section" in dart and "إجمالي الحسابات" in dart

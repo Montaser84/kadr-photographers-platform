@@ -1740,6 +1740,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _team;
   Map<String, dynamic>? _accounts;
   String _accountQuery = '';
+  String _adminSection = 'photographers';
   bool _loading = true;
 
   bool get _isStaff => widget.user['admin_role'] != null || widget.user['role'] == 'admin';
@@ -1973,6 +1974,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_loading) return const Center(child: CircularProgressIndicator());
     final bookings = (_dash?['bookings'] as List<dynamic>? ?? []);
     final isPhotog = widget.user['role'] == 'photographer';
+    final stats = Map<String, dynamic>.from((_dash?['stats'] as Map?) ?? {});
+    final adminPhotographers = (_dash?['photographers'] as List<dynamic>? ?? []);
+    final adminReviews = (_dash?['reviews'] as List<dynamic>? ?? []);
+    Widget statCard(String section, Object? count, String label) {
+      final active = _adminSection == section;
+      final scheme = Theme.of(context).colorScheme;
+      return Card(
+        color: active ? scheme.primaryContainer : null,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: active ? scheme.primary : scheme.outlineVariant, width: active ? 2 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _adminSection = section),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('${count ?? 0}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Text(label, style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -2001,7 +2031,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          if (_can('accounts')) ...[
+          if (_isStaff) ...[
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 1.9,
+              children: [
+                if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات'),
+                statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),
+                statCard('bookings', stats['bookings_count'], 'كل الحجوزات (${stats['pending_bookings'] ?? 0} جديد)'),
+                statCard('reviews', stats['reviews_count'], 'إجمالي التقييمات'),
+                if (_can('team'))
+                  statCard('team', ((_team?['members'] as List<dynamic>?) ?? []).length + ((_team?['invites'] as List<dynamic>?) ?? []).length, 'فريق الإدارة'),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_isStaff && _adminSection == 'photographers') ...[
+            const Text('المصورون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (adminPhotographers.isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا يوجد مصورون حتى الآن.')))
+            else
+              ...adminPhotographers.map((raw) {
+                final p = Map<String, dynamic>.from(raw as Map);
+                return Card(
+                  child: ListTile(
+                    title: Text('${p['name']}'),
+                    subtitle: Text('${p['specialty_label'] ?? p['specialty'] ?? ''} · ${p['city'] ?? ''}${p['verified'] == true ? ' · موثّق' : ''}'),
+                  ),
+                );
+              }),
+            const SizedBox(height: 14),
+          ],
+          if (_isStaff && _adminSection == 'reviews') ...[
+            const Text('مراقبة التقييمات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (adminReviews.isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد تقييمات حتى الآن.')))
+            else
+              ...adminReviews.map((raw) {
+                final r = Map<String, dynamic>.from(raw as Map);
+                return Card(
+                  child: ListTile(
+                    title: Text('${r['author']} — ${r['rating']}★'),
+                    subtitle: Text('${r['photographer_name'] ?? ''} · ${r['comment'] ?? ''}'),
+                  ),
+                );
+              }),
+            const SizedBox(height: 14),
+          ],
+          if (_can('accounts') && (!_isStaff || _adminSection == 'accounts')) ...[
             const SizedBox(height: 8),
             const Text('الحسابات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
@@ -2096,7 +2179,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }),
             const SizedBox(height: 14),
           ],
-          if (_can('team')) ...[
+          if (_can('team') && (!_isStaff || _adminSection == 'team')) ...[
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2146,6 +2229,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }),
             const SizedBox(height: 14),
           ],
+          if (!_isStaff || _adminSection == 'bookings') ...[
           const Text('الحجوزات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           if (bookings.isEmpty)
@@ -2169,6 +2253,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               );
             }),
+          ],
         ],
       ),
     );
