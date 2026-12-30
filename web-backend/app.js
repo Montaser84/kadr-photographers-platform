@@ -118,8 +118,11 @@
     "ملغي": "Cancelled",
     // Directory
     "المصورون في مفضلتك": "Photographers in your favorites",
-    "اكتشف مصورك، قارن الأسعار، واحجز موعدك أونلاين": "Find your photographer, compare prices, and book online",
-    "كل مصور ليه بروفايل، معرض أعمال، قائمة أسعار، رقم موبايل، وتقييمات — تواصل معاه واحجز موعدك بسهولة ومن غير رسوم.": "Every photographer has a profile, portfolio, price list, mobile number and reviews — contact them and book your session easily, with no fees.",
+    "اكتشف": "Find your",
+    "مصورك": "photographer",
+    "وقارن الأسعار واحجز موعدك أونلاين": "then compare prices and book your session online",
+    "كل مصور ليه بروفايل ومعرض أعمال وقائمة أسعار ورقم موبايل وتقييمات. تواصل معاه واحجز موعدك بسهولة": "Every photographer has a profile and a portfolio with price lists and contact details and reviews. Reach out and book your session easily",
+    "ومن غير رسوم.": "with no fees.",
     "مصور مسجل": "Registered photographers",
     "متوسط التقييم": "Average rating",
     "تقييم محفوظ": "Saved reviews",
@@ -828,8 +831,8 @@
       <section class="hero">
         <div class="hero-layout">
           <div>
-            <h1 class="hero-title">${isFav ? "المصورون في مفضلتك" : "اكتشف مصورك، قارن الأسعار، واحجز موعدك أونلاين"}</h1>
-            <p class="hero-desc">كل مصور ليه بروفايل، معرض أعمال، قائمة أسعار، رقم موبايل، وتقييمات — تواصل معاه واحجز موعدك بسهولة ومن غير رسوم.</p>
+            <h1 class="hero-title">${isFav ? "المصورون في مفضلتك" : `اكتشف <span class="hero-accent">مصورك</span> وقارن الأسعار واحجز موعدك أونلاين`}</h1>
+            <p class="hero-desc">كل مصور ليه بروفايل ومعرض أعمال وقائمة أسعار ورقم موبايل وتقييمات. تواصل معاه واحجز موعدك بسهولة <span class="hero-accent">ومن غير رسوم.</span></p>
           </div>
           <div class="hero-stats">
             <div class="stat-item"><span class="stat-value ltr-num">${state.photographers.length}</span><span class="stat-label">مصور مسجل</span></div>

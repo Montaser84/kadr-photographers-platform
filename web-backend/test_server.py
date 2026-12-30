@@ -1369,3 +1369,12 @@ def test_admin_stat_cards_are_the_section_buttons():
                 encoding="utf-8").read()
     assert "statCard('accounts'" in dart and "statCard('team'" in dart
     assert "_adminSection = section" in dart and "إجمالي الحسابات" in dart
+
+
+def test_hero_text_has_no_commas_and_gold_accent():
+    app_js = client.get("/app.js").text
+    assert "اكتشف مصورك،" not in app_js and "كل مصور ليه بروفايل،" not in app_js
+    assert 'اكتشف <span class="hero-accent">مصورك</span> وقارن الأسعار واحجز موعدك أونلاين' in app_js
+    assert "ومن غير رسوم." in app_js and "Find your" in app_js and "with no fees." in app_js
+    css = client.get("/style.css").text
+    assert ".hero-accent" in css and "background-clip: text" in css
