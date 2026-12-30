@@ -494,6 +494,11 @@
   const fillAreaSelect = (selectId, otherId, countryCode, city, current = "") => {
     const sel = document.getElementById(selectId); const other = document.getElementById(otherId);
     if (!sel) return;
+    // Greater Cairo covers the whole metro area: no area box at all.
+    const noArea = city === "القاهرة الكبرى";
+    const field = sel.closest(".form-field");
+    if (field) field.hidden = noArea;
+    if (noArea) { sel.innerHTML = `<option value="" selected></option>`; if (other) { other.hidden = true; other.value = ""; } return; }
     const areas = areasFor(countryCode, city);
     const isOther = current && !areas.includes(current);
     sel.innerHTML = areas.map((a) => `<option value="${esc(a)}" ${a === current ? "selected" : ""}>${esc(a)}</option>`).join("") + `<option value="__other__" ${isOther || !areas.length ? "selected" : ""}>منطقة أخرى…</option>`;
@@ -506,7 +511,7 @@
 
   // Fallback only; the canonical 25-country list comes from /api/settings.
   const FALLBACK_COUNTRIES = [
-    { code: "EG", name: "مصر", dial_code: "20", currency: "EGP", cities: ["القاهرة", "الجيزة", "الإسكندرية", "المنصورة", "شرم الشيخ", "الساحل الشمالي"] },
+    { code: "EG", name: "مصر", dial_code: "20", currency: "EGP", cities: ["القاهرة الكبرى", "القاهرة", "الجيزة", "الإسكندرية", "المنصورة", "شرم الشيخ", "الساحل الشمالي"] },
     { code: "SA", name: "السعودية", dial_code: "966", currency: "SAR", cities: ["الرياض", "جدة", "الدمام"] },
     { code: "AE", name: "الإمارات", dial_code: "971", currency: "AED", cities: ["دبي", "أبوظبي", "الشارقة"] }
   ];

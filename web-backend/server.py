@@ -70,7 +70,7 @@ ALLOWED_CURRENCIES = {
 # Currency rates above are approximate display conversions from the EGP
 # base price (price_egp) and should be refreshed periodically.
 COUNTRIES = [
-    {"code": "EG", "name": "مصر", "dial_code": "20", "currency": "EGP", "cities": ["القاهرة", "الجيزة", "الإسكندرية", "المنصورة", "طنطا", "الزقازيق", "بنها", "بورسعيد", "الإسماعيلية", "أسيوط", "الأقصر", "أسوان", "الغردقة", "شرم الشيخ", "الساحل الشمالي"]},
+    {"code": "EG", "name": "مصر", "dial_code": "20", "currency": "EGP", "cities": ["القاهرة الكبرى", "القاهرة", "الجيزة", "الإسكندرية", "المنصورة", "طنطا", "الزقازيق", "بنها", "بورسعيد", "الإسماعيلية", "أسيوط", "الأقصر", "أسوان", "الغردقة", "شرم الشيخ", "الساحل الشمالي"]},
     {"code": "SA", "name": "السعودية", "dial_code": "966", "currency": "SAR", "cities": ["الرياض", "جدة", "مكة المكرمة", "المدينة المنورة", "الدمام", "الخبر", "الطائف", "تبوك", "أبها"]},
     {"code": "AE", "name": "الإمارات", "dial_code": "971", "currency": "AED", "cities": ["دبي", "أبوظبي", "الشارقة", "عجمان", "رأس الخيمة", "الفجيرة", "العين"]},
     {"code": "QA", "name": "قطر", "dial_code": "974", "currency": "QAR", "cities": ["الدوحة", "الريان", "الوكرة", "الخور", "لوسيل"]},
@@ -1352,7 +1352,7 @@ def register(req: RegisterReq):
                     __import__('json').dumps(specs),
                     country,
                     req.city.strip() or COUNTRY_BY_CODE[country]["cities"][0],
-                    req.area.strip(),
+                    ("" if req.city.strip() == "القاهرة الكبرى" else req.area.strip()),
                     phone_display,
                     phone_raw,
                     req.bio.strip() or f"مصور متخصص في {CATEGORY_LABELS[spec]} — تواصل معي للحجز والاستفسار.",
@@ -1731,7 +1731,7 @@ def create_my_photographer_profile(
                 __import__('json').dumps(specs),
                 country,
                 req.city.strip() or COUNTRY_BY_CODE[country]["cities"][0],
-                req.area.strip(),
+                ("" if req.city.strip() == "القاهرة الكبرى" else req.area.strip()),
                 phone_display,
                 phone_raw,
                 req.bio.strip() or f"مصور متخصص في {CATEGORY_LABELS[spec]} — تواصل معي للحجز والاستفسار.",
@@ -1960,7 +1960,7 @@ def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends
         spec = specs[0]
         country = normalize_country(req.country) if req.country else (row["country"] or DEFAULT_COUNTRY)
         city = req.city or row["city"]
-        area = req.area if req.area is not None else row["area"]
+        area = "" if city == "القاهرة الكبرى" else (req.area if req.area is not None else row["area"])
         phone_display, phone_raw = (row["phone_display"], row["phone_raw"])
         if req.phone:
             phone_display, phone_raw = normalize_phone(req.phone, country)

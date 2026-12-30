@@ -1110,3 +1110,26 @@ def test_multiple_specialties_and_area_dropdown_data():
     dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
                 encoding="utf-8").read()
     assert "FilterChip" in dart and "kAreasByCity" in dart and "منطقة أخرى" in dart
+
+
+def test_greater_cairo_city_has_no_area():
+    countries = {c["code"]: c for c in client.get("/api/countries").json()["countries"]}
+    assert "القاهرة الكبرى" in countries["EG"]["cities"]
+    assert "القاهرة الكبرى" not in countries["EG"]["areas_by_city"]
+    res = client.post("/api/auth/register", json={
+        "name": "مصور القاهرة الكبرى", "email": "greater-cairo@kadr.test",
+        "password": "secret123", "role": "photographer", "phone": "01012345679",
+        "specialty": "weddings", "country": "EG", "city": "القاهرة الكبرى",
+        "area": "مدينة نصر",
+    })
+    assert res.status_code == 200, res.text
+    headers = auth(res.json()["token"])
+    me = client.get("/api/me/photographer", headers=headers).json()["photographer"]
+    assert me["city"] == "القاهرة الكبرى" and me["area"] == ""
+    ids = [p["id"] for p in client.get("/api/photographers", params={"city": "القاهرة الكبرى"}).json()["photographers"]]
+    assert me["id"] in ids
+    app_js = client.get("/app.js").text
+    assert 'city === "القاهرة الكبرى"' in app_js
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "القاهرة الكبرى" in dart and "_city != 'القاهرة الكبرى'" in dart

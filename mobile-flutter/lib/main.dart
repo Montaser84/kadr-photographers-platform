@@ -202,7 +202,7 @@ class CountryOption {
 /// The 22 Arab League states plus Türkiye, Iran and Cyprus.
 /// Mirror of the server's canonical list for offline forms/filters.
 const List<CountryOption> kCountries = [
-  CountryOption(code: 'EG', name: 'مصر', dialCode: '20', currency: 'EGP', cities: ['القاهرة', 'الجيزة', 'الإسكندرية', 'المنصورة', 'طنطا', 'الزقازيق', 'بنها', 'بورسعيد', 'الإسماعيلية', 'أسيوط', 'الأقصر', 'أسوان', 'الغردقة', 'شرم الشيخ', 'الساحل الشمالي']),
+  CountryOption(code: 'EG', name: 'مصر', dialCode: '20', currency: 'EGP', cities: ['القاهرة الكبرى', 'القاهرة', 'الجيزة', 'الإسكندرية', 'المنصورة', 'طنطا', 'الزقازيق', 'بنها', 'بورسعيد', 'الإسماعيلية', 'أسيوط', 'الأقصر', 'أسوان', 'الغردقة', 'شرم الشيخ', 'الساحل الشمالي']),
   CountryOption(code: 'SA', name: 'السعودية', dialCode: '966', currency: 'SAR', cities: ['الرياض', 'جدة', 'مكة المكرمة', 'المدينة المنورة', 'الدمام', 'الخبر', 'الطائف', 'تبوك', 'أبها']),
   CountryOption(code: 'AE', name: 'الإمارات', dialCode: '971', currency: 'AED', cities: ['دبي', 'أبوظبي', 'الشارقة', 'عجمان', 'رأس الخيمة', 'الفجيرة', 'العين']),
   CountryOption(code: 'QA', name: 'قطر', dialCode: '974', currency: 'QAR', cities: ['الدوحة', 'الريان', 'الوكرة', 'الخور', 'لوسيل']),
@@ -1503,7 +1503,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'phone': _phone.text.trim(),
               'specialties': _specialties.toList(),
               'specialty': _specialties.isEmpty ? 'weddings' : _specialties.first,
-              'area': _area == '__other__' ? _areaOther.text.trim() : _area,
+              'area': _city == 'القاهرة الكبرى' ? '' : (_area == '__other__' ? _areaOther.text.trim() : _area),
               'country': _country,
               'city': _city == '__other__'
                   ? (_cityOther.text.trim().isEmpty ? countryByCode(_country).cities.first : _cityOther.text.trim())
@@ -1617,6 +1617,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             const SizedBox(height: 10),
             TextField(controller: _cityOther, decoration: const InputDecoration(labelText: 'اكتب اسم مدينتك', border: OutlineInputBorder())),
           ],
+          if (_city != 'القاهرة الكبرى') ...[
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             initialValue: _area,
@@ -1631,6 +1632,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
           if (_area == '__other__') ...[
             const SizedBox(height: 10),
             TextField(controller: _areaOther, decoration: const InputDecoration(labelText: 'اكتب اسم منطقتك', border: OutlineInputBorder())),
+          ],
           ],
           ],
           const SizedBox(height: 10),
@@ -1802,12 +1804,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             items: [...countryByCode(country).cities.map((c) => DropdownMenuItem(value: c, child: Text(c))), const DropdownMenuItem(value: '__other__', child: Text('مدينة أخرى…'))],
             onChanged: (v) => setLocal(() { city = v ?? countryByCode(country).cities.first; final a = areasFor(country, city); area = a.isEmpty ? '__other__' : a.first; })),
           if (city == '__other__') ...[const SizedBox(height: 10), TextField(controller: cityOther, decoration: const InputDecoration(labelText: 'اكتب اسم مدينتك', border: OutlineInputBorder()))],
+          if (city != 'القاهرة الكبرى') ...[
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(initialValue: area, isExpanded: true,
             decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder()),
             items: [...areasFor(country, city).map((a) => DropdownMenuItem(value: a, child: Text(a))), const DropdownMenuItem(value: '__other__', child: Text('منطقة أخرى…'))],
             onChanged: (v) => setLocal(() => area = v ?? '__other__')),
           if (area == '__other__') ...[const SizedBox(height: 10), TextField(controller: areaOther, decoration: const InputDecoration(labelText: 'اكتب اسم منطقتك', border: OutlineInputBorder()))],
+          ],
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -1820,7 +1824,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               await widget.api.request('/api/me/photographer', method: 'PUT', body: {
                 'specialties': specs.toList(), 'specialty': specs.first, 'country': country,
                 'city': city == '__other__' ? cityOther.text.trim() : city,
-                'area': area == '__other__' ? areaOther.text.trim() : area,
+                'area': city == 'القاهرة الكبرى' ? '' : (area == '__other__' ? areaOther.text.trim() : area),
               });
               if (ctx.mounted) Navigator.pop(ctx);
               await _load(); await widget.onRefreshCatalog();
