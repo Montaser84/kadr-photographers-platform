@@ -123,18 +123,24 @@
       </div>
 
       <form id="register-form" hidden>
-        <div class="form-grid">
-          <div class="form-field">
-            <label for="reg-role">نوع الحساب</label>
-            <select id="reg-role" class="select">
-              <option value="photographer">مصور (مع بروفايل ولوحة تحكم)</option>
-              <option value="client">عميل (حجز وتقييم)</option>
-            </select>
+        <fieldset class="account-type-field">
+          <legend>أنت مين؟ اختر نوع حسابك</legend>
+          <div class="account-type-grid">
+            <label class="account-type-card">
+              <input type="radio" name="reg-role" value="client" checked />
+              <strong>أنا عميل / زائر</strong>
+              <span>أبحث عن مصور وأحجز وأتابع حجوزاتي</span>
+            </label>
+            <label class="account-type-card">
+              <input type="radio" name="reg-role" value="photographer" />
+              <strong>أنا مصور</strong>
+              <span>أنشئ بروفايلي وباقاتي وأستقبل الحجوزات</span>
+            </label>
           </div>
-          <div class="form-field">
-            <label for="reg-name">الاسم الكامل *</label>
-            <input id="reg-name" class="input" required placeholder="مثال: طارق منصور" />
-          </div>
+        </fieldset>
+        <div class="form-field">
+          <label for="reg-name">الاسم الكامل *</label>
+          <input id="reg-name" class="input" required placeholder="مثال: طارق منصور" />
         </div>
         <div class="form-grid">
           <div class="form-field">
@@ -150,7 +156,7 @@
           <label for="reg-phone">رقم الموبايل *</label>
           <input id="reg-phone" class="input ltr-num" required placeholder="+20 1012345678" inputmode="tel" />
         </div>
-        <div id="reg-photographer-fields">
+        <div id="reg-photographer-fields" hidden>
           <div class="form-grid">
             <div class="form-field">
               <label for="reg-spec">التخصص</label>
@@ -181,7 +187,7 @@
             <textarea id="reg-bio" rows="2" class="textarea" placeholder="اكتب نبذة عن أسلوب تصويرك..."></textarea>
           </div>
         </div>
-        <button type="submit" class="btn btn-accent" style="width:100%;">إنشاء الحساب</button>
+        <button type="submit" class="btn btn-accent" id="reg-submit-btn" style="width:100%;">إنشاء حساب عميل</button>
       </form>
     </div>
   </div>

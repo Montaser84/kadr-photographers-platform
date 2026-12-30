@@ -49,9 +49,15 @@
     "كلمة المرور": "Password",
     "كلمة المرور *": "Password *",
     "دخول": "Log in",
-    "نوع الحساب": "Account type",
-    "مصور (مع بروفايل ولوحة تحكم)": "Photographer (with profile and dashboard)",
-    "عميل (حجز وتقييم)": "Client (book and review)",
+    "أنت مين؟ اختر نوع حسابك": "Who are you? Choose your account type",
+    "أنا عميل / زائر": "I am a client / visitor",
+    "أبحث عن مصور وأحجز وأتابع حجوزاتي": "Find a photographer, book and track my bookings",
+    "أنا مصور": "I am a photographer",
+    "أنشئ بروفايلي وباقاتي وأستقبل الحجوزات": "Create my profile and packages and receive bookings",
+    "إنشاء حساب عميل": "Create client account",
+    "إنشاء حساب مصور": "Create photographer account",
+    "اختر نوع الحساب: عميل أو مصور": "Choose an account type: client or photographer",
+    "من فضلك اكتب رقم موبايل صحيح": "Please enter a valid mobile number",
     "الاسم الكامل *": "Full name *",
     "مثال: طارق منصور": "e.g. Tarek Mansour",
     "4 أحرف على الأقل": "At least 4 characters",
@@ -165,7 +171,7 @@
     "مواعيد التوفر": "Availability",
     // Bookings
     "سجّل الدخول لمتابعة حجوزاتك أونلاين": "Log in to track your bookings online",
-    "سجّل حسابًا جديدًا كعميل أو كمصور لمتابعة حجوزاتك.": "Create a new account as a client or photographer to track your bookings.",
+    "سجّل حسابًا جديدًا واختر عميل أو مصور لمتابعة حجوزاتك.": "Create a new account and choose client or photographer to track your bookings.",
     "طلبات الحجز الواردة إليك": "Booking requests sent to you",
     "حجوزاتي": "My bookings",
     "تابع حالة حجوزاتك أول بأول، والنظام يمنع الحجز المزدوج للأيام المؤكدة.": "Track your bookings as they update — double booking is prevented for confirmed days.",
@@ -999,7 +1005,7 @@
         <section class="hero"><h1 class="hero-title">الحجوزات</h1></section>
         <div class="empty-state">
           <h3>سجّل الدخول لمتابعة حجوزاتك أونلاين</h3>
-          <p>سجّل حسابًا جديدًا كعميل أو كمصور لمتابعة حجوزاتك.</p>
+          <p>سجّل حسابًا جديدًا واختر عميل أو مصور لمتابعة حجوزاتك.</p>
           <button type="button" class="btn btn-accent" id="bk-login-btn">تسجيل الدخول</button>
         </div>
       `;
@@ -1524,9 +1530,13 @@
       document.getElementById("reg-city-other").hidden = regCity.value !== "__other__";
     });
 
-    document.getElementById("reg-role").addEventListener("change", (e) => {
-      document.getElementById("reg-photographer-fields").hidden = e.target.value !== "photographer";
-    });
+    const syncRegisterRole = () => {
+      const role = document.querySelector('input[name="reg-role"]:checked')?.value || "client";
+      document.getElementById("reg-photographer-fields").hidden = role !== "photographer";
+      document.getElementById("reg-submit-btn").textContent = role === "photographer" ? "إنشاء حساب مصور" : "إنشاء حساب عميل";
+    };
+    document.querySelectorAll('input[name="reg-role"]').forEach((input) => input.addEventListener("change", syncRegisterRole));
+    syncRegisterRole();
     document.getElementById("auth-tab-login").addEventListener("click", () => {
       document.getElementById("auth-tab-login").classList.add("active");
       document.getElementById("auth-tab-register").classList.remove("active");
@@ -1572,7 +1582,7 @@
         const res = await api("/api/auth/register", {
           method: "POST",
           body: {
-            role: document.getElementById("reg-role").value,
+            role: document.querySelector('input[name="reg-role"]:checked')?.value || "client",
             name: document.getElementById("reg-name").value.trim(),
             email: document.getElementById("reg-email").value.trim(),
             password: document.getElementById("reg-password").value,
@@ -1592,7 +1602,9 @@
         localStorage.setItem(LS_TOKEN, res.token);
         closeModal("auth-modal");
         await loadPhotographers();
+        await loadBookings();
         if (state.user.role === "photographer") { await loadDashboard(); state.view = "dashboard"; }
+        else { state.view = "bookings"; }
         toast("تم إنشاء حسابك بنجاح!");
         render();
       } catch (err) { toast(err.message); }

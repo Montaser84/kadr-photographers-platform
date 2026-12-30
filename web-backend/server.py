@@ -1108,7 +1108,9 @@ def register(req: RegisterReq):
     email = req.email.strip().lower()
     if "@" not in email:
         raise HTTPException(status_code=400, detail="البريد الإلكتروني غير صحيح")
-    role = "photographer" if req.role == "photographer" else "client"
+    if req.role not in ("client", "photographer"):
+        raise HTTPException(status_code=400, detail="اختر نوع الحساب: عميل أو مصور")
+    role = req.role
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     with get_db() as conn:
@@ -1116,9 +1118,9 @@ def register(req: RegisterReq):
             raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")
 
         country = normalize_country(req.country)
-        phone_display, phone_raw = ("010 0000 0000", "201000000000")
-        if req.phone.strip():
-            phone_display, phone_raw = normalize_phone(req.phone, country)
+        if len(re.sub(r"\D", "", req.phone)) < 8:
+            raise HTTPException(status_code=400, detail="من فضلك اكتب رقم موبايل صحيح")
+        phone_display, phone_raw = normalize_phone(req.phone, country)
 
         cur = conn.execute(
             "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",

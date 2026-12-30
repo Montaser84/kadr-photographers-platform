@@ -755,3 +755,73 @@ def test_booking_open_for_new_users_and_guests():
     # Showcase profiles stay closed even though booking is open.
     listed = client.get("/api/photographers").json()["photographers"]
     assert all(p["booking_open"] is True for p in listed if not p["is_showcase"])
+
+
+def test_client_registration_choice_login_booking_and_not_listed():
+    # Registration explicitly chooses client vs photographer. A client
+    # account books and tracks bookings without appearing as a photographer.
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "عميلة التسجيل",
+            "email": "choice-client@example.com",
+            "password": "secret123",
+            "role": "client",
+            "phone": "01077778888",
+        },
+    )
+    assert res.status_code == 200, res.text
+    user = res.json()["user"]
+    assert user["role"] == "client"
+    assert user["photographer_id"] is None
+    listed = client.get("/api/photographers").json()["photographers"]
+    assert all(p["name"] != "عميلة التسجيل" for p in listed)
+
+    token = login("choice-client@example.com", "secret123")
+    me = client.get("/api/auth/me", headers=auth(token)).json()["user"]
+    assert me["role"] == "client" and me["photographer_id"] is None
+
+    pkg = youssef_package()
+    res = client.post(
+        "/api/bookings",
+        json={
+            "photographer_id": "youssef-mansoury",
+            "package_id": pkg["id"],
+            "package_name": pkg["name"],
+            "price_egp": pkg["price_egp"],
+            "client_name": "عميلة التسجيل",
+            "client_phone": "01077778888",
+            "booking_date": future(55),
+        },
+        headers=auth(token),
+    )
+    assert res.status_code == 200, res.text
+    booking_id = res.json()["booking"]["id"]
+    mine = client.get("/api/bookings", headers=auth(token)).json()["bookings"]
+    assert any(b["id"] == booking_id for b in mine)
+
+    # The choice is required and validated; phone is required for both.
+    bad_role = client.post(
+        "/api/auth/register",
+        json={"name": "بدون نوع", "email": "no-role@example.com", "password": "secret123",
+              "role": "visitor", "phone": "01077778889"},
+    )
+    assert bad_role.status_code == 400
+    no_phone = client.post(
+        "/api/auth/register",
+        json={"name": "بدون موبايل", "email": "no-phone@example.com", "password": "secret123",
+              "role": "client", "phone": ""},
+    )
+    assert no_phone.status_code == 400
+
+    # Clear client/photographer choice exists in web (AR/EN) and app UI.
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    index = (root / "web-backend/index.html").read_text()
+    app_js = (root / "web-backend/app.js").read_text()
+    dart = (root / "mobile-flutter/lib/main.dart").read_text()
+    for text in ("أنا عميل / زائر", "أنا مصور"):
+        assert text in index and text in dart
+    assert "I am a client / visitor" in app_js
+    assert "I am a photographer" in app_js
+    assert "'role': _role" in dart

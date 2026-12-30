@@ -303,6 +303,13 @@ a { color: inherit; text-decoration: none; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 11px; }
 .form-field label { font-size: 0.84rem; font-weight: 700; color: var(--text-secondary); }
+.account-type-field { border: 0; padding: 0; margin: 0 0 14px; }
+.account-type-field legend { font-weight: 800; margin-bottom: 8px; }
+.account-type-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.account-type-card { display: flex; flex-direction: column; gap: 4px; padding: 13px; border: 1px solid var(--border-strong); border-radius: 14px; cursor: pointer; background: var(--surface); }
+.account-type-card span { color: var(--text-secondary); font-size: 0.84rem; line-height: 1.5; }
+.account-type-card:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.account-type-card input { accent-color: var(--accent); }
 .demo-box { padding: 11px 13px; border-radius: 12px; background: var(--surface-subtle); margin-bottom: 14px; font-size: 0.82rem; display: flex; flex-direction: column; gap: 7px; }
 
 .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(10,10,9,0.94); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px; gap: 12px; }

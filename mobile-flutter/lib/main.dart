@@ -1462,6 +1462,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
   String _specialty = 'weddings';
   bool _busy = false;
   bool _registerMode = false;
+  String _role = 'client';
 
   @override
   void dispose() {
@@ -1481,7 +1482,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'name': _name.text.trim(),
               'email': _email.text.trim(),
               'password': _pass.text,
-              'role': 'photographer',
+              'role': _role,
               'phone': _phone.text.trim(),
               'specialty': _specialty,
               'country': _country,
@@ -1497,7 +1498,9 @@ class _LoginPromptViewState extends State<LoginPromptView> {
       await widget.onLoggedIn(Map<String, dynamic>.from(res['user'] as Map));
       if (_registerMode && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم إنشاء حساب المصور! علامة التوثيق يمنحها مدير المنصة بعد مراجعة حسابك.')),
+          SnackBar(content: Text(_role == 'photographer'
+              ? 'تم إنشاء حساب المصور! علامة التوثيق يمنحها مدير المنصة بعد مراجعة حسابك.'
+              : 'تم إنشاء حساب العميل! تقدر تحجز وتتابع حجوزاتك من حسابك.')),
         );
       }
     } catch (e) {
@@ -1516,18 +1519,43 @@ class _LoginPromptViewState extends State<LoginPromptView> {
       children: [
         const SizedBox(height: 24),
         Text(
-          _registerMode ? 'إنشاء حساب مصور جديد' : 'تسجيل الدخول إلى المنصة',
+          _registerMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول إلى المنصة',
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 16),
         if (_registerMode) ...[
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المصور / الاستوديو', border: OutlineInputBorder())),
+          const Text('أنت مين؟ اختر نوع حسابك', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'client', icon: Icon(Icons.person_outline), label: Text('أنا عميل / زائر')),
+              ButtonSegment(value: 'photographer', icon: Icon(Icons.camera_alt_outlined), label: Text('أنا مصور')),
+            ],
+            selected: {_role},
+            onSelectionChanged: (values) => setState(() => _role = values.first),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _role == 'photographer'
+                ? 'حساب مصور: بروفايل وباقات واستقبال حجوزات.'
+                : 'حساب عميل: بحث وحجز ومتابعة حجوزاتك، من غير ما تظهر كمصور.',
+            style: const TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _name,
+            decoration: InputDecoration(
+              labelText: _role == 'photographer' ? 'اسم المصور / الاستوديو' : 'الاسم الكامل',
+              border: const OutlineInputBorder(),
+            ),
+          ),
           const SizedBox(height: 10),
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(labelText: 'رقم الموبايل (+${countryByCode(_country).dialCode} …)', border: const OutlineInputBorder()),
           ),
+          if (_role == 'photographer') ...[
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             initialValue: _specialty,
@@ -1566,6 +1594,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             const SizedBox(height: 10),
             TextField(controller: _cityOther, decoration: const InputDecoration(labelText: 'اكتب اسم مدينتك', border: OutlineInputBorder())),
           ],
+          ],
           const SizedBox(height: 10),
         ],
         TextField(
@@ -1582,7 +1611,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             onPressed: _busy ? null : _submit,
             child: Text(_busy
                 ? 'جاري التنفيذ...'
-                : (_registerMode ? 'إنشاء حساب المصور' : 'دخول')),
+                : (_registerMode ? (_role == 'photographer' ? 'إنشاء حساب مصور' : 'إنشاء حساب عميل') : 'دخول')),
           ),
         ),
         const SizedBox(height: 8),
@@ -1590,7 +1619,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
           onPressed: _busy ? null : () => setState(() => _registerMode = !_registerMode),
           child: Text(_registerMode
               ? 'عندك حساب بالفعل؟ سجّل الدخول'
-              : 'مصور جديد؟ أنشئ حساب مصور مجانًا'),
+              : 'جديد على كادر؟ أنشئ حسابك كعميل أو مصور مجانًا'),
         ),
       ],
     );
