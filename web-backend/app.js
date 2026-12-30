@@ -208,6 +208,9 @@
 
   function renderCard(p) {
     const faved = state.favorites.has(p.id);
+    // Showcase profiles show contact buttons only when a real number is
+    // configured on the server (KADR_SHOWCASE_PHONE); badge stays either way.
+    const hasPhone = Boolean(p.phone_raw);
     const wa = encodeURIComponent(`أهلاً ${p.name}، شفت شغلك وأسعارك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
     return `
       <article class="photographer-card">
@@ -232,15 +235,15 @@
               <span class="price-label">الأسعار تبدأ من</span>
               <span class="price-value">${fmtPriceHtml(p.min_price_egp)}</span>
             </div>
-            ${p.is_showcase
-              ? `<span class="phone-mini">${ICONS.phone}<span>التواصل عبر المنصة قريباً</span></span>`
-              : `<a href="tel:+${esc(p.phone_raw)}" class="phone-mini ltr-num">${ICONS.phone}<span>${esc(p.phone_display)}</span></a>`}
+            ${hasPhone
+              ? `<a href="tel:+${esc(p.phone_raw)}" class="phone-mini ltr-num">${ICONS.phone}<span>${esc(p.phone_display)}</span></a>`
+              : `<span class="phone-mini">${ICONS.phone}<span>التواصل عبر المنصة قريباً</span></span>`}
           </div>
           <div class="card-footer">
             <button type="button" class="btn btn-primary btn-sm" data-open-profile="${esc(p.id)}">البروفايل والأسعار</button>
-            ${p.is_showcase ? "" : `
+            ${hasPhone ? `
             <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" aria-label="واتساب">${ICONS.whatsapp}</a>
-            <button type="button" class="btn btn-outline btn-sm" data-copy-phone="${esc(p.phone_display)}" aria-label="نسخ">${ICONS.copy}</button>`}
+            <button type="button" class="btn btn-outline btn-sm" data-copy-phone="${esc(p.phone_display)}" aria-label="نسخ">${ICONS.copy}</button>` : ""}
           </div>
         </div>
       </article>
@@ -318,6 +321,7 @@
 
   function renderProfile(p) {
     const faved = state.favorites.has(p.id);
+    const hasPhone = Boolean(p.phone_raw);
     const wa = encodeURIComponent(`أهلاً ${p.name}، شفت بروفايلك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
     const counts = [5, 4, 3, 2, 1].map((s) => ({ s, c: p.reviews.filter((r) => Math.round(r.rating) === s).length }));
     const busyDates = (p.availability || []).filter((a) => a.status !== "available");
@@ -435,7 +439,7 @@
               </div>
               <div class="big-rating ltr-num">${Number(p.rating).toFixed(1)}</div>
             </div>
-            ${p.is_showcase ? `
+            ${!hasPhone ? `
             <div class="phone-box">
               <div><span class="phone-box-label">التواصل</span><span class="phone-box-value">عبر المنصة قريباً — بروفايل عرض مبدئي</span></div>
             </div>` : `

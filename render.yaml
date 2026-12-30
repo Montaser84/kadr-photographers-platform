@@ -20,7 +20,11 @@ services:
       - key: KADR_DISABLE_DEMO_ACCOUNTS
         value: "1"
       # Optional temporary showcase photographer profiles (no logins,
-      # no real phone numbers, booking disabled). Set to 1 in the
-      # dashboard to enable; leave unset/0 to keep the directory clean.
+      # booking disabled). Set to 1 in the dashboard to enable; leave
+      # unset/0 to keep the directory clean.
       - key: KADR_SEED_SHOWCASE
+        sync: false
+      # Optional contact number shown on showcase profiles. Entered in
+      # the dashboard only (sync: false), never committed to git.
+      - key: KADR_SHOWCASE_PHONE
         sync: false

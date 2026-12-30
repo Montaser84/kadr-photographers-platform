@@ -164,6 +164,7 @@ import pytest  # noqa: E402
 _ENV_VARS = (
     "KADR_SEED_DEMO",
     "KADR_SEED_SHOWCASE",
+    "KADR_SHOWCASE_PHONE",
     "KADR_ADMIN_EMAIL",
     "KADR_ADMIN_PASSWORD",
     "KADR_ADMIN_NAME",
@@ -325,3 +326,78 @@ def test_showcase_seed_is_idempotent_and_preserves_edits(fresh_db):
 def test_showcase_not_seeded_by_default(fresh_db):
     server.init_db()
     assert client.get("/api/photographers").json()["photographers"] == []
+
+
+# Obviously-fake sequential number, used only to exercise the env plumbing.
+FAKE_SHOWCASE_PHONE = "01012345678"
+
+
+def test_showcase_phone_env_updates_existing_profiles(fresh_db):
+    # Showcase was seeded earlier with no number (production state today).
+    fresh_db.setenv("KADR_SEED_SHOWCASE", "1")
+    server.init_db()
+    assert all(
+        p["phone_raw"] == ""
+        for p in client.get("/api/photographers").json()["photographers"]
+    )
+    # Simulate an admin edit that must survive the phone sync.
+    with server.get_db() as conn:
+        conn.execute(
+            "UPDATE photographers SET name = 'اسم معدل' WHERE id = 'youssef-mansoury'"
+        )
+
+    # Owner sets the contact number in the server env and redeploys.
+    fresh_db.setenv("KADR_SHOWCASE_PHONE", FAKE_SHOWCASE_PHONE)
+    server.init_db()
+    photographers = client.get("/api/photographers").json()["photographers"]
+    assert len(photographers) == 6  # updated in place, never duplicated
+    for p in photographers:
+        assert p["is_showcase"] is True
+        assert p["phone_raw"] == "201012345678"
+        assert p["phone_display"] == "010 1234 5678"
+        assert "التواصل على الرقم الموضح" in p["bio"]
+    edited = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    assert edited["name"] == "اسم معدل"
+    assert len(edited["packages"]) == 3
+    assert len(edited["portfolio"]) == 4
+    # Booking stays refused even with a contact number configured.
+    res = client.post(
+        "/api/bookings",
+        json={
+            "photographer_id": "youssef-mansoury",
+            "package_id": edited["packages"][0]["id"],
+            "package_name": edited["packages"][0]["name"],
+            "price_egp": edited["packages"][0]["price_egp"],
+            "client_name": "زائر",
+            "client_phone": "01055551234",
+            "booking_date": future(),
+        },
+    )
+    assert res.status_code == 400
+
+
+def test_showcase_phone_unset_keeps_profiles_numberless(fresh_db):
+    fresh_db.setenv("KADR_SEED_SHOWCASE", "1")
+    fresh_db.setenv("KADR_SHOWCASE_PHONE", "+20 101 234 5678")
+    server.init_db()
+    assert all(
+        p["phone_raw"] == "201012345678"
+        for p in client.get("/api/photographers").json()["photographers"]
+    )
+
+    # Removing the env var and redeploying takes the number back off.
+    fresh_db.delenv("KADR_SHOWCASE_PHONE")
+    server.init_db()
+    photographers = client.get("/api/photographers").json()["photographers"]
+    assert len(photographers) == 6
+    for p in photographers:
+        assert p["phone_raw"] == ""
+        assert p["phone_display"] == "التواصل عبر المنصة قريباً"
+        assert "الحجز والتواصل غير متاحين بعد" in p["bio"]
+
+
+def test_showcase_phone_invalid_value_fails_loudly(fresh_db):
+    fresh_db.setenv("KADR_SEED_SHOWCASE", "1")
+    fresh_db.setenv("KADR_SHOWCASE_PHONE", "12345")
+    with pytest.raises(RuntimeError):
+        server.init_db()

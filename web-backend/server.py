@@ -108,6 +108,69 @@ def demo_mode_enabled() -> bool:
     return env_flag("KADR_SEED_DEMO") and not env_flag("KADR_DISABLE_DEMO_ACCOUNTS")
 
 
+SHOWCASE_NO_PHONE_DISPLAY = "التواصل عبر المنصة قريباً"
+# Exact phrases seeded into showcase bios; swapped when a contact number
+# is configured so the bio never contradicts the contact buttons.
+SHOWCASE_BIO_NO_CONTACT = "الحجز والتواصل غير متاحين بعد"
+SHOWCASE_BIO_WITH_CONTACT = "الحجز غير متاح بعد، والتواصل على الرقم الموضح"
+
+
+def normalize_showcase_phone(raw_value: str) -> tuple[str, str]:
+    """Validate an Egyptian mobile number; return (display, intl digits).
+
+    Accepts local (01xxxxxxxxx), +20/0020/20-prefixed forms, with spaces
+    or dashes. Raises RuntimeError on anything else so a typo in the
+    hosting env vars fails loudly instead of publishing a wrong number.
+    The value itself is never echoed in the error.
+    """
+    digits = re.sub(r"[\s\-()]", "", raw_value.strip())
+    if digits.startswith("+"):
+        digits = digits[1:]
+    if digits.startswith("0020"):
+        digits = "0" + digits[4:]
+    elif digits.startswith("20") and len(digits) == 12:
+        digits = "0" + digits[2:]
+    if not re.fullmatch(r"01[0125]\d{8}", digits):
+        raise RuntimeError(
+            "KADR_SHOWCASE_PHONE is not a valid Egyptian mobile number "
+            "(expected 01xxxxxxxxx or +20 1xxxxxxxxx); fix or unset it."
+        )
+    display = f"{digits[:3]} {digits[3:7]} {digits[7:]}"
+    return display, "20" + digits[1:]
+
+
+def apply_showcase_phone(conn: sqlite3.Connection):
+    """Sync showcase profiles' contact number with KADR_SHOWCASE_PHONE.
+
+    The env var is the single source of truth for the showcase number and
+    lives only on the server, never in git. When set, every showcase
+    profile (freshly seeded or pre-existing) shows that number; when
+    unset, showcase profiles carry no number. Only the phone fields (and
+    the seeded contact phrase in the bio) are touched — other admin
+    edits, packages and bookings are preserved, and nothing is reseeded.
+    """
+    raw_value = os.environ.get("KADR_SHOWCASE_PHONE", "").strip()
+    if raw_value:
+        display, intl = normalize_showcase_phone(raw_value)
+        conn.execute(
+            "UPDATE photographers SET phone_display = ?, phone_raw = ? WHERE is_showcase = 1",
+            (display, intl),
+        )
+        conn.execute(
+            "UPDATE photographers SET bio = REPLACE(bio, ?, ?) WHERE is_showcase = 1",
+            (SHOWCASE_BIO_NO_CONTACT, SHOWCASE_BIO_WITH_CONTACT),
+        )
+    else:
+        conn.execute(
+            "UPDATE photographers SET phone_display = ?, phone_raw = '' WHERE is_showcase = 1",
+            (SHOWCASE_NO_PHONE_DISPLAY,),
+        )
+        conn.execute(
+            "UPDATE photographers SET bio = REPLACE(bio, ?, ?) WHERE is_showcase = 1",
+            (SHOWCASE_BIO_WITH_CONTACT, SHOWCASE_BIO_NO_CONTACT),
+        )
+
+
 def ensure_demo_admin(conn: sqlite3.Connection):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     conn.execute(
@@ -342,11 +405,16 @@ def init_db():
 
         # Showcase profiles are separate from demo mode: sample photographer
         # profiles/packages/portfolio only — no login accounts, no known
-        # passwords, no real phone numbers, booking disabled (see
-        # seed_data(showcase=True)). Safe for a fresh production launch
-        # until real photographers join. Idempotent per photographer.
+        # passwords, booking disabled (see seed_data(showcase=True)). Safe
+        # for a fresh production launch until real photographers join.
+        # Idempotent per photographer.
         if env_flag("KADR_SEED_SHOWCASE"):
             seed_data(conn, showcase=True)
+
+        # Optional contact number for showcase profiles, from the server
+        # environment only (KADR_SHOWCASE_PHONE). Applied after seeding so
+        # both new and pre-existing showcase profiles are updated in place.
+        apply_showcase_phone(conn)
 
         # Real admin from environment (create/update/rotate), then the
         # explicit demo-account kill switch for pre-existing databases.
@@ -364,9 +432,11 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
     showcase=False (demo mode, local only): also creates demo login
     accounts, reviews, busy dates and a sample booking.
     showcase=True (KADR_SEED_SHOWCASE=1): profiles/packages/portfolio
-    only — no user accounts at all, no real phone numbers, not verified,
-    bio clearly marked as a temporary showcase, and bookings/reviews are
-    rejected for these profiles. Existing photographers (by id) are left
+    only — no user accounts at all, not verified, bio clearly marked as a
+    temporary showcase, and bookings/reviews are rejected for these
+    profiles. Seeded with no phone number; apply_showcase_phone() then
+    stamps the optional KADR_SHOWCASE_PHONE env number on them. Existing
+    photographers (by id) are left
     completely untouched, so re-running never duplicates or overwrites
     admin edits/bookings.
     """
@@ -602,8 +672,9 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
                 CATEGORY_LABELS[p["specialty"]],
                 p["city"],
                 p["area"],
-                # Showcase profiles must not publish a real-looking number.
-                "التواصل عبر المنصة قريباً" if showcase else p["phone_display"],
+                # Showcase profiles seed with no number; the optional
+                # KADR_SHOWCASE_PHONE env value is applied afterwards.
+                SHOWCASE_NO_PHONE_DISPLAY if showcase else p["phone_display"],
                 "" if showcase else p["phone_raw"],
                 p["years_exp"],
                 p["shoots_completed"],
