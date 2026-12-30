@@ -1139,3 +1139,23 @@ def test_greater_cairo_city_has_no_area():
     dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
                 encoding="utf-8").read()
     assert "القاهرة الكبرى" in dart and "_city != 'القاهرة الكبرى'" in dart
+
+
+def test_dark_mode_choice_is_persisted():
+    # Website: choice saved in localStorage and applied before first paint.
+    index = client.get("/").text
+    assert 'localStorage.getItem("kadr_dark_v2")==="dark"' in index
+    assert index.index("kadr_dark_v2") < index.index("style.css")
+    app_js = client.get("/app.js").text
+    assert 'localStorage.setItem(LS_THEME_MODE, dark ? "dark" : "light")' in app_js
+    # App: durable SharedPreferences (not temp/cache), read before runApp,
+    # written on every toggle.
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "shared_preferences" in dart and "kadr_dark_mode" in dart
+    assert "initialDarkMode: cfg['dark_mode'] == true" in dart
+    assert "LocalConfigStore.save(darkMode: dark)" in dart
+    assert "Directory.systemTemp" not in dart.split("One-time migration")[0].split("class LocalConfigStore")[1]
+    pubspec = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "pubspec.yaml"),
+                   encoding="utf-8").read()
+    assert "shared_preferences:" in pubspec

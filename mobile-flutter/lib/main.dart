@@ -3,14 +3,19 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
   defaultValue: 'https://kadrplatform.pythonanywhere.com',
 );
 
-void main() {
-  runApp(const KadrApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Read the saved appearance before the first frame so a dark-mode user
+  // never sees a white flash (or a reset) after closing the app.
+  final cfg = await LocalConfigStore.load();
+  runApp(KadrApp(initialDarkMode: cfg['dark_mode'] == true));
 }
 
 /// Original Kadr brand mark: a golden photography frame with thick
@@ -293,36 +298,61 @@ class VerifiedBadge extends StatelessWidget {
 bool isVerified(Map<String, dynamic> p) => p['verified'] == true;
 bool isShowcase(Map<String, dynamic> p) => p['is_showcase'] == true;
 
+/// Durable on-device settings (SharedPreferences), NOT the temp/cache
+/// directory: clearing the app cache or closing the app must not reset
+/// the dark-mode choice, the session token, or the server link.
 class LocalConfigStore {
-  static File get _file {
-    return File('${Directory.systemTemp.path}${Platform.pathSeparator}kadr_mobile_config.json');
-  }
+  static const _kBaseUrl = 'kadr_base_url';
+  static const _kToken = 'kadr_token';
+  static const _kDarkMode = 'kadr_dark_mode';
 
   static Future<Map<String, dynamic>> load() async {
     try {
-      final f = _file;
-      if (await f.exists()) {
-        final txt = await f.readAsString();
-        if (txt.isNotEmpty) {
-          return Map<String, dynamic>.from(jsonDecode(txt) as Map);
-        }
+      final prefs = await SharedPreferences.getInstance();
+      final out = <String, dynamic>{};
+      final baseUrl = prefs.getString(_kBaseUrl);
+      if (baseUrl != null) out['base_url'] = baseUrl;
+      final token = prefs.getString(_kToken);
+      if (token != null) out['token'] = token;
+      out['dark_mode'] = prefs.getBool(_kDarkMode) ?? false;
+      if (out.length <= 1) {
+        // One-time migration from the old temp-file store.
+        try {
+          final f = File(
+              '${Directory.systemTemp.path}${Platform.pathSeparator}kadr_mobile_config.json');
+          if (await f.exists()) {
+            final txt = await f.readAsString();
+            if (txt.isNotEmpty) {
+              final legacy = Map<String, dynamic>.from(jsonDecode(txt) as Map);
+              if (legacy['base_url'] is String) {
+                out['base_url'] = legacy['base_url'];
+                await prefs.setString(_kBaseUrl, legacy['base_url'] as String);
+              }
+              if (legacy['token'] is String) {
+                out['token'] = legacy['token'];
+                await prefs.setString(_kToken, legacy['token'] as String);
+              }
+            }
+          }
+        } catch (_) {}
       }
+      return out;
     } catch (_) {}
-    return <String, dynamic>{};
+    return <String, dynamic>{'dark_mode': false};
   }
 
-  static Future<void> save({String? baseUrl, String? token}) async {
+  static Future<void> save({String? baseUrl, String? token, bool? darkMode}) async {
     try {
-      final existing = await load();
-      if (baseUrl != null) existing['base_url'] = baseUrl;
+      final prefs = await SharedPreferences.getInstance();
+      if (baseUrl != null) await prefs.setString(_kBaseUrl, baseUrl);
       if (token != null) {
         if (token.isEmpty) {
-          existing.remove('token');
+          await prefs.remove(_kToken);
         } else {
-          existing['token'] = token;
+          await prefs.setString(_kToken, token);
         }
       }
-      await _file.writeAsString(jsonEncode(existing));
+      if (darkMode != null) await prefs.setBool(_kDarkMode, darkMode);
     } catch (_) {}
   }
 }
@@ -371,7 +401,8 @@ class ApiClient {
 }
 
 class KadrApp extends StatefulWidget {
-  const KadrApp({super.key});
+  final bool initialDarkMode;
+  const KadrApp({super.key, this.initialDarkMode = false});
 
   @override
   State<KadrApp> createState() => _KadrAppState();
@@ -384,6 +415,12 @@ class _KadrAppState extends State<KadrApp> {
   String themeId = 'bronze';
   bool darkMode = false;
   Map<String, dynamic>? currentUser;
+
+  @override
+  void initState() {
+    super.initState();
+    darkMode = widget.initialDarkMode;
+  }
 
   String formatPrice(int egp) {
     final curr = kCurrencies[currencyCode] ?? kCurrencies['EGP']!;
@@ -430,7 +467,10 @@ class _KadrAppState extends State<KadrApp> {
             if (brand != null && brand.isNotEmpty) brandName = brand;
             if (currency != null) currencyCode = currency;
             if (theme != null) themeId = theme;
-            if (dark != null) darkMode = dark;
+            if (dark != null) {
+              darkMode = dark;
+              LocalConfigStore.save(darkMode: dark);
+            }
           });
         },
         onUserChanged: (user) => setState(() => currentUser = user),
