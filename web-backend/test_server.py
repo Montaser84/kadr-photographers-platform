@@ -163,6 +163,7 @@ import pytest  # noqa: E402
 
 _ENV_VARS = (
     "KADR_SEED_DEMO",
+    "KADR_SEED_SHOWCASE",
     "KADR_ADMIN_EMAIL",
     "KADR_ADMIN_PASSWORD",
     "KADR_ADMIN_NAME",
@@ -258,3 +259,69 @@ def test_disable_keeps_sole_demo_admin_to_avoid_lockout(fresh_db):
     # env admin exists, so the owner is never locked out.
     assert try_login("client@kadr.demo", "123456").status_code == 401
     assert try_login("admin@kadr.demo", "admin123").status_code == 200
+
+
+# --- Showcase profiles (KADR_SEED_SHOWCASE): content without logins ---
+
+def test_showcase_seed_creates_profiles_without_logins(fresh_db):
+    fresh_db.setenv("KADR_SEED_SHOWCASE", "1")
+    server.init_db()
+    photographers = client.get("/api/photographers").json()["photographers"]
+    assert len(photographers) == 6
+    for p in photographers:
+        assert p["is_showcase"] is True
+        assert p["verified"] is False
+        assert p["user_id"] is None
+        assert p["phone_raw"] == ""
+        assert "عرض مبدئي" in p["bio"]
+        assert p["review_count"] == 0
+        assert p["rating"] == 0
+    # No demo login accounts were created alongside the showcase.
+    assert client.get("/api/settings").json()["demo_mode"] is False
+    assert try_login("admin@kadr.demo", "admin123").status_code == 401
+    assert try_login("youssef@kadr.demo", "123456").status_code == 401
+    assert try_login("client@kadr.demo", "123456").status_code == 401
+    # Packages and portfolio are seeded; booking/review are refused.
+    detail = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    assert len(detail["packages"]) == 3
+    assert len(detail["portfolio"]) == 4
+    res = client.post(
+        "/api/bookings",
+        json={
+            "photographer_id": "youssef-mansoury",
+            "package_id": detail["packages"][0]["id"],
+            "package_name": detail["packages"][0]["name"],
+            "price_egp": detail["packages"][0]["price_egp"],
+            "client_name": "زائر",
+            "client_phone": "01055551234",
+            "booking_date": future(),
+        },
+    )
+    assert res.status_code == 400
+    res = client.post(
+        "/api/photographers/youssef-mansoury/reviews",
+        json={"author": "زائر", "rating": 5, "comment": "رائع"},
+    )
+    assert res.status_code == 400
+
+
+def test_showcase_seed_is_idempotent_and_preserves_edits(fresh_db):
+    fresh_db.setenv("KADR_SEED_SHOWCASE", "1")
+    server.init_db()
+    # Simulate an admin edit, then re-run startup seeding.
+    with server.get_db() as conn:
+        conn.execute(
+            "UPDATE photographers SET name = 'اسم معدل' WHERE id = 'youssef-mansoury'"
+        )
+    server.init_db()
+    photographers = client.get("/api/photographers").json()["photographers"]
+    assert len(photographers) == 6
+    edited = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    assert edited["name"] == "اسم معدل"
+    assert len(edited["packages"]) == 3
+    assert len(edited["portfolio"]) == 4
+
+
+def test_showcase_not_seeded_by_default(fresh_db):
+    server.init_db()
+    assert client.get("/api/photographers").json()["photographers"] == []

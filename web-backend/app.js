@@ -214,7 +214,7 @@
         <div class="card-media" data-open-profile="${esc(p.id)}">
           <img src="${esc(p.cover)}" alt="${esc(p.name)}" loading="lazy" />
           <div class="media-overlay-top">
-            <span class="media-tag">${esc(p.specialty_label)}</span>
+            <span class="media-tag">${esc(p.specialty_label)}${p.is_showcase ? " · عرض مبدئي" : ""}</span>
             <button type="button" class="fav-btn ${faved ? "active" : ""}" data-toggle-fav="${esc(p.id)}" aria-label="حفظ">${ICONS.heart(faved)}</button>
           </div>
         </div>
@@ -232,12 +232,15 @@
               <span class="price-label">الأسعار تبدأ من</span>
               <span class="price-value">${fmtPriceHtml(p.min_price_egp)}</span>
             </div>
-            <a href="tel:+${esc(p.phone_raw)}" class="phone-mini ltr-num">${ICONS.phone}<span>${esc(p.phone_display)}</span></a>
+            ${p.is_showcase
+              ? `<span class="phone-mini">${ICONS.phone}<span>التواصل عبر المنصة قريباً</span></span>`
+              : `<a href="tel:+${esc(p.phone_raw)}" class="phone-mini ltr-num">${ICONS.phone}<span>${esc(p.phone_display)}</span></a>`}
           </div>
           <div class="card-footer">
             <button type="button" class="btn btn-primary btn-sm" data-open-profile="${esc(p.id)}">البروفايل والأسعار</button>
+            ${p.is_showcase ? "" : `
             <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" aria-label="واتساب">${ICONS.whatsapp}</a>
-            <button type="button" class="btn btn-outline btn-sm" data-copy-phone="${esc(p.phone_display)}" aria-label="نسخ">${ICONS.copy}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-copy-phone="${esc(p.phone_display)}" aria-label="نسخ">${ICONS.copy}</button>`}
           </div>
         </div>
       </article>
@@ -338,7 +341,9 @@
             <h3 style="margin:0;">${esc(pk.name)}</h3>
             <div class="price-amount">${fmtPriceHtml(pk.price_egp)} <small>· ${esc(pk.duration)}</small></div>
             <ul class="price-features">${(pk.features || []).map((f) => `<li>${ICONS.check}<span>${esc(f)}</span></li>`).join("")}</ul>
-            <button type="button" class="btn ${pk.featured ? "btn-accent" : "btn-primary"}" data-book-pkg="${i}">احجز هذه الباقة</button>
+            ${p.is_showcase
+              ? `<button type="button" class="btn btn-outline" disabled>الحجز غير متاح — عرض مبدئي</button>`
+              : `<button type="button" class="btn ${pk.featured ? "btn-accent" : "btn-primary"}" data-book-pkg="${i}">احجز هذه الباقة</button>`}
           </article>
         `).join("")}
       </div>
@@ -409,7 +414,7 @@
             <div class="profile-info">
               <div class="profile-title-row">
                 <h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h1>
-                <span class="profile-specialty">${esc(p.specialty_label)}</span>
+                <span class="profile-specialty">${esc(p.specialty_label)}${p.is_showcase ? " · بروفايل عرض مبدئي مؤقت" : ""}</span>
               </div>
               <div class="profile-meta-list">
                 <span class="profile-meta-item">${ICONS.pin}${esc(p.city)}${p.area ? " — " + esc(p.area) : ""}</span>
@@ -430,6 +435,10 @@
               </div>
               <div class="big-rating ltr-num">${Number(p.rating).toFixed(1)}</div>
             </div>
+            ${p.is_showcase ? `
+            <div class="phone-box">
+              <div><span class="phone-box-label">التواصل</span><span class="phone-box-value">عبر المنصة قريباً — بروفايل عرض مبدئي</span></div>
+            </div>` : `
             <div class="phone-box">
               <div><span class="phone-box-label">رقم الموبايل</span><span class="phone-box-value ltr-num">${esc(p.phone_display)}</span></div>
               <button type="button" class="icon-btn" data-copy-phone="${esc(p.phone_display)}">${ICONS.copy}</button>
@@ -437,7 +446,7 @@
             <div class="contact-actions">
               <a href="tel:+${esc(p.phone_raw)}" class="btn btn-primary">${ICONS.phone}<span>اتصال</span></a>
               <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp">${ICONS.whatsapp}<span>واتساب</span></a>
-            </div>
+            </div>`}
             <div class="quick-facts">
               <div class="fact-cell"><strong>${fmtPriceHtml(p.min_price_egp)}</strong><span>يبدأ السعر</span></div>
               <div class="fact-cell"><strong class="ltr-num">+${p.shoots_completed}</strong><span>جلسة منفّذة</span></div>

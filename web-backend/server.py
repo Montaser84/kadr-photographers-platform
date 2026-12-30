@@ -242,6 +242,7 @@ def init_db():
                 shoots_completed INTEGER DEFAULT 0,
                 response_time TEXT DEFAULT 'خلال ساعة',
                 verified INTEGER DEFAULT 0,
+                is_showcase INTEGER DEFAULT 0,
                 bio TEXT DEFAULT '',
                 gear TEXT DEFAULT '',
                 cover_url TEXT NOT NULL,
@@ -316,6 +317,11 @@ def init_db():
             """
         )
 
+        # Migration for databases created before showcase profiles existed.
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(photographers)").fetchall()]
+        if "is_showcase" not in cols:
+            conn.execute("ALTER TABLE photographers ADD COLUMN is_showcase INTEGER DEFAULT 0")
+
         # Default platform settings
         defaults = {
             "brand_name": "كادر",
@@ -334,6 +340,14 @@ def init_db():
             if count == 0:
                 seed_data(conn)
 
+        # Showcase profiles are separate from demo mode: sample photographer
+        # profiles/packages/portfolio only — no login accounts, no known
+        # passwords, no real phone numbers, booking disabled (see
+        # seed_data(showcase=True)). Safe for a fresh production launch
+        # until real photographers join. Idempotent per photographer.
+        if env_flag("KADR_SEED_SHOWCASE"):
+            seed_data(conn, showcase=True)
+
         # Real admin from environment (create/update/rotate), then the
         # explicit demo-account kill switch for pre-existing databases.
         env_admin_email = ensure_env_admin(conn)
@@ -341,15 +355,30 @@ def init_db():
             disable_demo_accounts(conn, keep_email=env_admin_email)
 
 
-def seed_data(conn: sqlite3.Connection):
+SHOWCASE_BIO_PREFIX = "بروفايل عرض مبدئي مؤقت لتوضيح شكل المنصة — الحجز والتواصل غير متاحين بعد. "
+
+
+def seed_data(conn: sqlite3.Connection, showcase: bool = False):
+    """Seed sample photographers.
+
+    showcase=False (demo mode, local only): also creates demo login
+    accounts, reviews, busy dates and a sample booking.
+    showcase=True (KADR_SEED_SHOWCASE=1): profiles/packages/portfolio
+    only — no user accounts at all, no real phone numbers, not verified,
+    bio clearly marked as a temporary showcase, and bookings/reviews are
+    rejected for these profiles. Existing photographers (by id) are left
+    completely untouched, so re-running never duplicates or overwrites
+    admin edits/bookings.
+    """
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     today = datetime.now(timezone.utc).date()
 
-    # Demo Client Account
-    conn.execute(
-        "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        ("أحمد العميل", "client@kadr.demo", hash_password("123456"), "client", "010 5555 1234", now),
-    )
+    if not showcase:
+        # Demo Client Account
+        conn.execute(
+            "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            ("أحمد العميل", "client@kadr.demo", hash_password("123456"), "client", "010 5555 1234", now),
+        )
 
     seed_photographers = [
         {
@@ -549,17 +578,21 @@ def seed_data(conn: sqlite3.Connection):
 
     import json
     for idx, p in enumerate(seed_photographers):
-        cur = conn.execute(
-            "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (p["name"], p["email"], hash_password("123456"), "photographer", p["phone_display"], now),
-        )
-        user_id = cur.lastrowid
+        if conn.execute("SELECT id FROM photographers WHERE id = ?", (p["id"],)).fetchone():
+            continue  # idempotent: never duplicate or overwrite existing data
+        user_id = None
+        if not showcase:
+            cur = conn.execute(
+                "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (p["name"], p["email"], hash_password("123456"), "photographer", p["phone_display"], now),
+            )
+            user_id = cur.lastrowid
         conn.execute(
             """
             INSERT INTO photographers
             (id, user_id, name, specialty, specialty_label, city, area, phone_display, phone_raw,
-             years_exp, shoots_completed, response_time, verified, bio, gear, cover_url, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             years_exp, shoots_completed, response_time, verified, is_showcase, bio, gear, cover_url, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 p["id"],
@@ -569,13 +602,15 @@ def seed_data(conn: sqlite3.Connection):
                 CATEGORY_LABELS[p["specialty"]],
                 p["city"],
                 p["area"],
-                p["phone_display"],
-                p["phone_raw"],
+                # Showcase profiles must not publish a real-looking number.
+                "التواصل عبر المنصة قريباً" if showcase else p["phone_display"],
+                "" if showcase else p["phone_raw"],
                 p["years_exp"],
                 p["shoots_completed"],
                 p["response_time"],
-                p["verified"],
-                p["bio"],
+                0 if showcase else p["verified"],
+                1 if showcase else 0,
+                (SHOWCASE_BIO_PREFIX + p["bio"]) if showcase else p["bio"],
                 p["gear"],
                 p["cover"],
                 now,
@@ -591,23 +626,27 @@ def seed_data(conn: sqlite3.Connection):
                 "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
                 (p["id"], pk_name, price, dur, feat, json.dumps(feats, ensure_ascii=False)),
             )
-        for author, rating, dt, comment in p["reviews"]:
+        # No fabricated reviews or availability on showcase profiles.
+        for author, rating, dt, comment in ([] if showcase else p["reviews"]):
             conn.execute(
                 "INSERT INTO reviews (photographer_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)",
                 (p["id"], author, rating, comment, dt),
             )
-        # Seed a couple of busy dates for realistic availability calendar
-        busy_d1 = (today + timedelta(days=3 + idx)).isoformat()
-        busy_d2 = (today + timedelta(days=9 + idx)).isoformat()
-        conn.execute(
-            "INSERT OR IGNORE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
-            (p["id"], busy_d1, "حجز خارجي"),
-        )
-        conn.execute(
-            "INSERT OR IGNORE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
-            (p["id"], busy_d2, "يوم راحة"),
-        )
+        if not showcase:
+            # Seed a couple of busy dates for realistic availability calendar
+            busy_d1 = (today + timedelta(days=3 + idx)).isoformat()
+            busy_d2 = (today + timedelta(days=9 + idx)).isoformat()
+            conn.execute(
+                "INSERT OR IGNORE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
+                (p["id"], busy_d1, "حجز خارجي"),
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
+                (p["id"], busy_d2, "يوم راحة"),
+            )
 
+    if showcase:
+        return
     # Seed one sample booking for the demo client and first photographer
     sample_date = (today + timedelta(days=14)).isoformat()
     client_row = conn.execute("SELECT id FROM users WHERE email = 'client@kadr.demo'").fetchone()
@@ -665,10 +704,12 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "shoots_completed": row["shoots_completed"],
         "response_time": row["response_time"],
         "verified": bool(row["verified"]),
+        "is_showcase": bool(row["is_showcase"]) if "is_showcase" in row.keys() else False,
         "bio": row["bio"],
         "gear": [g.strip() for g in (row["gear"] or "").split(",") if g.strip()],
         "cover": row["cover_url"],
-        "rating": round(float(rev_stats["avg_r"] or 5.0), 1),
+        # No reviews yet (e.g. showcase profiles) must not read as 5.0.
+        "rating": round(float(rev_stats["avg_r"]), 1) if rev_stats["cnt"] else 0,
         "review_count": int(rev_stats["cnt"]),
         "min_price_egp": int(min_pkg["mp"]),
     }
@@ -1082,8 +1123,11 @@ def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[s
         raise HTTPException(status_code=400, detail="من فضلك اكتب اسمك")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     with get_db() as conn:
-        if not conn.execute("SELECT id FROM photographers WHERE id = ?", (photographer_id,)).fetchone():
+        prow = conn.execute("SELECT id, is_showcase FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        if not prow:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
+        if prow["is_showcase"]:
+            raise HTTPException(status_code=400, detail="ده بروفايل عرض مبدئي مؤقت، والتقييمات غير متاحة عليه بعد")
         conn.execute(
             "INSERT INTO reviews (photographer_id, user_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (photographer_id, user["id"] if user else None, author, req.rating, req.comment.strip(), now),
@@ -1106,9 +1150,11 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
     if not req.client_name.strip() or len(re.sub(r"\D", "", req.client_phone)) < 8:
         raise HTTPException(status_code=400, detail="من فضلك اكتب الاسم ورقم موبايل صحيح")
     with get_db() as conn:
-        p = conn.execute("SELECT id, name, phone_raw FROM photographers WHERE id = ?", (req.photographer_id,)).fetchone()
+        p = conn.execute("SELECT id, name, phone_raw, is_showcase FROM photographers WHERE id = ?", (req.photographer_id,)).fetchone()
         if not p:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
+        if p["is_showcase"]:
+            raise HTTPException(status_code=400, detail="ده بروفايل عرض مبدئي مؤقت لتوضيح شكل المنصة، والحجز غير متاح عليه بعد")
         # Package name/price always come from the database, never from the
         # client, so a tampered request cannot book a package for less.
         if req.package_id is None:
