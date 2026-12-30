@@ -413,8 +413,12 @@ class _HomeShellState extends State<HomeShell> {
                   Expanded(
                     child: Text(
                       _connected
-                          ? 'متصل لحظياً بالسيرفر (${widget.api.baseUrl})'
-                          : 'وضع معاينة محلي — اضغط هنا لوضع رابط موقعك وربط التطبيق بقاعدة البيانات.',
+                          ? (widget.currentUser?['role'] == 'admin'
+                              ? 'متصل لحظياً بالسيرفر (${widget.api.baseUrl})'
+                              : 'متصل لحظياً بمنصة كادر')
+                          : (widget.currentUser?['role'] == 'admin'
+                              ? 'وضع معاينة محلي — اضغط هنا لوضع رابط موقعك وربط التطبيق بقاعدة البيانات.'
+                              : 'وضع معاينة محلي — تعذر الاتصال بالمنصة حاليًا.'),
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -612,6 +616,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget _buildSettingsTab() {
     return SettingsAndLinkView(
       api: widget.api,
+      isAdmin: widget.currentUser?['role'] == 'admin',
       brandName: widget.brandName,
       currencyCode: widget.currencyCode,
       themeId: widget.themeId,
@@ -651,6 +656,10 @@ class _HomeShellState extends State<HomeShell> {
 
 class SettingsAndLinkView extends StatefulWidget {
   final ApiClient api;
+
+  /// Server linking and the platform name are admin-only; everyone else
+  /// only sees personal customization (currency, theme color, dark mode).
+  final bool isAdmin;
   final String brandName;
   final String currencyCode;
   final String themeId;
@@ -662,6 +671,7 @@ class SettingsAndLinkView extends StatefulWidget {
   const SettingsAndLinkView({
     super.key,
     required this.api,
+    required this.isAdmin,
     required this.brandName,
     required this.currencyCode,
     required this.themeId,
@@ -691,6 +701,7 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
   }
 
   Future<void> _connectAndSave() async {
+    if (!widget.isAdmin) return;
     final normalized = normalizeServerUrl(_urlCtrl.text);
     _urlCtrl.text = normalized;
     setState(() {
@@ -735,6 +746,7 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (widget.isAdmin) ...[
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -782,13 +794,19 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
           ),
         ),
         const SizedBox(height: 16),
-        const Text('تخصيص الاسم والألوان والعملة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _brandCtrl,
-          decoration: const InputDecoration(labelText: 'اسم المنصة', border: OutlineInputBorder()),
+        ],
+        Text(
+          widget.isAdmin ? 'تخصيص الاسم والألوان والعملة' : 'تخصيص الألوان والعملة',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 12),
+        if (widget.isAdmin) ...[
+          TextField(
+            controller: _brandCtrl,
+            decoration: const InputDecoration(labelText: 'اسم المنصة', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+        ],
         DropdownButtonFormField<String>(
           initialValue: widget.currencyCode,
           decoration: const InputDecoration(labelText: 'العملة', border: OutlineInputBorder()),
@@ -798,9 +816,11 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
           onChanged: (v) async {
             if (v == null) return;
             widget.onSettingsChanged(currency: v);
-            try {
-              await widget.api.request('/api/settings', method: 'PUT', body: {'currency': v});
-            } catch (_) {}
+            if (widget.isAdmin) {
+              try {
+                await widget.api.request('/api/settings', method: 'PUT', body: {'currency': v});
+              } catch (_) {}
+            }
           },
         ),
         const SizedBox(height: 14),
@@ -813,9 +833,11 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
             return GestureDetector(
               onTap: () async {
                 widget.onSettingsChanged(theme: entry.key);
-                try {
-                  await widget.api.request('/api/settings', method: 'PUT', body: {'theme': entry.key});
-                } catch (_) {}
+                if (widget.isAdmin) {
+                  try {
+                    await widget.api.request('/api/settings', method: 'PUT', body: {'theme': entry.key});
+                  } catch (_) {}
+                }
               },
               child: Container(
                 width: 46,
