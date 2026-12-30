@@ -1362,17 +1362,28 @@ def register(req: RegisterReq):
     role = req.role
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    with get_db() as conn:
-        existing = conn.execute("SELECT id, archived_at FROM users WHERE email = ?", (email,)).fetchone()
-        if existing:
-            if existing["archived_at"]:
-                raise HTTPException(status_code=409, detail="الحساب ده مؤرشف، تواصل مع إدارة المنصة لاسترجاعه")
-            raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")
+    country = normalize_country(req.country)
+    if len(re.sub(r"\D", "", req.phone)) < 8:
+        raise HTTPException(status_code=400, detail="من فضلك اكتب رقم موبايل صحيح")
+    phone_display, phone_raw = normalize_phone(req.phone, country)
 
-        country = normalize_country(req.country)
-        if len(re.sub(r"\D", "", req.phone)) < 8:
-            raise HTTPException(status_code=400, detail="من فضلك اكتب رقم موبايل صحيح")
-        phone_display, phone_raw = normalize_phone(req.phone, country)
+    with get_db() as conn:
+        # A deleted (archived) user stays in the accounts list and their
+        # email/mobile can never be used to register again: banned.
+        deleted = conn.execute(
+            "SELECT email, phone FROM users WHERE archived_at IS NOT NULL"
+        ).fetchall()
+        for d in deleted:
+            same_email = (d["email"] or "").strip().lower() == email
+            try:
+                _, d_raw = normalize_phone(d["phone"] or "", country)
+            except HTTPException:
+                d_raw = re.sub(r"\D", "", d["phone"] or "")
+            if same_email or (d_raw and d_raw == phone_raw):
+                raise HTTPException(status_code=403, detail="المستخدم محظور")
+        existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")
 
         invite = conn.execute("SELECT admin_role FROM admin_invites WHERE email = ?", (email,)).fetchone()
         granted_admin_role = "owner" if email == OWNER_EMAIL else (invite["admin_role"] if invite else None)
@@ -2142,7 +2153,7 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
         }
         photographers = [
             serialize_photographer(conn, r, include_details=False)
-            for r in conn.execute("SELECT * FROM photographers ORDER BY (archived_at IS NOT NULL), created_at DESC").fetchall()
+            for r in conn.execute("SELECT * FROM photographers WHERE archived_at IS NULL ORDER BY created_at DESC").fetchall()
         ]
         bookings = [
             dict(r)

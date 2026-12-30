@@ -1245,14 +1245,32 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
         "email": "soft-delete@kadr.test", "password": "secret123"}).status_code == 403
     assert client.get("/api/auth/me", headers=victim_h).status_code == 401
 
-    # ...but still listed in admin accounts/photographers as deleted.
+    # ...removed from the admin photographers list, but still in the
+    # users/accounts list with the red deleted badge.
     row = next(a for a in client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
                if a["id"] == victim_id)
     assert row["archived"] is True and row["archived_at"]
     overview = client.get("/api/admin/overview", headers=owner_h).json()
-    prow = next(p for p in overview["photographers"] if p["id"] == pid)
-    assert prow["archived"] is True
+    assert pid not in [p["id"] for p in overview["photographers"]]
     assert any(b["photographer_name"] for b in overview["bookings"])
+
+    # Re-registering with the deleted user's email or mobile is banned;
+    # fresh data registers normally.
+    for payload in (
+        {"name": "رجوع بالإيميل", "email": "soft-delete@kadr.test",
+         "password": "secret123", "role": "client", "phone": "01077778888"},
+        {"name": "رجوع بالموبايل", "email": "fresh-mail@kadr.test",
+         "password": "secret123", "role": "client", "phone": "01055551235"},
+        {"name": "رجوع بالموبايل الدولي", "email": "fresh-mail2@kadr.test",
+         "password": "secret123", "role": "photographer", "phone": "+201055551235",
+         "specialty": "weddings", "country": "EG", "city": "القاهرة"},
+    ):
+        res = client.post("/api/auth/register", json=payload)
+        assert res.status_code == 403 and res.json()["detail"] == "المستخدم محظور", res.text
+    res = client.post("/api/auth/register", json={
+        "name": "مستخدم جديد", "email": "brand-new@kadr.test",
+        "password": "secret123", "role": "client", "phone": "01077779999"})
+    assert res.status_code == 200, res.text
 
     # Restore from the same list brings account + profile back.
     res = client.post(f"/api/admin/archive/accounts/{victim_id}/restore", headers=owner_h)
@@ -1286,6 +1304,8 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
                          headers=owner_h).status_code == 409
     assert client.delete(f"/api/admin/photographers/{solo_pid}", headers=owner_h).status_code == 200
     assert client.get(f"/api/photographers/{solo_pid}").status_code == 404
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    assert solo_pid not in [p["id"] for p in overview["photographers"]]
     # Account itself still logs in; only the profile is deleted.
     assert client.post("/api/auth/login", json={
         "email": "soft-profile@kadr.test", "password": "secret123"}).status_code == 200

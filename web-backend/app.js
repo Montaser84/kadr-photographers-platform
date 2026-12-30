@@ -1789,17 +1789,17 @@
       await loadAdmin(); await loadPhotographers(); toast("تم تحديث حالة التوثيق"); renderAdmin();
     }));
     document.querySelectorAll("[data-adm-del-p]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm(`حذف المصور «${b.dataset.admName}»؟ هيختفي من الموقع العام والبحث والحجز، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.`)) return;
+      if (!window.confirm(`حذف المصور «${b.dataset.admName}»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز، ويفضل موجود في قائمة المستخدمين بعلامة حمراء «محذوف» وتقدر تسترجعه من هناك.`)) return;
       try {
         await api(`/api/admin/photographers/${b.dataset.admDelP}`, { method: "DELETE" });
-        await loadAdmin(); await loadPhotographers(); toast("تم حذف المصور، ولسه موجود في القائمة بعلامة محذوف"); renderAdmin();
+        await loadAdmin(); await loadPhotographers(); toast("تم حذف المصور واتشال من قائمة المصورين، ولسه موجود في المستخدمين بعلامة محذوف"); renderAdmin();
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-adm-del-a]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm(`حذف حساب «${b.dataset.admName}»؟ هيختفي من الموقع العام والبحث والحجز ومش هيقدر يسجل دخول، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.`)) return;
+      if (!window.confirm(`حذف حساب «${b.dataset.admName}»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز ومش هيقدر يسجل دخول ولا يسجل تاني بنفس الإيميل أو الموبايل، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.`)) return;
       try {
         await api(`/api/admin/accounts/${b.dataset.admDelA}`, { method: "DELETE" });
-        await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب، ولسه موجود في القائمة بعلامة محذوف"); renderAdmin();
+        await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب، ولسه موجود في المستخدمين بعلامة محذوف"); renderAdmin();
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-adm-restore-a]").forEach((b) => b.addEventListener("click", async () => {
