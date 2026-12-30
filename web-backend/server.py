@@ -1657,13 +1657,26 @@ def _phone_match_key(value: str) -> str:
     return digits[-10:] if len(digits) >= 10 else ""
 
 
+def _is_platform_owner(user: dict[str, Any]) -> bool:
+    return user.get("admin_role") == "owner"
+
+
 def _can_link_profile(user: dict[str, Any], row: sqlite3.Row) -> bool:
-    """Owner/admin may link any unlinked real profile to their account.
-    Everyone else may only claim a profile whose phone matches their own
-    account phone, so nobody can seize another photographer's profile."""
-    if row["user_id"] is not None or ("is_showcase" in row.keys() and row["is_showcase"]):
+    """Who may link/transfer an existing real profile to their account.
+
+    The platform owner alone may take over a profile that is already
+    linked to another account (for example his own verified profile,
+    created earlier under a separate photographer account). A regular
+    admin may link only an unlinked profile, and everyone else may only
+    claim an unlinked profile whose phone matches their own account
+    phone, so nobody else can seize another photographer's profile."""
+    if "is_showcase" in row.keys() and row["is_showcase"]:
         return False
-    if user.get("admin_role") in ("owner", "admin"):
+    if _is_platform_owner(user):
+        return True
+    if row["user_id"] is not None:
+        return False
+    if user.get("admin_role") == "admin":
         return True
     mine = _phone_match_key(user.get("phone") or "")
     theirs = _phone_match_key(row["phone_raw"] or row["phone_display"] or "")
@@ -1672,13 +1685,38 @@ def _can_link_profile(user: dict[str, Any], row: sqlite3.Row) -> bool:
 
 @app.get("/api/me/photographer-profile/linkable")
 def list_linkable_photographer_profiles(user: dict[str, Any] = Depends(get_current_user)):
-    """Existing unlinked profiles this account is allowed to link."""
+    """Existing profiles this account may link, with their link status.
+
+    The owner sees every real profile (linked or not) so he can find and
+    transfer his own profile even when it belongs to another account.
+    Everyone else only ever sees unlinked profiles they may claim.
+    ``photographer_id`` always reflects the account's current profile,
+    so a stale frontend can heal itself instead of showing the create
+    form to an account that is already linked."""
+    owner = _is_platform_owner(user)
     with get_db() as conn:
-        if user.get("photographer_id"):
+        if user.get("photographer_id") and not owner:
             return {"photographer_id": user["photographer_id"], "linkable": []}
-        rows = conn.execute(
-            "SELECT * FROM photographers WHERE user_id IS NULL AND COALESCE(is_showcase, 0) = 0 ORDER BY verified DESC, name"
-        ).fetchall()
+        if owner:
+            rows = conn.execute(
+                """
+                SELECT p.*, u.name AS linked_account_name, u.email AS linked_account_email
+                FROM photographers p
+                LEFT JOIN users u ON u.id = p.user_id
+                WHERE COALESCE(p.is_showcase, 0) = 0
+                ORDER BY (p.user_id = ?) DESC, p.verified DESC, p.name
+                """,
+                (user["id"],),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT p.*, NULL AS linked_account_name, NULL AS linked_account_email
+                FROM photographers p
+                WHERE p.user_id IS NULL AND COALESCE(p.is_showcase, 0) = 0
+                ORDER BY p.verified DESC, p.name
+                """
+            ).fetchall()
         linkable = [
             {
                 "id": r["id"],
@@ -1687,11 +1725,17 @@ def list_linkable_photographer_profiles(user: dict[str, Any] = Depends(get_curre
                 "city": r["city"],
                 "area": r["area"] or "",
                 "verified": bool(r["verified"]),
+                "linked": r["user_id"] is not None,
+                "linked_to_me": r["user_id"] == user["id"],
+                # Only the owner receives other accounts' identity; the
+                # query above never selects it for anyone else.
+                "linked_account_name": r["linked_account_name"] if owner else None,
+                "linked_account_email": r["linked_account_email"] if owner else None,
             }
             for r in rows
             if _can_link_profile(user, r)
         ]
-        return {"photographer_id": None, "linkable": linkable}
+        return {"photographer_id": user.get("photographer_id"), "linkable": linkable}
 
 
 @app.post("/api/me/photographer-profile/link")
@@ -1699,12 +1743,15 @@ def link_existing_photographer_profile(
     req: PhotographerProfileLinkReq,
     user: dict[str, Any] = Depends(get_current_user),
 ):
-    """Link an existing unlinked photographer profile to this account.
+    """Link an existing photographer profile to this account.
 
     Keeps the profile's verification, packages, portfolio and bookings,
     and keeps the account's session and owner/admin permissions. Never
-    duplicates the profile and never steals one linked to someone else.
+    duplicates the profile. Only the platform owner may transfer a
+    profile that is linked to another account; a regular admin or a
+    client can never take a profile linked to someone else.
     """
+    owner = _is_platform_owner(user)
     with get_db() as conn:
         row = conn.execute(
             "SELECT * FROM photographers WHERE id = ?", (req.photographer_id,)
@@ -1716,24 +1763,43 @@ def link_existing_photographer_profile(
             updated_user["photographer_id"] = row["id"]
             return {
                 "linked": False,
+                "transferred": False,
                 "user": updated_user,
                 "photographer": serialize_photographer(conn, row, include_details=True),
             }
-        if user.get("photographer_id"):
-            raise HTTPException(status_code=409, detail="حسابك مرتبط ببروفايل مصور بالفعل")
-        if row["user_id"] is not None:
-            raise HTTPException(status_code=409, detail="هذا البروفايل مرتبط بحساب آخر")
         if "is_showcase" in row.keys() and row["is_showcase"]:
             raise HTTPException(status_code=400, detail="بروفايلات العرض المبدئي لا يمكن ربطها بحساب")
+        if row["user_id"] is not None and not owner:
+            raise HTTPException(status_code=409, detail="هذا البروفايل مرتبط بحساب آخر")
+        if user.get("photographer_id") and not owner:
+            raise HTTPException(status_code=409, detail="حسابك مرتبط ببروفايل مصور بالفعل")
         if not _can_link_profile(user, row):
             raise HTTPException(
                 status_code=403,
                 detail="لا يمكنك ربط هذا البروفايل: رقم موبايل حسابك لا يطابق رقم البروفايل",
             )
-        conn.execute(
-            "UPDATE photographers SET user_id = ? WHERE id = ? AND user_id IS NULL",
-            (user["id"], row["id"]),
-        )
+        transferred = row["user_id"] is not None
+        if user.get("photographer_id") and user["photographer_id"] != row["id"]:
+            # Owner switching to another of his profiles: release the
+            # currently linked one (kept intact, just unlinked) so the
+            # one-profile-per-account constraint holds without deleting
+            # or duplicating anything.
+            conn.execute(
+                "UPDATE photographers SET user_id = NULL WHERE id = ? AND user_id = ?",
+                (user["photographer_id"], user["id"]),
+            )
+        if owner:
+            cur = conn.execute(
+                "UPDATE photographers SET user_id = ? WHERE id = ?",
+                (user["id"], row["id"]),
+            )
+        else:
+            cur = conn.execute(
+                "UPDATE photographers SET user_id = ? WHERE id = ? AND user_id IS NULL",
+                (user["id"], row["id"]),
+            )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="هذا البروفايل مرتبط بحساب آخر")
         linked = conn.execute(
             "SELECT * FROM photographers WHERE id = ?", (row["id"],)
         ).fetchone()
@@ -1741,6 +1807,7 @@ def link_existing_photographer_profile(
         updated_user["photographer_id"] = linked["id"]
         return {
             "linked": True,
+            "transferred": transferred,
             "user": updated_user,
             "photographer": serialize_photographer(conn, linked, include_details=True),
         }

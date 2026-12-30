@@ -712,6 +712,23 @@
     state.bookings = res.bookings || [];
   }
 
+  async function refreshCurrentUser() {
+    // Re-read the account before deciding which dashboard to show, so a
+    // profile linked/transferred in another tab or session is detected
+    // and tab navigation never falls back to the create-profile form.
+    if (!state.token) return;
+    try {
+      const res = await api("/api/auth/me");
+      state.user = res.user;
+    } catch (err) {
+      if (err.status === 401) {
+        state.token = "";
+        state.user = null;
+        localStorage.removeItem(LS_TOKEN);
+      }
+    }
+  }
+
   function renderCard(p) {
     const faved = state.favorites.has(p.id);
     // Showcase profiles show contact buttons only when a real number is
@@ -1086,7 +1103,7 @@
         </section>
         <section id="link-photographer-profile" class="panel-card" hidden>
           <h2 class="panel-title">ربط بروفايل موجود</h2>
-          <p class="hero-desc">لو بروفايلك موجود أصلًا على المنصة، اربطه بحسابك الحالي بدل إنشاء بروفايل جديد، وهيحتفظ بتوثيقه وباقاته وحجوزاته.</p>
+          <p class="hero-desc">لو بروفايلك موجود أصلًا على المنصة، اربطه بحسابك الحالي بدل إنشاء بروفايل جديد، وهيحتفظ بتوثيقه وباقاته وحجوزاته. للمالك: كل البروفايلات الحقيقية ظاهرة هنا بحالة ربطها، ويقدر ينقل بروفايله لحسابه حتى لو كان مرتبطًا بحساب تاني.</p>
           <div id="linkable-profiles"></div>
         </section>
         <form id="create-photographer-profile-form" class="panel-card">
@@ -1104,27 +1121,50 @@
           <button type="submit" class="btn btn-accent">إنشاء بروفايل المصور وفتح اللوحة</button>
         </form>
       `;
-      // Offer linking an existing unlinked profile (e.g. the owner's own
-      // verified profile) instead of duplicating it with a new one.
+      // Offer linking an existing profile (e.g. the owner's own verified
+      // profile) instead of duplicating it with a new one. The owner
+      // sees every real profile with its link status and may transfer
+      // one linked to another account; nobody else ever sees those.
       (async () => {
         try {
           const data = await api("/api/me/photographer-profile/linkable");
+          // Self-heal stale state: the account is already linked on the
+          // server, so open the dashboard instead of the create form.
+          if (data.photographer_id) {
+            state.user.photographer_id = data.photographer_id;
+            await loadDashboard();
+            state.view = "dashboard";
+            render();
+            return;
+          }
           const list = data.linkable || [];
           if (!list.length) return;
           const box = document.getElementById("link-photographer-profile");
           const wrap = document.getElementById("linkable-profiles");
           if (!box || !wrap) return;
-          wrap.innerHTML = list.map((p) => `
-            <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px;">
+          wrap.innerHTML = list.map((p) => {
+            const status = p.linked_to_me
+              ? "مرتبط بحسابك"
+              : p.linked
+                ? `مرتبط بحساب آخر${p.linked_account_name ? `: ${esc(p.linked_account_name)}` : ""}${p.linked_account_email ? ` (${esc(p.linked_account_email)})` : ""}`
+                : "غير مرتبط بحساب";
+            const action = p.linked_to_me
+              ? ""
+              : `<button type="button" class="btn btn-accent" data-link-profile="${esc(p.id)}" data-transfer="${p.linked ? "1" : ""}">${p.linked ? "نقل هذا البروفايل لحسابي" : "ربط هذا البروفايل بحسابي"}</button>`;
+            return `
+            <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap;">
               <div>
                 <strong>${esc(p.name)}</strong>${p.verified ? ` ${ICONS.verified}` : ""}
                 <div>${esc(p.specialty_label || "")}${p.city ? ` · ${esc(p.city)}` : ""}${p.area ? ` — ${esc(p.area)}` : ""}</div>
+                <div>${status}</div>
               </div>
-              <button type="button" class="btn btn-accent" data-link-profile="${esc(p.id)}">ربط هذا البروفايل بحسابي</button>
-            </div>`).join("");
+              ${action}
+            </div>`;
+          }).join("");
           box.hidden = false;
           wrap.querySelectorAll("[data-link-profile]").forEach((btn) => {
             btn.addEventListener("click", async () => {
+              if (btn.dataset.transfer && !window.confirm("البروفايل ده مرتبط بحساب تاني. تنقله لحسابك؟ هيحتفظ بتوثيقه وباقاته وحجوزاته.")) return;
               try {
                 const res = await api("/api/me/photographer-profile/link", {
                   method: "POST",
@@ -1134,7 +1174,7 @@
                 await loadPhotographers();
                 await loadDashboard();
                 state.view = "dashboard";
-                toast("تم ربط بروفايلك الموجود بحسابك!");
+                toast(res.transferred ? "تم نقل بروفايلك لحسابك!" : "تم ربط بروفايلك الموجود بحسابك!");
                 render();
               } catch (err) { toast(err.message); }
             });
@@ -1918,7 +1958,10 @@
     document.getElementById("brand-home-btn").addEventListener("click", () => { state.view = "explore"; state.selectedId = null; render(); });
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {
       state.view = b.dataset.view; state.selectedId = null; state.selectedProfile = null;
-      if (state.view === "dashboard" && state.user?.photographer_id) await loadDashboard();
+      if (state.view === "dashboard" && state.user) {
+        await refreshCurrentUser();
+        if (state.user?.photographer_id) await loadDashboard();
+      }
       if (state.view === "admin" && isStaff()) await loadAdmin();
       if (state.view === "bookings" && state.user) await loadBookings();
       window.scrollTo({ top: 0, behavior: "smooth" });

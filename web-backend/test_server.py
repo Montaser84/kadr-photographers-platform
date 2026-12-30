@@ -1125,3 +1125,114 @@ def test_link_existing_unlinked_profile_to_owner_and_client_rules():
     app_js = client.get("/app.js").text
     assert "ربط بروفايل موجود" in app_js
     assert "/api/me/photographer-profile/link" in app_js
+
+
+def test_owner_transfers_profile_linked_to_another_account():
+    """The owner's verified profile may already belong to a separate
+    photographer account he created. It must still appear in his link
+    section (with its status) and be transferable to the owner account
+    only; a regular admin or a client can neither see nor take it."""
+    # A separate photographer account holding a verified profile with a
+    # package and a booking (the owner's real situation).
+    reg = client.post("/api/auth/register", json={
+        "name": "منتصر مصور", "email": "montaser-photographer@kadr.test",
+        "password": "secret123", "role": "photographer",
+        "phone": "01001112233", "specialty": "weddings",
+        "country": "EG", "city": "القاهرة", "area": "التجمع الخامس",
+        "basic_price_egp": 9000, "bio": "مصور أفراح",
+    })
+    assert reg.status_code == 200, reg.text
+    target_id = reg.json()["user"]["photographer_id"]
+    assert target_id
+    target_h = auth(reg.json()["token"])
+    with server.get_db() as conn:
+        conn.execute("UPDATE photographers SET verified = 1 WHERE id = ?", (target_id,))
+        conn.execute(
+            "INSERT INTO bookings (photographer_id, package_id, package_name, price_egp, "
+            "client_name, client_phone, booking_date, location, notes, status, created_at) "
+            "VALUES (?, NULL, 'باقة الفرح', 9000, 'عميل النقل', '01099998888', ?, '', '', "
+            "'confirmed', '2026-12-30')",
+            (target_id, future(12)),
+        )
+
+    owner_h = auth(login("montosasa84@gmail.com", "secret123"))
+    # Owner sees every real profile with its status, including the one
+    # linked to the other account and his currently linked one.
+    listed = client.get("/api/me/photographer-profile/linkable", headers=owner_h)
+    assert listed.status_code == 200, listed.text
+    by_id = {p["id"]: p for p in listed.json()["linkable"]}
+    assert target_id in by_id
+    assert by_id[target_id]["linked"] is True
+    assert by_id[target_id]["linked_to_me"] is False
+    assert by_id[target_id]["linked_account_email"] == "montaser-photographer@kadr.test"
+    assert by_id[target_id]["verified"] is True
+    assert "youssef-mansoury" in by_id  # linked demo profile is visible too
+
+    # A regular admin and a client neither see it nor can take it.
+    admin_h = auth(login("admin2@kadr.test", "secret123"))
+    admin_listed = client.get("/api/me/photographer-profile/linkable", headers=admin_h).json()
+    assert all(p["id"] != target_id for p in admin_listed["linkable"])
+    assert all(not p["linked"] for p in admin_listed["linkable"])
+    seized = client.post(
+        "/api/me/photographer-profile/link", headers=admin_h,
+        json={"photographer_id": target_id},
+    )
+    assert seized.status_code == 409, seized.text
+    client_h = auth(login("other@kadr.test", "secret123"))
+    client_listed = client.get("/api/me/photographer-profile/linkable", headers=client_h).json()
+    assert all(p["id"] != target_id for p in client_listed["linkable"])
+    seized = client.post(
+        "/api/me/photographer-profile/link", headers=client_h,
+        json={"photographer_id": target_id},
+    )
+    assert seized.status_code == 409, seized.text
+
+    # The owner transfers it: verification, packages and bookings stay,
+    # no duplicate is created, and the dashboard opens directly on
+    # every subsequent tab navigation.
+    moved = client.post(
+        "/api/me/photographer-profile/link", headers=owner_h,
+        json={"photographer_id": target_id},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["linked"] is True
+    assert moved.json()["transferred"] is True
+    assert moved.json()["user"]["admin_role"] == "owner"
+    assert moved.json()["user"]["photographer_id"] == target_id
+    assert moved.json()["photographer"]["verified"] is True
+    assert len(moved.json()["photographer"]["packages"]) >= 1
+    for _ in range(2):
+        me = client.get("/api/auth/me", headers=owner_h).json()["user"]
+        assert me["photographer_id"] == target_id
+        assert client.get("/api/bookings", headers=owner_h).status_code == 200
+        dash = client.get("/api/me/photographer", headers=owner_h)
+        assert dash.status_code == 200
+        assert dash.json()["photographer"]["id"] == target_id
+        assert any(b["client_name"] == "عميل النقل" for b in dash.json()["bookings"])
+    profiles = client.get("/api/photographers").json()["photographers"]
+    assert sum(1 for p in profiles if p["id"] == target_id) == 1
+    # The previous account no longer owns the profile.
+    old_me = client.get("/api/auth/me", headers=target_h).json()["user"]
+    assert not old_me.get("photographer_id")
+    # Link status now reports it as the owner's own profile.
+    listed = client.get("/api/me/photographer-profile/linkable", headers=owner_h).json()
+    assert listed["photographer_id"] == target_id
+    mine = {p["id"]: p for p in listed["linkable"]}[target_id]
+    assert mine["linked"] is True and mine["linked_to_me"] is True
+    # Idempotent for the owner; still untouchable for everyone else.
+    again = client.post(
+        "/api/me/photographer-profile/link", headers=owner_h,
+        json={"photographer_id": target_id},
+    )
+    assert again.status_code == 200 and again.json()["linked"] is False
+    assert client.post(
+        "/api/me/photographer-profile/link", headers=admin_h,
+        json={"photographer_id": target_id},
+    ).status_code == 409
+
+    # Web UI: status + transfer action + fresh account check on entering
+    # the dashboard, so the create form never reappears once linked.
+    app_js = client.get("/app.js").text
+    assert "مرتبط بحساب آخر" in app_js
+    assert "نقل هذا البروفايل لحسابي" in app_js
+    assert "refreshCurrentUser" in app_js
