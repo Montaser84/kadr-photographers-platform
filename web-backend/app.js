@@ -2,6 +2,7 @@
   const LS_TOKEN = "kadr_token_v2";
   const LS_FAVS = "kadr_favorites_v2";
   const LS_THEME_MODE = "kadr_dark_v2";
+  const LS_CURRENCY = "kadr_currency_v1";
 
   const CATEGORIES = [
     { id: "all", label: "الكل" },
@@ -143,6 +144,7 @@
     const isAdmin = state.user?.role === "admin";
     document.getElementById("nav-dashboard-btn").hidden = !isPhotog;
     document.getElementById("nav-admin-btn").hidden = !isAdmin;
+    document.getElementById("open-settings-btn").hidden = !isAdmin;
     document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
     document.getElementById("mob-auth-label").textContent = state.user ? "خروج" : "حسابي";
 
@@ -165,6 +167,12 @@
         state.token = "";
         localStorage.removeItem(LS_TOKEN);
       }
+    }
+    // Currency is a personal display preference for everyone except the
+    // admin, whose choice sets the platform default on the server.
+    const savedCurrency = localStorage.getItem(LS_CURRENCY);
+    if (state.user?.role !== "admin" && savedCurrency && state.settings.currencies?.[savedCurrency]) {
+      state.settings.currency = savedCurrency;
     }
     await loadPhotographers();
     render();
@@ -1064,13 +1072,20 @@
 
     document.getElementById("header-currency").addEventListener("change", async (e) => {
       try {
-        state.settings = await api("/api/settings", { method: "PUT", body: { currency: e.target.value } });
+        if (state.user?.role === "admin") {
+          state.settings = await api("/api/settings", { method: "PUT", body: { currency: e.target.value } });
+        } else {
+          // Personal preference only: never changes the platform for others.
+          state.settings.currency = e.target.value;
+          localStorage.setItem(LS_CURRENCY, e.target.value);
+        }
         toast("تم تحديث العملة");
         render();
       } catch (err) { toast(err.message); }
     });
 
     document.getElementById("open-settings-btn").addEventListener("click", () => {
+      if (state.user?.role !== "admin") { toast("تخصيص هوية المنصة متاح لمدير الموقع فقط"); return; }
       document.getElementById("set-brand-name").value = state.settings.brand_name || "كادر";
       document.getElementById("set-brand-sub").value = state.settings.brand_subtitle || "منصة المصورين";
       document.getElementById("set-currency").value = state.settings.currency || "EGP";

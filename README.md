@@ -27,6 +27,14 @@ python3 server.py
 ```
 ثم افتح المتصفح على `http://localhost:4173`.
 
+اختبارات الـAPI:
+```bash
+cd web-backend
+pip install -r requirements-dev.txt
+python -m pytest test_server.py -q
+```
+ملحوظة أمان: تعديل إعدادات المنصة (الاسم/العملة/الألوان) متاح لحساب المدير فقط، وسعر الحجز واسم الباقة يؤخذان دائماً من قاعدة البيانات لا من طلب العميل.
+
 ### 2. تطبيق الموبايل (Flutter)
 ```bash
 cd mobile-flutter

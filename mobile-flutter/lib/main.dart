@@ -667,11 +667,15 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
     try {
       await widget.api.request('/api/health');
       final newBrand = _brandCtrl.text.trim();
-      await widget.api.request('/api/settings', method: 'PUT', body: {
-        if (newBrand.isNotEmpty) 'brand_name': newBrand,
-        'currency': widget.currencyCode,
-        'theme': widget.themeId,
-      });
+      // Platform settings are admin-only on the server; linking must still
+      // succeed for everyone else, so a rejected settings update is ignored.
+      try {
+        await widget.api.request('/api/settings', method: 'PUT', body: {
+          if (newBrand.isNotEmpty) 'brand_name': newBrand,
+          'currency': widget.currencyCode,
+          'theme': widget.themeId,
+        });
+      } catch (_) {}
       widget.onSettingsChanged(brand: newBrand.isNotEmpty ? newBrand : null);
       await widget.onReconnect();
       if (!mounted) return;

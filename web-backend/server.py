@@ -668,6 +668,12 @@ def create_session(conn: sqlite3.Connection, user_id: int) -> str:
     return token
 
 
+def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="هذه اللوحة مخصصة لمدير الموقع فقط")
+    return user
+
+
 # ---- Schemas ----
 class RegisterReq(BaseModel):
     name: str = Field(min_length=2, max_length=100)
@@ -765,7 +771,9 @@ def get_settings():
 
 
 @app.put("/api/settings")
-def update_settings(req: SettingsUpdateReq):
+def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(require_admin)):
+    # Platform-wide identity/currency/theme are admin-only. Visitors keep
+    # their own currency/theme preference locally in the client instead.
     with get_db() as conn:
         if req.brand_name is not None and req.brand_name.strip():
             conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('brand_name', ?)", (req.brand_name.strip()[:30],))
@@ -992,10 +1000,29 @@ def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[s
 @app.post("/api/bookings")
 def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # Booking date must be a real, upcoming calendar date.
+    try:
+        booking_day = datetime.strptime(req.booking_date, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="تنسيق التاريخ يجب أن يكون YYYY-MM-DD")
+    if booking_day < datetime.now(timezone.utc).date():
+        raise HTTPException(status_code=400, detail="لا يمكن الحجز في تاريخ مضى، اختر موعداً قادماً")
+    if not req.client_name.strip() or len(re.sub(r"\D", "", req.client_phone)) < 8:
+        raise HTTPException(status_code=400, detail="من فضلك اكتب الاسم ورقم موبايل صحيح")
     with get_db() as conn:
         p = conn.execute("SELECT id, name, phone_raw FROM photographers WHERE id = ?", (req.photographer_id,)).fetchone()
         if not p:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
+        # Package name/price always come from the database, never from the
+        # client, so a tampered request cannot book a package for less.
+        if req.package_id is None:
+            raise HTTPException(status_code=400, detail="من فضلك اختر باقة للحجز")
+        pkg = conn.execute(
+            "SELECT id, name, price_egp FROM packages WHERE id = ? AND photographer_id = ?",
+            (req.package_id, req.photographer_id),
+        ).fetchone()
+        if not pkg:
+            raise HTTPException(status_code=400, detail="الباقة المختارة غير متاحة لدى هذا المصور")
         avail = conn.execute(
             "SELECT status FROM availability WHERE photographer_id = ? AND date = ?",
             (req.photographer_id, req.booking_date),
@@ -1012,9 +1039,9 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
             """,
             (
                 req.photographer_id,
-                req.package_id,
-                req.package_name,
-                req.price_egp,
+                pkg["id"],
+                pkg["name"],
+                pkg["price_egp"],
                 user["id"] if user else None,
                 req.client_name.strip(),
                 req.client_phone.strip(),
@@ -1228,12 +1255,6 @@ def set_availability(req: AvailabilityReq, user: dict[str, Any] = Depends(requir
 
 
 # ---- Admin Control Panel API ----
-def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    if user["role"] != "admin":
-        raise HTTPException(status_code=403, detail="هذه اللوحة مخصصة لمدير الموقع فقط")
-    return user
-
-
 @app.get("/api/admin/overview")
 def admin_overview(user: dict[str, Any] = Depends(require_admin)):
     with get_db() as conn:
