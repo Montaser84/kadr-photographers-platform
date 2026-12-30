@@ -218,9 +218,9 @@ ADMIN_ROLES = ("owner", "admin", "moderator", "editor")
 #   editor      : view + edit photographer content only (no delete,
 #                 no verification, no settings, no team management)
 ROLE_PERMISSIONS = {
-    "owner": {"overview", "settings", "team", "accounts", "verify", "delete", "bookings", "edit"},
-    "admin": {"overview", "settings", "team", "accounts", "verify", "delete", "bookings", "edit"},
-    "moderator": {"overview", "accounts", "verify", "delete", "bookings", "edit"},
+    "owner": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit"},
+    "admin": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit"},
+    "moderator": {"overview", "accounts", "archive", "verify", "delete", "bookings", "edit"},
     "editor": {"overview", "accounts", "edit"},
 }
 
@@ -478,7 +478,8 @@ def init_db():
                 role TEXT NOT NULL CHECK(role IN ('client', 'photographer', 'admin')),
                 admin_role TEXT CHECK(admin_role IN ('owner', 'admin', 'moderator', 'editor')),
                 phone TEXT DEFAULT '',
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                archived_at TEXT
             );
 
             CREATE TABLE IF NOT EXISTS sessions (
@@ -509,6 +510,8 @@ def init_db():
                 gear TEXT DEFAULT '',
                 cover_url TEXT NOT NULL,
                 created_at TEXT NOT NULL,
+                archived_at TEXT,
+                archived_with_account INTEGER DEFAULT 0,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
             );
 
@@ -556,7 +559,7 @@ def init_db():
 
             CREATE TABLE IF NOT EXISTS bookings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                photographer_id TEXT NOT NULL,
+                photographer_id TEXT,
                 package_id INTEGER,
                 package_name TEXT NOT NULL,
                 price_egp INTEGER NOT NULL,
@@ -568,7 +571,7 @@ def init_db():
                 notes TEXT DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'confirmed', 'completed', 'cancelled')),
                 created_at TEXT NOT NULL,
-                FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE CASCADE,
+                FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE SET NULL,
                 FOREIGN KEY (client_user_id) REFERENCES users(id) ON DELETE SET NULL
             );
 
@@ -618,6 +621,55 @@ def init_db():
             "UPDATE users SET admin_role = 'admin' WHERE admin_role = 'owner' AND lower(email) != ?",
             (OWNER_EMAIL,),
         )
+
+        # Migration: soft-delete/archive. Archived accounts/profiles are
+        # hidden everywhere public and cannot log in, until restored or
+        # permanently deleted from the admin archive.
+        if "archived_at" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN archived_at TEXT")
+        if "archived_at" not in cols:
+            conn.execute("ALTER TABLE photographers ADD COLUMN archived_at TEXT")
+        if "archived_with_account" not in cols:
+            conn.execute("ALTER TABLE photographers ADD COLUMN archived_with_account INTEGER DEFAULT 0")
+        # Migration: bookings survive photographer deletion, anonymized
+        # (photographer_id becomes NULL instead of cascading away).
+        _bsql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='bookings'"
+        ).fetchone()
+        if _bsql and "photographer_id TEXT NOT NULL" in (_bsql[0] or ""):
+            _bcols = [r[1] for r in conn.execute("PRAGMA table_info(bookings)").fetchall()]
+            conn.execute("PRAGMA foreign_keys = OFF")
+            conn.execute("ALTER TABLE bookings RENAME TO bookings_old_archive_migration")
+            conn.execute(
+                """
+                CREATE TABLE bookings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    photographer_id TEXT,
+                    package_id INTEGER,
+                    package_name TEXT NOT NULL,
+                    price_egp INTEGER NOT NULL,
+                    client_user_id INTEGER,
+                    client_name TEXT NOT NULL,
+                    client_phone TEXT NOT NULL,
+                    booking_date TEXT NOT NULL,
+                    location TEXT DEFAULT '',
+                    notes TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'confirmed', 'completed', 'cancelled')),
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE SET NULL,
+                    FOREIGN KEY (client_user_id) REFERENCES users(id) ON DELETE SET NULL
+                )
+                """
+            )
+            _common = [c for c in _bcols if c in (
+                "id", "photographer_id", "package_id", "package_name", "price_egp",
+                "client_user_id", "client_name", "client_phone", "booking_date",
+                "location", "notes", "status", "created_at")]
+            conn.execute(
+                f"INSERT INTO bookings ({', '.join(_common)}) SELECT {', '.join(_common)} FROM bookings_old_archive_migration"
+            )
+            conn.execute("DROP TABLE bookings_old_archive_migration")
+            conn.execute("PRAGMA foreign_keys = ON")
 
         # Default platform settings
         defaults = {
@@ -1017,6 +1069,8 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "response_time": row["response_time"],
         "verified": bool(row["verified"]),
         "is_showcase": bool(row["is_showcase"]) if "is_showcase" in row.keys() else False,
+        "archived": bool(row["archived_at"]) if "archived_at" in row.keys() else False,
+        "archived_at": row["archived_at"] if "archived_at" in row.keys() else None,
         # Booking is open immediately for every real photographer,
         # verified or not; only temporary showcase profiles are closed.
         "booking_open": not (bool(row["is_showcase"]) if "is_showcase" in row.keys() else False),
@@ -1089,17 +1143,18 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, u.archived_at, p.id AS photographer_id
             FROM sessions s
             JOIN users u ON u.id = s.user_id
-            LEFT JOIN photographers p ON p.user_id = u.id
+            LEFT JOIN photographers p ON p.user_id = u.id AND p.archived_at IS NULL
             WHERE s.token = ? AND s.expires_at > ?
             """,
             (token, datetime.now(timezone.utc).isoformat()),
         ).fetchone()
-    if not row:
+    if not row or row["archived_at"]:
         raise HTTPException(status_code=401, detail="انتهت الجلسة، سجل الدخول مرة أخرى")
     user = dict(row)
+    user.pop("archived_at", None)
     user["admin_role"] = effective_admin_role(user["email"], user.get("admin_role"), user["role"])
     user["permissions"] = user_permissions(user["admin_role"])
     return user
@@ -1308,7 +1363,10 @@ def register(req: RegisterReq):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     with get_db() as conn:
-        if conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
+        existing = conn.execute("SELECT id, archived_at FROM users WHERE email = ?", (email,)).fetchone()
+        if existing:
+            if existing["archived_at"]:
+                raise HTTPException(status_code=409, detail="الحساب ده مؤرشف، تواصل مع إدارة المنصة لاسترجاعه")
             raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")
 
         country = normalize_country(req.country)
@@ -1403,15 +1461,17 @@ def login(req: LoginReq):
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.admin_role, u.phone, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.admin_role, u.phone, u.archived_at, p.id AS photographer_id
             FROM users u
-            LEFT JOIN photographers p ON p.user_id = u.id
+            LEFT JOIN photographers p ON p.user_id = u.id AND p.archived_at IS NULL
             WHERE u.email = ?
             """,
             (email,),
         ).fetchone()
         if not row or not verify_password(req.password, row["password_hash"]):
             raise HTTPException(status_code=401, detail="البريد الإلكتروني أو كلمة المرور غير صحيحة")
+        if row["archived_at"]:
+            raise HTTPException(status_code=403, detail="الحساب ده مؤرشف، تواصل مع إدارة المنصة لاسترجاعه")
         token = create_session(conn, row["id"])
         return {
             "token": token,
@@ -1479,7 +1539,7 @@ def list_photographers(
     sort: str = Query(default="rating"),
 ):
     with get_db() as conn:
-        rows = conn.execute(f"SELECT * FROM photographers WHERE {STAFF_LINKED_PROFILE_SQL}").fetchall()
+        rows = conn.execute(f"SELECT * FROM photographers WHERE archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL}").fetchall()
         items = [serialize_photographer(conn, r, include_details=False) for r in rows]
 
     if category and category != "all":
@@ -1513,7 +1573,7 @@ def list_photographers(
 @app.get("/api/photographers/{photographer_id}")
 def get_photographer(photographer_id: str):
     with get_db() as conn:
-        row = conn.execute(f"SELECT * FROM photographers WHERE id = ? AND {STAFF_LINKED_PROFILE_SQL}", (photographer_id,)).fetchone()
+        row = conn.execute(f"SELECT * FROM photographers WHERE id = ? AND archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL}", (photographer_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         return {"photographer": serialize_photographer(conn, row, include_details=True)}
@@ -1526,7 +1586,7 @@ def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[s
         raise HTTPException(status_code=400, detail="من فضلك اكتب اسمك")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     with get_db() as conn:
-        prow = conn.execute("SELECT id, is_showcase FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+        prow = conn.execute("SELECT id, is_showcase FROM photographers WHERE id = ? AND archived_at IS NULL", (photographer_id,)).fetchone()
         if not prow:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         if prow["is_showcase"]:
@@ -1553,7 +1613,7 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
     if not req.client_name.strip() or len(re.sub(r"\D", "", req.client_phone)) < 8:
         raise HTTPException(status_code=400, detail="من فضلك اكتب الاسم ورقم موبايل صحيح")
     with get_db() as conn:
-        p = conn.execute("SELECT id, name, phone_raw, is_showcase, country FROM photographers WHERE id = ?", (req.photographer_id,)).fetchone()
+        p = conn.execute("SELECT id, name, phone_raw, is_showcase, country FROM photographers WHERE id = ? AND archived_at IS NULL", (req.photographer_id,)).fetchone()
         if not p:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         if p["is_showcase"]:
@@ -1611,8 +1671,8 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
         booking_id = cur.lastrowid
         b = conn.execute(
             """
-            SELECT b.*, p.name AS photographer_name, p.phone_raw
-            FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+            SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
+            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
             WHERE b.id = ?
             """,
             (booking_id,),
@@ -1628,8 +1688,8 @@ def list_my_bookings(user: dict[str, Any] = Depends(get_current_user)):
         # bookings sent to their photographer profile.
         rows = conn.execute(
             """
-            SELECT b.*, p.name AS photographer_name, p.phone_raw
-            FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+            SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
+            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
             WHERE b.client_user_id = ? OR b.photographer_id = ?
             ORDER BY b.id DESC
             """,
@@ -1821,7 +1881,7 @@ def list_linkable_photographer_profiles(user: dict[str, Any] = Depends(get_curre
                 SELECT p.*, u.name AS linked_account_name, u.email AS linked_account_email
                 FROM photographers p
                 LEFT JOIN users u ON u.id = p.user_id
-                WHERE COALESCE(p.is_showcase, 0) = 0
+                WHERE COALESCE(p.is_showcase, 0) = 0 AND p.archived_at IS NULL
                 ORDER BY (p.user_id = ?) DESC, p.verified DESC, p.name
                 """,
                 (user["id"],),
@@ -1831,7 +1891,7 @@ def list_linkable_photographer_profiles(user: dict[str, Any] = Depends(get_curre
                 """
                 SELECT p.*, NULL AS linked_account_name, NULL AS linked_account_email
                 FROM photographers p
-                WHERE p.user_id IS NULL AND COALESCE(p.is_showcase, 0) = 0
+                WHERE p.user_id IS NULL AND COALESCE(p.is_showcase, 0) = 0 AND p.archived_at IS NULL
                 ORDER BY p.verified DESC, p.name
                 """
             ).fetchall()
@@ -1877,7 +1937,7 @@ def link_existing_photographer_profile(
         row = conn.execute(
             "SELECT * FROM photographers WHERE id = ?", (req.photographer_id,)
         ).fetchone()
-        if not row:
+        if not row or row["archived_at"]:
             raise HTTPException(status_code=404, detail="البروفايل غير موجود")
         if row["user_id"] == user["id"]:
             updated_user = dict(user)
@@ -1940,8 +2000,8 @@ def get_my_photographer(user: dict[str, Any] = Depends(require_photographer)):
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (user["photographer_id"],)).fetchone()
         bookings = conn.execute(
             """
-            SELECT b.*, p.name AS photographer_name, p.phone_raw
-            FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+            SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
+            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
             WHERE b.photographer_id = ?
             ORDER BY b.id DESC
             """,
@@ -2075,21 +2135,21 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
     with get_db() as conn:
         stats = {
             "users_count": conn.execute("SELECT COUNT(*) FROM users").fetchone()[0],
-            "photographers_count": conn.execute("SELECT COUNT(*) FROM photographers").fetchone()[0],
+            "photographers_count": conn.execute("SELECT COUNT(*) FROM photographers WHERE archived_at IS NULL").fetchone()[0],
             "bookings_count": conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],
             "pending_bookings": conn.execute("SELECT COUNT(*) FROM bookings WHERE status = 'pending'").fetchone()[0],
             "reviews_count": conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0],
         }
         photographers = [
             serialize_photographer(conn, r, include_details=False)
-            for r in conn.execute("SELECT * FROM photographers ORDER BY created_at DESC").fetchall()
+            for r in conn.execute("SELECT * FROM photographers ORDER BY (archived_at IS NOT NULL), created_at DESC").fetchall()
         ]
         bookings = [
             dict(r)
             for r in conn.execute(
                 """
-                SELECT b.*, p.name AS photographer_name, p.phone_raw
-                FROM bookings b JOIN photographers p ON p.id = b.photographer_id
+                SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
+                FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
                 ORDER BY b.id DESC
                 """
             ).fetchall()
@@ -2119,7 +2179,7 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
     query = (q or "").strip().lower()
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT id, name, email, role, admin_role, phone, created_at FROM users ORDER BY created_at DESC, id DESC"
+            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
         ).fetchall()
     accounts = []
     for r in rows:
@@ -2135,8 +2195,205 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
             "admin_role": effective_admin_role(r["email"], r["admin_role"], r["role"]),
             "phone": (r["phone"] or "") if full else None,
             "created_at": r["created_at"],
+            "archived": bool(r["archived_at"]),
+            "archived_at": r["archived_at"],
         })
     return {"accounts": accounts, "total": len(accounts), "contact_details": full}
+
+
+def _archive_account(conn, target_id: int, actor: dict[str, Any]):
+    row = conn.execute(
+        "SELECT id, name, email, role, admin_role, archived_at FROM users WHERE id = ?", (target_id,)
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="الحساب غير موجود")
+    if effective_admin_role(row["email"], row["admin_role"], row["role"]) == "owner" or row["email"].strip().lower() == OWNER_EMAIL:
+        raise HTTPException(status_code=403, detail="حساب المالك لا يمكن حذفه أو أرشفته")
+    if row["id"] == actor["id"]:
+        raise HTTPException(status_code=403, detail="لا يمكنك حذف أو أرشفة حسابك الحالي")
+    if row["archived_at"]:
+        raise HTTPException(status_code=409, detail="الحساب مؤرشف بالفعل")
+    now = datetime.now(timezone.utc).isoformat()
+    conn.execute("UPDATE users SET archived_at = ? WHERE id = ?", (now, target_id))
+    # Archive the linked photographer profile with the account (only if
+    # it was still active, so restore can tell the two apart).
+    conn.execute(
+        "UPDATE photographers SET archived_at = ?, archived_with_account = 1 WHERE user_id = ? AND archived_at IS NULL",
+        (now, target_id),
+    )
+    conn.execute("DELETE FROM sessions WHERE user_id = ?", (target_id,))
+    return row
+
+
+@app.delete("/api/admin/accounts/{user_id}")
+def admin_delete_account(user_id: int, user: dict[str, Any] = Depends(require_permission("delete_account"))):
+    """Soft-delete an account (owner/admin only).
+
+    The account and its photographer profile move to the archive:
+    hidden from the public site/search/booking, login blocked, sessions
+    revoked. Nothing is erased; restore or permanent deletion happens
+    from the archive. The owner account and the actor's own account
+    can never be archived.
+    """
+    with get_db() as conn:
+        _archive_account(conn, user_id, user)
+        return {"ok": True, "archived": True, "id": user_id}
+
+
+@app.get("/api/admin/archive")
+def admin_list_archive(user: dict[str, Any] = Depends(require_permission("archive"))):
+    """Archived accounts and photographer profiles (owner/admin/mod)."""
+    full = user.get("admin_role") in ("owner", "admin")
+    with get_db() as conn:
+        account_rows = conn.execute(
+            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at FROM users WHERE archived_at IS NOT NULL ORDER BY archived_at DESC, id DESC"
+        ).fetchall()
+        profile_rows = conn.execute(
+            """
+            SELECT p.id, p.name, p.specialty_label, p.city, p.area, p.verified,
+                   p.is_showcase, p.user_id, p.archived_at, p.archived_with_account,
+                   u.name AS account_name, u.email AS account_email, u.archived_at AS account_archived_at
+            FROM photographers p LEFT JOIN users u ON u.id = p.user_id
+            WHERE p.archived_at IS NOT NULL ORDER BY p.archived_at DESC, p.id
+            """
+        ).fetchall()
+    return {
+        "accounts": [
+            {
+                "id": r["id"], "name": r["name"],
+                "email": r["email"] if full else None,
+                "account_role": r["role"],
+                "admin_role": effective_admin_role(r["email"], r["admin_role"], r["role"]),
+                "phone": (r["phone"] or "") if full else None,
+                "created_at": r["created_at"], "archived_at": r["archived_at"],
+            }
+            for r in account_rows
+        ],
+        "photographers": [
+            {
+                "id": r["id"], "name": r["name"],
+                "specialty_label": r["specialty_label"], "city": r["city"],
+                "area": r["area"] or "", "verified": bool(r["verified"]),
+                "is_showcase": bool(r["is_showcase"]), "user_id": r["user_id"],
+                "archived_at": r["archived_at"],
+                "archived_with_account": bool(r["archived_with_account"]),
+                "account_name": r["account_name"],
+                "account_email": r["account_email"] if full else None,
+                "account_archived": bool(r["account_archived_at"]),
+            }
+            for r in profile_rows
+        ],
+        "contact_details": full,
+    }
+
+
+@app.post("/api/admin/archive/accounts/{user_id}/restore")
+def admin_restore_account(user_id: int, user: dict[str, Any] = Depends(require_permission("delete_account"))):
+    """Restore an archived account and the profile archived with it."""
+    with get_db() as conn:
+        row = conn.execute("SELECT id, archived_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="الحساب غير موجود")
+        if not row["archived_at"]:
+            raise HTTPException(status_code=409, detail="الحساب غير مؤرشف")
+        conn.execute("UPDATE users SET archived_at = NULL WHERE id = ?", (user_id,))
+        conn.execute(
+            "UPDATE photographers SET archived_at = NULL, archived_with_account = 0 WHERE user_id = ? AND archived_with_account = 1",
+            (user_id,),
+        )
+        return {"ok": True, "restored": True, "id": user_id}
+
+
+@app.post("/api/admin/archive/photographers/{photographer_id}/restore")
+def admin_restore_photographer(photographer_id: str, user: dict[str, Any] = Depends(require_permission("delete_account"))):
+    """Restore an archived profile; its archived account comes back too."""
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, user_id, archived_at FROM photographers WHERE id = ?", (photographer_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        if not row["archived_at"]:
+            raise HTTPException(status_code=409, detail="البروفايل غير مؤرشف")
+        conn.execute(
+            "UPDATE photographers SET archived_at = NULL, archived_with_account = 0 WHERE id = ?",
+            (photographer_id,),
+        )
+        if row["user_id"]:
+            conn.execute("UPDATE users SET archived_at = NULL WHERE id = ?", (row["user_id"],))
+        return {"ok": True, "restored": True, "id": photographer_id}
+
+
+def _permanently_delete_profile(conn, photographer_id: str) -> int:
+    """Erase a profile; historical bookings stay, anonymized."""
+    preserved = conn.execute(
+        "SELECT COUNT(*) FROM bookings WHERE photographer_id = ?", (photographer_id,)
+    ).fetchone()[0]
+    conn.execute(
+        "UPDATE bookings SET photographer_id = NULL, package_id = NULL WHERE photographer_id = ?",
+        (photographer_id,),
+    )
+    conn.execute("DELETE FROM photographers WHERE id = ?", (photographer_id,))
+    return preserved
+
+
+@app.delete("/api/admin/archive/accounts/{user_id}")
+def admin_permanently_delete_account(user_id: int, user: dict[str, Any] = Depends(require_permission("delete_account"))):
+    """Permanent deletion, from the archive only (owner/admin).
+
+    Erases the account, its photographer profile, packages, portfolio
+    and sessions. Historical bookings are preserved anonymized.
+    """
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, email, role, admin_role, archived_at FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="الحساب غير موجود")
+        if effective_admin_role(row["email"], row["admin_role"], row["role"]) == "owner" or row["email"].strip().lower() == OWNER_EMAIL:
+            raise HTTPException(status_code=403, detail="حساب المالك لا يمكن حذفه")
+        if row["id"] == user["id"]:
+            raise HTTPException(status_code=403, detail="لا يمكنك حذف حسابك الحالي")
+        if not row["archived_at"]:
+            raise HTTPException(status_code=409, detail="الحذف النهائي من الأرشيف فقط: أرشف الحساب أولًا")
+        preserved = conn.execute(
+            "SELECT COUNT(*) FROM bookings WHERE client_user_id = ?", (user_id,)
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE bookings SET client_user_id = NULL, client_name = 'عميل محذوف', client_phone = '' WHERE client_user_id = ?",
+            (user_id,),
+        )
+        conn.execute(
+            "UPDATE reviews SET user_id = NULL, author = 'مستخدم محذوف' WHERE user_id = ?", (user_id,)
+        )
+        profile = conn.execute(
+            "SELECT id FROM photographers WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        if profile:
+            preserved += _permanently_delete_profile(conn, profile["id"])
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM admin_invites WHERE email = ?", (row["email"],))
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        return {"ok": True, "deleted": True, "id": user_id, "preserved_bookings": preserved}
+
+
+@app.delete("/api/admin/archive/photographers/{photographer_id}")
+def admin_permanently_delete_photographer(photographer_id: str, user: dict[str, Any] = Depends(require_permission("delete_account"))):
+    """Permanent profile deletion, from the archive only (owner/admin).
+
+    The linked account (if any) stays; historical bookings are
+    preserved anonymized.
+    """
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, archived_at FROM photographers WHERE id = ?", (photographer_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        if not row["archived_at"]:
+            raise HTTPException(status_code=409, detail="الحذف النهائي من الأرشيف فقط: أرشف البروفايل أولًا")
+        preserved = _permanently_delete_profile(conn, photographer_id)
+        return {"ok": True, "deleted": True, "id": photographer_id, "preserved_bookings": preserved}
 
 
 @app.put("/api/admin/photographers/{photographer_id}/verify")
@@ -2152,9 +2409,21 @@ def admin_toggle_verify(photographer_id: str, user: dict[str, Any] = Depends(req
 
 @app.delete("/api/admin/photographers/{photographer_id}")
 def admin_delete_photographer(photographer_id: str, user: dict[str, Any] = Depends(require_permission("delete"))):
+    """Soft-delete: archive the profile instead of erasing it.
+
+    Archived profiles vanish from the public site, search, booking and
+    reviews, and wait in the admin archive for restore or permanent
+    deletion. Bookings/packages/portfolio are kept untouched.
+    """
+    now = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
-        conn.execute("DELETE FROM photographers WHERE id = ?", (photographer_id,))
-        return {"ok": True}
+        cur = conn.execute(
+            "UPDATE photographers SET archived_at = ?, archived_with_account = 0 WHERE id = ? AND archived_at IS NULL",
+            (now, photographer_id),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="المصور غير موجود أو مؤرشف بالفعل")
+        return {"ok": True, "archived": True}
 
 
 @app.delete("/api/admin/reviews/{review_id}")
@@ -2178,7 +2447,7 @@ def admin_update_booking(booking_id: int, req: BookingStatusReq, user: dict[str,
 def _team_listing(conn):
     members = []
     for r in conn.execute(
-        "SELECT id, name, email, role, admin_role FROM users WHERE admin_role IS NOT NULL OR role = 'admin' OR lower(email) = ? ORDER BY id",
+        "SELECT id, name, email, role, admin_role FROM users WHERE archived_at IS NULL AND (admin_role IS NOT NULL OR role = 'admin' OR lower(email) = ?) ORDER BY id",
         (OWNER_EMAIL,),
     ).fetchall():
         role = effective_admin_role(r["email"], r["admin_role"], r["role"])
@@ -2305,7 +2574,7 @@ def _real_photographers(conn):
     """Real (non-showcase) photographers only — showcase profiles are
     temporary demos and must never be indexed as real people."""
     return conn.execute(
-        f"SELECT * FROM photographers WHERE COALESCE(is_showcase, 0) = 0 AND {STAFF_LINKED_PROFILE_SQL} ORDER BY created_at, id"
+        f"SELECT * FROM photographers WHERE COALESCE(is_showcase, 0) = 0 AND archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL} ORDER BY created_at, id"
     ).fetchall()
 
 
@@ -2410,7 +2679,7 @@ def serve_photographer_page(photographer_id: str):
     title/description/structured data without executing JavaScript."""
     with get_db() as conn:
         row = conn.execute(
-            f"SELECT * FROM photographers WHERE id = ? AND COALESCE(is_showcase, 0) = 0 AND {STAFF_LINKED_PROFILE_SQL}",
+            f"SELECT * FROM photographers WHERE id = ? AND COALESCE(is_showcase, 0) = 0 AND archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL}",
             (photographer_id,),
         ).fetchone()
         if not row:

@@ -249,6 +249,10 @@
     "تغيير الاسم والألوان والعملة": "Change name, colors and currency",
     "إجمالي الحسابات": "Total accounts",
     "الحسابات": "Accounts",
+    "محذوف": "Deleted",
+    "حذف الحساب": "Delete account",
+    "استرجاع": "Restore",
+    "حذف نهائي": "Delete permanently",
     "ابحث بالاسم أو الإيميل": "Search by name or email",
     "عميل / زائر": "Client / visitor",
     "مصور": "Photographer",
@@ -1594,7 +1598,7 @@
           <article class="booking-card">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <strong>${esc(p.name)} ${p.verified ? ICONS.verified : ""}</strong>
-              <span class="status-pill ${p.verified ? "status-confirmed" : "status-pending"}">${p.verified ? "موثّق" : "غير موثّق"}</span>
+              ${p.archived ? `<span class="status-pill" style="background:#c0392b;color:#fff;">محذوف</span>` : `<span class="status-pill ${p.verified ? "status-confirmed" : "status-pending"}">${p.verified ? "موثّق" : "غير موثّق"}</span>`}
             </div>
             <div style="font-size:0.86rem; color:var(--text-secondary);">
               <div>${esc(specialtiesLabel(p))} · ${esc(locationLabel(p))}</div>
@@ -1603,7 +1607,9 @@
             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto;">
               ${can("verify") ? `<button type="button" class="btn btn-accent btn-sm" data-adm-verify="${esc(p.id)}">${p.verified ? "إلغاء التوثيق" : "توثيق المصور"}</button>` : ""}
               <button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة</button>
-              ${can("delete") ? `<button type="button" class="btn btn-danger btn-sm" data-adm-del-p="${esc(p.id)}">حذف</button>` : ""}
+              ${!p.archived && can("delete") ? `<button type="button" class="btn btn-danger btn-sm" data-adm-del-p="${esc(p.id)}" data-adm-name="${esc(p.name)}">حذف</button>` : ""}
+              ${p.archived && can("delete_account") ? `<button type="button" class="btn btn-accent btn-sm" data-adm-restore-p="${esc(p.id)}">استرجاع</button>
+              <button type="button" class="btn btn-danger btn-sm" data-adm-perm-p="${esc(p.id)}" data-adm-name="${esc(p.name)}">حذف نهائي</button>` : ""}
             </div>
           </article>
         `).join("")}
@@ -1662,13 +1668,22 @@
           <article class="booking-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong>${esc(a.name)}</strong>
-              <span class="status-pill status-pending">${esc(ACCOUNT_ROLE_LABELS[a.account_role] || a.account_role)}${a.admin_role ? " · " + esc(ADMIN_ROLE_LABELS[a.admin_role] || a.admin_role) : ""}</span>
+              <span style="display:flex;gap:6px;align-items:center;">
+                ${a.archived ? `<span class="status-pill" style="background:#c0392b;color:#fff;">محذوف</span>` : ""}
+                <span class="status-pill status-pending">${esc(ACCOUNT_ROLE_LABELS[a.account_role] || a.account_role)}${a.admin_role ? " · " + esc(ADMIN_ROLE_LABELS[a.admin_role] || a.admin_role) : ""}</span>
+              </span>
             </div>
             <div style="font-size:0.86rem; color:var(--text-secondary);">
               ${a.email ? `<div dir="ltr" style="text-align:right;">${esc(a.email)}</div>` : ""}
               ${a.phone ? `<div>الموبايل: <span class="ltr-num">${esc(a.phone)}</span></div>` : ""}
               <div>تاريخ التسجيل: <span class="ltr-num">${esc(a.created_at || "")}</span></div>
             </div>
+            ${can("delete_account") && a.admin_role !== "owner" && a.id !== state.user?.id ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;">
+              ${a.archived
+                ? `<button type="button" class="btn btn-accent btn-sm" data-adm-restore-a="${a.id}">استرجاع</button>
+                   <button type="button" class="btn btn-danger btn-sm" data-adm-perm-a="${a.id}" data-adm-name="${esc(a.name)}">حذف نهائي</button>`
+                : `<button type="button" class="btn btn-danger btn-sm" data-adm-del-a="${a.id}" data-adm-name="${esc(a.name)}">حذف الحساب</button>`}
+            </div>` : ""}
           </article>
         `).join("") || `<div class="empty-state"><p>لا توجد حسابات مطابقة</p></div>`}
       </div>
@@ -1774,8 +1789,44 @@
       await loadAdmin(); await loadPhotographers(); toast("تم تحديث حالة التوثيق"); renderAdmin();
     }));
     document.querySelectorAll("[data-adm-del-p]").forEach((b) => b.addEventListener("click", async () => {
-      await api(`/api/admin/photographers/${b.dataset.admDelP}`, { method: "DELETE" });
-      await loadAdmin(); await loadPhotographers(); toast("تم حذف المصور"); renderAdmin();
+      if (!window.confirm(`حذف المصور «${b.dataset.admName}»؟ هيختفي من الموقع العام والبحث والحجز، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.`)) return;
+      try {
+        await api(`/api/admin/photographers/${b.dataset.admDelP}`, { method: "DELETE" });
+        await loadAdmin(); await loadPhotographers(); toast("تم حذف المصور، ولسه موجود في القائمة بعلامة محذوف"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-adm-del-a]").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm(`حذف حساب «${b.dataset.admName}»؟ هيختفي من الموقع العام والبحث والحجز ومش هيقدر يسجل دخول، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.`)) return;
+      try {
+        await api(`/api/admin/accounts/${b.dataset.admDelA}`, { method: "DELETE" });
+        await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب، ولسه موجود في القائمة بعلامة محذوف"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-adm-restore-a]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        await api(`/api/admin/archive/accounts/${b.dataset.admRestoreA}/restore`, { method: "POST" });
+        await loadAdmin(); await loadPhotographers(); toast("تم استرجاع الحساب"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-adm-restore-p]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        await api(`/api/admin/archive/photographers/${b.dataset.admRestoreP}/restore`, { method: "POST" });
+        await loadAdmin(); await loadPhotographers(); toast("تم استرجاع المصور"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-adm-perm-a]").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm(`حذف نهائي لحساب «${b.dataset.admName}»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول.`)) return;
+      try {
+        await api(`/api/admin/archive/accounts/${b.dataset.admPermA}`, { method: "DELETE" });
+        await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب نهائيًا"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-adm-perm-p]").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm(`حذف نهائي لبروفايل المصور «${b.dataset.admName}»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول.`)) return;
+      try {
+        await api(`/api/admin/archive/photographers/${b.dataset.admPermP}`, { method: "DELETE" });
+        await loadAdmin(); await loadPhotographers(); toast("تم حذف بروفايل المصور نهائيًا"); renderAdmin();
+      } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-adm-del-r]").forEach((b) => b.addEventListener("click", async () => {
       await api(`/api/admin/reviews/${b.dataset.admDelR}`, { method: "DELETE" });

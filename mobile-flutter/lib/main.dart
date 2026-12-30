@@ -1774,6 +1774,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
+  Future<bool> _confirmDialog(String title, String message, String confirmLabel) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(confirmLabel)),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _accountAction(String path, String method, String doneMessage) async {
+    try {
+      await widget.api.request(path, method: method);
+      await _load();
+      await widget.onRefreshCatalog();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(doneMessage)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   Future<void> _addPackageDialog() async {
     final nameCtrl = TextEditingController();
     final priceCtrl = TextEditingController(text: '3500');
@@ -1991,10 +2017,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 if (a['phone'] != null && a['phone'].toString().isNotEmpty) 'الموبايل: ${a['phone']}',
                 'تاريخ التسجيل: ${a['created_at'] ?? ''}',
               ];
+              final deleted = a['archived'] == true;
+              final canDelete = _can('delete_account') &&
+                  a['admin_role'] != 'owner' &&
+                  a['id'] != widget.user['id'];
               return Card(
                 child: ListTile(
-                  title: Text('${a['name']}'),
-                  subtitle: Text(parts.join(' · ')),
+                  title: Row(
+                    children: [
+                      Expanded(child: Text('${a['name']}')),
+                      if (deleted)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFC0392B),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text('محذوف',
+                              style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                    ],
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(parts.join(' · ')),
+                      if (canDelete)
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            if (!deleted)
+                              TextButton(
+                                onPressed: () async {
+                                  if (await _confirmDialog(
+                                      'حذف الحساب',
+                                      'حذف حساب «${a['name']}»؟ هيختفي من الموقع العام والبحث والحجز ومش هيقدر يسجل دخول، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.',
+                                      'حذف الحساب')) {
+                                    await _accountAction('/api/admin/accounts/${a['id']}', 'DELETE',
+                                        'تم حذف الحساب، ولسه موجود في القائمة بعلامة محذوف');
+                                  }
+                                },
+                                child: const Text('حذف الحساب'),
+                              )
+                            else ...[
+                              TextButton(
+                                onPressed: () => _accountAction(
+                                    '/api/admin/archive/accounts/${a['id']}/restore', 'POST', 'تم استرجاع الحساب'),
+                                child: const Text('استرجاع'),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  if (await _confirmDialog(
+                                      'حذف نهائي',
+                                      'حذف نهائي لحساب «${a['name']}»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول.',
+                                      'حذف نهائي')) {
+                                    await _accountAction('/api/admin/archive/accounts/${a['id']}', 'DELETE',
+                                        'تم حذف الحساب نهائيًا');
+                                  }
+                                },
+                                child: const Text('حذف نهائي'),
+                              ),
+                            ],
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               );
             }),

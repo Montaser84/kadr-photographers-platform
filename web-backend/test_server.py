@@ -1200,3 +1200,106 @@ def test_admin_accounts_list_permissions_and_search():
     dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
                 encoding="utf-8").read()
     assert "/api/admin/accounts" in dart and "ابحث بالاسم أو الإيميل" in dart
+
+
+def test_account_soft_delete_badge_restore_and_permanent_delete():
+    owner_h = auth(login("montosasa84@gmail.com", "secret123"))
+
+    # A photographer with a booking, so history preservation is checked.
+    victim = client.post("/api/auth/register", json={
+        "name": "مصور هيتحذف", "email": "soft-delete@kadr.test",
+        "password": "secret123", "role": "photographer", "phone": "01055551235",
+        "specialty": "weddings", "country": "EG", "city": "القاهرة", "area": "مدينة نصر",
+    }).json()
+    victim_h = auth(victim["token"])
+    profile = client.get("/api/me/photographer", headers=victim_h).json()["photographer"]
+    pid = profile["id"]
+    booking = client.post("/api/bookings", json={
+        "photographer_id": pid, "package_name": "طلب حجز مخصص", "price_egp": 0,
+        "client_name": "عميل تاريخي",
+        "client_phone": "01012345678", "booking_date": future(),
+    })
+    assert booking.status_code == 200, booking.text
+    accounts = client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+    victim_id = next(a["id"] for a in accounts if a["email"] == "soft-delete@kadr.test")
+    owner_id = next(a["id"] for a in accounts if a["email"] == "montosasa84@gmail.com")
+
+    # Permanent deletion is archive-only; owner/self/moderator are refused.
+    assert client.delete(f"/api/admin/archive/accounts/{victim_id}", headers=owner_h).status_code == 409
+    assert client.delete(f"/api/admin/accounts/{owner_id}", headers=owner_h).status_code == 403
+    mod_h = auth(login("acc-mod@kadr.test", "secret123"))
+    assert client.delete(f"/api/admin/accounts/{victim_id}", headers=mod_h).status_code == 403
+    assert client.delete(f"/api/admin/accounts/{victim_id}").status_code == 401
+
+    # Soft delete: hidden publicly, login blocked, session revoked...
+    res = client.delete(f"/api/admin/accounts/{victim_id}", headers=owner_h)
+    assert res.status_code == 200 and res.json()["archived"] is True
+    assert pid not in [p["id"] for p in client.get("/api/photographers").json()["photographers"]]
+    assert client.get(f"/api/photographers/{pid}").status_code == 404
+    assert client.post("/api/bookings", json={
+        "photographer_id": pid, "package_name": "طلب حجز مخصص", "price_egp": 0,
+        "client_name": "عميل", "client_phone": "01012345678",
+        "booking_date": future(),
+    }).status_code == 404
+    assert client.post("/api/auth/login", json={
+        "email": "soft-delete@kadr.test", "password": "secret123"}).status_code == 403
+    assert client.get("/api/auth/me", headers=victim_h).status_code == 401
+
+    # ...but still listed in admin accounts/photographers as deleted.
+    row = next(a for a in client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+               if a["id"] == victim_id)
+    assert row["archived"] is True and row["archived_at"]
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    prow = next(p for p in overview["photographers"] if p["id"] == pid)
+    assert prow["archived"] is True
+    assert any(b["photographer_name"] for b in overview["bookings"])
+
+    # Restore from the same list brings account + profile back.
+    res = client.post(f"/api/admin/archive/accounts/{victim_id}/restore", headers=owner_h)
+    assert res.status_code == 200 and res.json()["restored"] is True
+    assert client.get(f"/api/photographers/{pid}").status_code == 200
+    assert client.post("/api/auth/login", json={
+        "email": "soft-delete@kadr.test", "password": "secret123"}).status_code == 200
+
+    # Delete again, then permanent deletion erases but keeps the booking
+    # anonymized.
+    assert client.delete(f"/api/admin/accounts/{victim_id}", headers=owner_h).status_code == 200
+    res = client.delete(f"/api/admin/archive/accounts/{victim_id}", headers=owner_h)
+    assert res.status_code == 200 and res.json()["deleted"] is True
+    assert res.json()["preserved_bookings"] >= 1
+    assert victim_id not in [a["id"] for a in
+                             client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]]
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    assert pid not in [p["id"] for p in overview["photographers"]]
+    anon = [b for b in overview["bookings"] if b["photographer_id"] is None]
+    assert anon and all(b["photographer_name"] == "مصور محذوف" for b in anon)
+
+    # Profile-only soft delete + restore, permanent only from deleted.
+    solo = client.post("/api/auth/register", json={
+        "name": "بروفايل هيتحذف", "email": "soft-profile@kadr.test",
+        "password": "secret123", "role": "photographer", "phone": "01055551236",
+        "specialty": "portrait", "country": "EG", "city": "الجيزة", "area": "الدقي",
+    }).json()
+    solo_h = auth(solo["token"])
+    solo_pid = client.get("/api/me/photographer", headers=solo_h).json()["photographer"]["id"]
+    assert client.delete(f"/api/admin/archive/photographers/{solo_pid}",
+                         headers=owner_h).status_code == 409
+    assert client.delete(f"/api/admin/photographers/{solo_pid}", headers=owner_h).status_code == 200
+    assert client.get(f"/api/photographers/{solo_pid}").status_code == 404
+    # Account itself still logs in; only the profile is deleted.
+    assert client.post("/api/auth/login", json={
+        "email": "soft-profile@kadr.test", "password": "secret123"}).status_code == 200
+    assert client.post(f"/api/admin/archive/photographers/{solo_pid}/restore",
+                       headers=owner_h).status_code == 200
+    assert client.get(f"/api/photographers/{solo_pid}").status_code == 200
+
+    # UI: red deleted badge + delete/restore/permanent in web and app,
+    # with no separate archive tab.
+    app_js = client.get("/app.js").text
+    assert "محذوف" in app_js and "data-adm-del-a" in app_js
+    assert "data-adm-restore-a" in app_js and "data-adm-perm-a" in app_js
+    assert 'data-atab="archive"' not in app_js
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "محذوف" in dart and "حذف الحساب" in dart and "استرجاع" in dart and "حذف نهائي" in dart
+    assert "/api/admin/accounts/" in dart and "/api/admin/archive/accounts/" in dart
