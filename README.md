@@ -28,6 +28,12 @@ flutter build apk --release --target-platform android-arm64 --dart-define=KADR_A
 - **النشر العام (TestFlight / App Store)**: يحتاج اشتراك **Apple Developer Program** المدفوع (99 دولار/سنة) عشان التوقيع الرسمي ورفع النسخة على App Store Connect ثم TestFlight أو المتجر.
 - **حل فوري بدون أي حساب مطوّر**: موقع كادر نفسه PWA شغالة على آيفون — افتح https://kadrplatform.pythonanywhere.com في Safari ثم «مشاركة» ← «إضافة إلى الشاشة الرئيسية»، فتظهر أيقونة كادر وتفتح كتطبيق.
 
+## نشر تطبيق أندرويد على Google Play
+- التوقيع الرسمي (upload key) لا يُحفظ في الريبو أبدًا: `mobile-flutter/android/app/build.gradle.kts` يقرأه من متغيرات بيئة (`ANDROID_KEYSTORE_PATH` و`ANDROID_KEYSTORE_PASSWORD` و`ANDROID_KEY_ALIAS` و`ANDROID_KEY_PASSWORD`) أو من `mobile-flutter/android/key.properties` المحلي (مستثنى في `.gitignore` مع `*.jks` و`*.keystore`). من غيرها البناء بيوقّع بمفاتيح debug عشان التجربة وCI الـAPK يفضلوا شغالين، والنسخة دي **لا تصلح** للرفع على Play.
+- بناء الـAAB الرسمي من GitHub Actions workflow ‏`build-aab.yml` (تشغيل يدوي) بعد إدخال أسرار الريبو: `ANDROID_KEYSTORE_BASE64` و`ANDROID_KEYSTORE_PASSWORD` و`ANDROID_KEY_ALIAS` و`ANDROID_KEY_PASSWORD`. ملفات الـworkflow تُنشأ من واجهة GitHub لأن موصّل GitHub لا يملك صلاحية workflows.
+- سياسة الخصوصية منشورة على الموقع: `/privacy` (و`/privacy-policy`) — وهي الرابط الذي يُدخل في Play Console.
+- مواد صفحة المتجر وملاحظات Data Safety وContent Rating وقائمة النواقص قبل الإرسال: [`docs/play-store-listing.md`](docs/play-store-listing.md).
+
 ## حسابات المصورين وعلامة التوثيق
 - أي مصور يقدر ينشئ حسابه بنفسه من الموقع أو من التطبيق (تبويب «حسابي ولوحتي» ← «مصور جديد؟ أنشئ حساب مصور مجانًا») فيظهر بروفايله فورًا **غير موثّق**، ويقدر يسجّل الدخول ويدير باقاته وحجوزاته من لوحته.
 - **علامة التوثيق** (شارة زرقاء بجانب الاسم في الموقع والتطبيق) يمنحها **مدير المنصة فقط** من لوحة الأدمن بزر «توثيق المصور» (ويمكن إلغاؤها من نفس الزر). المصور نفسه أو أي زائر لا يقدر يوثّق نفسه.

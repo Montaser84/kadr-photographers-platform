@@ -1569,6 +1569,13 @@ def download_apk():
     return RedirectResponse(url=APK_RELEASE_URL)
 
 
+@app.get("/privacy")
+@app.get("/privacy-policy")
+def serve_privacy_policy():
+    # Public privacy policy (required by Google Play); same page both paths.
+    return FileResponse(BASE_DIR / "privacy.html", media_type="text/html")
+
+
 @app.get("/")
 def serve_index():
     return FileResponse(BASE_DIR / "index.html")

@@ -469,3 +469,14 @@ def test_photographer_register_login_and_admin_verification_flow():
         f"/api/admin/photographers/{photographer_id}/verify", headers=auth(admin)
     )
     assert res.json()["verified"] is False
+
+
+def test_privacy_policy_page_is_public():
+    for path in ("/privacy", "/privacy-policy"):
+        res = client.get(path)
+        assert res.status_code == 200, path
+        assert "text/html" in res.headers["content-type"]
+        assert "سياسة الخصوصية" in res.text
+        # Honest core disclosures: data collected and how to delete it.
+        assert "الحجوزات" in res.text
+        assert "حذف حسابك" in res.text

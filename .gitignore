@@ -10,3 +10,9 @@ android/.gradle/
 android/local.properties
 *.apk
 .DS_Store
+
+# Android release signing secrets — never commit
+key.properties
+**/key.properties
+*.jks
+*.keystore
