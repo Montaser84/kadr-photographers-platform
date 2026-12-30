@@ -19,6 +19,15 @@ cd mobile-flutter
 flutter build apk --release --target-platform android-arm64 --dart-define=KADR_API_URL=https://kadrplatform.pythonanywhere.com
 ```
 
+## نسخة iOS (آيفون)
+نفس كود Flutter بيتبنى لآيفون: اسم العرض «كادر»، والـbundle id هو `com.kadr.kadrApp`، والحد الأدنى iOS 15. التطبيق بيستخدم الإنترنت فقط (HTTPS للموقع الحي) فلا يحتاج أي صلاحيات إضافية في `Info.plist` (لا كاميرا ولا صور ولا موقع). أيقونات iOS بتتولّد من أيقونة كادر بتاعة الـPWA (`web-backend/assets/icon-512.png`) بسكربت `mobile-flutter/ios/generate_app_icons.sh` على macOS.
+
+خيارات التثبيت والنشر، لأن آبل لا تسمح بملف تثبيت مباشر زي APK:
+- **بناء غير موقّع للتحقق فقط**: workflow اسمه `build-ios.yml` بيبني على macOS بـ`flutter build ios --release --no-codesign` ويرفع `Runner.app` مضغوطًا كـartifact باسم `kadr-ios-unsigned-app`. ده بيثبت إن نسخة iOS بتتبنى سليم، لكنه **غير موقّع ولا يُثبَّت على آيفون مباشرة**.
+- **التثبيت على جهازك بـApple ID مجاني**: يحتاج جهاز Mac وXcode: افتح `mobile-flutter/ios/Runner.xcworkspace`، سجّل دخولك بـApple ID في Xcode، اختر Personal Team في Signing & Capabilities، وصّل الآيفون واضغط Run. النسخة بتفضل شغالة **7 أيام** فقط وبعدها تحتاج إعادة تثبيت من Xcode، وبحد أقصى عدد صغير من التطبيقات والأجهزة.
+- **النشر العام (TestFlight / App Store)**: يحتاج اشتراك **Apple Developer Program** المدفوع (99 دولار/سنة) عشان التوقيع الرسمي ورفع النسخة على App Store Connect ثم TestFlight أو المتجر.
+- **حل فوري بدون أي حساب مطوّر**: موقع كادر نفسه PWA شغالة على آيفون — افتح https://kadrplatform.pythonanywhere.com في Safari ثم «مشاركة» ← «إضافة إلى الشاشة الرئيسية»، فتظهر أيقونة كادر وتفتح كتطبيق.
+
 ## حسابات المصورين وعلامة التوثيق
 - أي مصور يقدر ينشئ حسابه بنفسه من الموقع أو من التطبيق (تبويب «حسابي ولوحتي» ← «مصور جديد؟ أنشئ حساب مصور مجانًا») فيظهر بروفايله فورًا **غير موثّق**، ويقدر يسجّل الدخول ويدير باقاته وحجوزاته من لوحته.
 - **علامة التوثيق** (شارة زرقاء بجانب الاسم في الموقع والتطبيق) يمنحها **مدير المنصة فقط** من لوحة الأدمن بزر «توثيق المصور» (ويمكن إلغاؤها من نفس الزر). المصور نفسه أو أي زائر لا يقدر يوثّق نفسه.
