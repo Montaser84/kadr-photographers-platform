@@ -1530,6 +1530,10 @@ class _LoginPromptViewState extends State<LoginPromptView> {
   }
 
   Future<void> _submit() async {
+    if (_registerMode && _role == 'photographer' && _nationalId.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الرقم القومي مطلوب للمصور')));
+      return;
+    }
     if (_registerMode && _role == 'photographer' && _specialties.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر تخصصًا واحدًا على الأقل')));
       return;
@@ -1543,7 +1547,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'password': _pass.text,
               'role': _role,
               'phone': _phone.text.trim(),
-              'national_id': _nationalId.text.trim(),
+              'national_id': _role == 'photographer' ? _nationalId.text.trim() : '',
               'specialties': _specialties.toList(),
               'specialty': _specialties.isEmpty ? 'weddings' : _specialties.first,
               'area': _city == 'القاهرة الكبرى' ? '' : (_area == '__other__' ? _areaOther.text.trim() : _area),
@@ -1617,13 +1621,13 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(labelText: 'رقم الموبايل (+${countryByCode(_country).dialCode} …)', border: const OutlineInputBorder()),
           ),
+          if (_role == 'photographer') ...[
           const SizedBox(height: 10),
           TextField(
             controller: _nationalId,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'الرقم القومي (14 رقمًا)', border: OutlineInputBorder()),
+            decoration: const InputDecoration(labelText: 'الرقم القومي (14 رقمًا) *', border: OutlineInputBorder()),
           ),
-          if (_role == 'photographer') ...[
           const SizedBox(height: 10),
           const Align(alignment: AlignmentDirectional.centerStart, child: Text('التخصصات (اختر واحدًا أو أكثر)', style: TextStyle(fontWeight: FontWeight.w700))),
           const SizedBox(height: 6),

@@ -1935,6 +1935,7 @@
     const syncRegisterRole = () => {
       const role = document.querySelector('input[name="reg-role"]:checked')?.value || "client";
       document.getElementById("reg-photographer-fields").hidden = role !== "photographer";
+      document.getElementById("reg-national-id").required = role === "photographer";
       document.getElementById("reg-submit-btn").textContent = role === "photographer" ? "إنشاء حساب مصور" : "إنشاء حساب عميل";
     };
     document.querySelectorAll('input[name="reg-role"]').forEach((input) => input.addEventListener("change", syncRegisterRole));
@@ -1990,7 +1991,7 @@
             email: document.getElementById("reg-email").value.trim(),
             password: document.getElementById("reg-password").value,
             phone: document.getElementById("reg-phone").value.trim(),
-            national_id: document.getElementById("reg-national-id").value.trim(),
+            national_id: (document.querySelector('input[name="reg-role"]:checked')?.value === "photographer") ? document.getElementById("reg-national-id").value.trim() : "",
             specialties: selectedSpecialties("reg-spec"), specialty: selectedSpecialties("reg-spec")[0],
             country: document.getElementById("reg-country").value,
             city: document.getElementById("reg-city").value === "__other__"

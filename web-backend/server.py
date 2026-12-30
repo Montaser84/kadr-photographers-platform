@@ -1398,6 +1398,10 @@ def register(req: RegisterReq):
     if len(re.sub(r"\D", "", req.phone)) < 8:
         raise HTTPException(status_code=400, detail="من فضلك اكتب رقم موبايل صحيح")
     phone_display, phone_raw = normalize_phone(req.phone, country)
+    # National ID is for photographers only: required for them, never
+    # asked from or stored for clients/visitors. A supplied value is
+    # still checked against deleted users so a banned photographer
+    # cannot slip back in as a client with the same national ID.
     nid = normalize_national_id(req.national_id, country)
     nid_hash = national_id_hash(nid)
 
@@ -1416,6 +1420,11 @@ def register(req: RegisterReq):
             same_nid = bool(nid_hash) and (d["national_id_hash"] or "") == nid_hash
             if same_email or (d_raw and d_raw == phone_raw) or same_nid:
                 raise HTTPException(status_code=403, detail="المستخدم محظور")
+        if role == "photographer" and not nid:
+            raise HTTPException(status_code=400, detail="الرقم القومي مطلوب للمصور")
+        if role != "photographer":
+            nid = ""
+            nid_hash = ""
         existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
         if existing:
             raise HTTPException(status_code=409, detail="البريد الإلكتروني مسجل بالفعل")

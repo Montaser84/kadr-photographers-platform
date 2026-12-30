@@ -431,6 +431,7 @@ def test_photographer_register_login_and_admin_verification_flow():
             "password": "secret123",
             "role": "photographer",
             "phone": "01012345678",
+            "national_id": "29001011234001",
             "specialty": "weddings",
             "city": "القاهرة",
         },
@@ -554,6 +555,7 @@ def test_register_photographer_from_another_country_and_filter():
             "password": "secret123",
             "role": "photographer",
             "phone": "0551234567",  # Saudi local form
+            "national_id": "1234567890",
             "specialty": "weddings",
             "country": "SA",
             "city": "الرياض",
@@ -697,6 +699,7 @@ def test_booking_open_for_new_users_and_guests():
             "password": "secret123",
             "role": "photographer",
             "phone": "01012345678",
+            "national_id": "29001011234002",
             "specialty": "portrait",
             "city": "القاهرة",
         },
@@ -1078,7 +1081,7 @@ def test_multiple_specialties_and_area_dropdown_data():
     res = client.post("/api/auth/register", json={
         "name": "مصور متعدد", "email": "multi@kadr.test", "password": "secret123",
         "role": "photographer", "phone": "01012345678",
-        "specialties": ["weddings", "portrait", "events"], "specialty": "weddings",
+        "national_id": "29001011234003", "specialties": ["weddings", "portrait", "events"], "specialty": "weddings",
         "country": "EG", "city": "القاهرة", "area": "مدينة نصر",
     })
     assert res.status_code == 200, res.text
@@ -1124,7 +1127,7 @@ def test_greater_cairo_city_has_no_area():
     assert "القاهرة الكبرى" not in countries["EG"]["areas_by_city"]
     res = client.post("/api/auth/register", json={
         "name": "مصور القاهرة الكبرى", "email": "greater-cairo@kadr.test",
-        "password": "secret123", "role": "photographer", "phone": "01012345679",
+        "password": "secret123", "role": "photographer", "phone": "01012345679", "national_id": "29001011234004",
         "specialty": "weddings", "country": "EG", "city": "القاهرة الكبرى",
         "area": "مدينة نصر",
     })
@@ -1273,13 +1276,19 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
         assert res.status_code == 403 and res.json()["detail"] == "المستخدم محظور", res.text
     res = client.post("/api/auth/register", json={
         "name": "مستخدم جديد", "email": "brand-new@kadr.test",
-        "password": "secret123", "role": "client", "phone": "01077779999",
-        "national_id": "30102021234568"})
+        "password": "secret123", "role": "client", "phone": "01077779999"})
     assert res.status_code == 200, res.text
     assert client.post("/api/auth/register", json={
         "name": "رقم قومي غلط", "email": "bad-nid@kadr.test",
         "password": "secret123", "role": "client", "phone": "01077779998",
         "national_id": "12345"}).status_code == 400
+    assert client.post("/api/auth/register", json={
+        "name": "مصور من غير رقم قومي", "email": "no-nid@kadr.test",
+        "password": "secret123", "role": "photographer", "phone": "01077779997",
+        "specialty": "weddings", "country": "EG", "city": "القاهرة"}).status_code == 400
+    client_row = next(a for a in client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+                      if a["email"] == "brand-new@kadr.test")
+    assert not client_row["national_id_masked"]
     # National ID is stored hashed: owner sees it masked only, never full.
     row = next(a for a in client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
                if a["id"] == victim_id)
@@ -1312,7 +1321,7 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
     # Profile-only soft delete + restore, permanent only from deleted.
     solo = client.post("/api/auth/register", json={
         "name": "بروفايل هيتحذف", "email": "soft-profile@kadr.test",
-        "password": "secret123", "role": "photographer", "phone": "01055551236",
+        "password": "secret123", "role": "photographer", "phone": "01055551236", "national_id": "29001011234005",
         "specialty": "portrait", "country": "EG", "city": "الجيزة", "area": "الدقي",
     }).json()
     solo_h = auth(solo["token"])
@@ -1334,11 +1343,14 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
     # with no separate archive tab.
     app_js = client.get("/app.js").text
     assert "محذوف" in app_js and "data-adm-del-a" in app_js and "reg-national-id" in app_js
+    index_html = client.get("/").text
+    assert index_html.index('id="reg-photographer-fields"') < index_html.index('id="reg-national-id"')
+    assert 'document.getElementById("reg-national-id").required = role === "photographer"' in app_js
     assert "data-adm-restore-a" in app_js and "data-adm-perm-a" in app_js
     assert 'data-atab="archive"' not in app_js
     dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
                 encoding="utf-8").read()
-    assert "محذوف" in dart and "الرقم القومي" in dart and "حذف الحساب" in dart and "استرجاع" in dart and "حذف نهائي" in dart
+    assert "محذوف" in dart and "الرقم القومي" in dart and "'national_id': _role == 'photographer'" in dart and "حذف الحساب" in dart and "استرجاع" in dart and "حذف نهائي" in dart
     assert "/api/admin/accounts/" in dart and "/api/admin/archive/accounts/" in dart
 
 
