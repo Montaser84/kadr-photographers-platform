@@ -31,6 +31,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
+
+# Single source of truth for the current published Android app version:
+# the download redirect and the version label next to the download button
+# on the website both derive from this. Bump it with each new release.
+APP_VERSION = "1.0.11"
 DB_PATH = Path(os.environ.get("KADR_DB_PATH", str(BASE_DIR / "kadr.db")))
 UPLOAD_DIR = Path(os.environ.get("KADR_UPLOAD_DIR", str(BASE_DIR / "uploads")))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -2336,6 +2341,7 @@ def _seo_index_html(lang: str = "") -> str:
         for r in rows
     ) or "<li>المصورون بينضموا للمنصة كل يوم.</li>"
     page = page.replace("<!--SEO_PHOTOGRAPHERS-->", f"<ul>{links}</ul>")
+    page = page.replace("<!--APP_VERSION-->", APP_VERSION)
     item_list = {
         "@context": "https://schema.org",
         "@type": "ItemList",
@@ -2469,7 +2475,7 @@ app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 # e.g. offline/local testing); it is never set in production.
 APK_RELEASE_URL = (
     "https://github.com/Montaser84/kadr-photographers-platform"
-    "/releases/download/v1.0.11/kadr-app-release.apk"
+    f"/releases/download/v{APP_VERSION}/kadr-app-release.apk"
 )
 
 

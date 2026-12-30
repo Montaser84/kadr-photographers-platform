@@ -625,6 +625,11 @@ def test_english_language_switcher_and_download_compatibility():
     # Download compatibility note sits next to the download button (Arabic).
     assert 'id="download-compat-note"' in index
     assert "Android 7.0" in index
+    # App version label next to the download button, from the same
+    # APP_VERSION source as the download redirect.
+    assert 'id="app-version-label"' in index
+    assert "نسخة التطبيق 1.0.11" in index
+    assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
     assert "— منصة مجانية</div>" in index
@@ -639,6 +644,7 @@ def test_english_language_switcher_and_download_compatibility():
     assert "Works on Android 7.0 or newer" in app_js
     assert "add this site to your Home Screen from Safari" in app_js
     assert "Download the Android app (APK)" in app_js
+    assert "App version ${m[1]}" in app_js
     assert '"— منصة مجانية": "— a free platform"' in app_js
     for term in ("FastAPI", "SQLite", "قاعدة بيانات"):
         assert term not in app_js
