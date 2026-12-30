@@ -320,6 +320,9 @@ a { color: inherit; text-decoration: none; }
 
 .site-footer { border-top: 1px solid var(--border); padding: 22px 0; color: var(--text-muted); font-size: 0.85rem; }
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+.lang-toggle-btn { font-weight: 800; white-space: nowrap; }
+.download-box { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.download-compat { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
 .mobile-bottom-nav { display: none; }
 
 @media (max-width: 1024px) {

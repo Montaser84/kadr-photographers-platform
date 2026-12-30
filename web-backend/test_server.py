@@ -606,3 +606,35 @@ def test_booking_accepts_international_client_phone():
     )
     assert res.status_code == 200, res.text
     assert res.json()["booking"]["client_phone"].startswith("+971")
+
+
+def test_english_language_switcher_and_download_compatibility():
+    index = client.get("/").text
+    # Language switcher in the header, Arabic default preserved.
+    assert 'id="lang-toggle-btn"' in index
+    assert ">English</button>" in index
+    assert '<html lang="ar" dir="rtl">' in index
+    # Download compatibility note sits next to the download button (Arabic).
+    assert 'id="download-compat-note"' in index
+    assert "Android 7.0" in index
+    assert "Safari" in index
+    # Footer is plain user-facing copy: no technical terms for visitors.
+    assert "— منصة مجانية</div>" in index
+    for term in ("FastAPI", "SQLite", "PWA", "Flutter", "قاعدة بيانات"):
+        assert term not in index
+
+    app_js = client.get("/app.js").text
+    # Preference is persisted and flips document language/direction.
+    assert "kadr_lang_v1" in app_js
+    assert 'document.documentElement.dir = lang === "en" ? "ltr" : "rtl"' in app_js
+    # English UI + compatibility copy in both languages.
+    assert "Works on Android 7.0 or newer" in app_js
+    assert "add this site to your Home Screen from Safari" in app_js
+    assert "Download the Android app (APK)" in app_js
+    assert '"— منصة مجانية": "— a free platform"' in app_js
+    for term in ("FastAPI", "SQLite", "قاعدة بيانات"):
+        assert term not in app_js
+
+    privacy = client.get("/privacy").text
+    assert "English summary" in privacy
+    assert "We never sell your data" in privacy

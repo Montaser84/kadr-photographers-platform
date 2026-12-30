@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>كادر — منصة المصورين المحترفين</title>
-  <meta name="description" content="منصة كاملة للمصورين المحترفين بقاعدة بيانات وحسابات، لوحة تحكم، قوائم أسعار، أرقام موبايل، وتقييمات حقيقية." />
+  <meta name="description" content="كادر بيجمع المصورين والعملاء في مكان واحد — اكتشف مصورك، قارن الأسعار، واحجز موعدك من غير رسوم." />
   <meta name="theme-color" content="#181816" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./assets/icon-192.png" />
@@ -39,6 +39,7 @@
       </nav>
 
       <div class="header-actions">
+        <button type="button" class="btn btn-outline btn-sm lang-toggle-btn" id="lang-toggle-btn" aria-label="Switch language / تبديل اللغة">English</button>
         <select id="header-currency" class="currency-select" aria-label="اختيار العملة">
           <option value="EGP">ج.م</option>
           <option value="SAR">ر.س</option>
@@ -60,10 +61,13 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div><strong id="footer-brand-name">كادر</strong> — منصة مفتوحة المصدر ومجانية 100% (FastAPI + SQLite + PWA + Flutter).</div>
+      <div><strong id="footer-brand-name">كادر</strong> — منصة مجانية</div>
       <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
-        <span>متصل بقاعدة بيانات حية مع حفظ التقييمات، الحجوزات، الصور، ومواعيد التوفر.</span>
-        <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="btn btn-outline btn-sm">تحميل تطبيق Android (APK)</a>
+        <a href="./privacy" class="btn btn-outline btn-sm">سياسة الخصوصية</a>
+        <span class="download-box">
+          <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="btn btn-outline btn-sm">تحميل تطبيق Android (APK)</a>
+          <span class="download-compat" id="download-compat-note">يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari</span>
+        </span>
       </div>
     </div>
   </footer>
@@ -223,7 +227,7 @@
         </div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
           <button type="button" class="btn btn-outline" data-close-modal="settings-modal">إلغاء</button>
-          <button type="submit" class="btn btn-accent">حفظ في قاعدة البيانات</button>
+          <button type="submit" class="btn btn-accent">حفظ التعديلات</button>
         </div>
       </form>
     </div>

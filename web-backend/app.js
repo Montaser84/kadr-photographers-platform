@@ -4,6 +4,462 @@
   const LS_THEME_MODE = "kadr_dark_v2";
   const LS_CURRENCY = "kadr_currency_v1";
 
+  const LS_LANG = "kadr_lang_v1";
+
+  // ---- English UI (Arabic stays the default) ----
+  // The interface is authored in Arabic; when the visitor picks English we
+  // translate the rendered UI through this dictionary (exact strings first,
+  // then the dynamic patterns below). Photographer names, bios, reviews and
+  // other user-entered data are intentionally left as-is.
+  const I18N_EN = {
+    "كادر": "Kadr",
+    "منصة المصورين": "Photographers Platform",
+    "كادر — منصة المصورين المحترفين": "Kadr — Professional Photographers Platform",
+    "العودة للرئيسية": "Back to home",
+    "التنقل الرئيسي": "Main navigation",
+    "تنقل التطبيق": "App navigation",
+    "المصورون": "Photographers",
+    "المفضلة": "Favorites",
+    "الحجوزات": "Bookings",
+    "لوحة المصور": "Photographer dashboard",
+    "لوحة الإدارة": "Admin panel",
+    "اختيار العملة": "Choose currency",
+    "تخصيص الاسم والألوان": "Customize name and colors",
+    "تخصيص الهوية والألوان": "Customize branding and colors",
+    "الوضع الفاتح والداكن": "Light and dark mode",
+    "تبديل المظهر": "Toggle appearance",
+    "دخول / تسجيل": "Log in / Sign up",
+    "خروج": "Log out",
+    "حسابي": "My account",
+    "— منصة مجانية": "— a free platform",
+    "سياسة الخصوصية": "Privacy Policy",
+    "تحميل تطبيق Android (APK)": "Download the Android app (APK)",
+    "يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari": "Works on Android 7.0 or newer · On iPhone: add this site to your Home Screen from Safari",
+    // Auth modal
+    "تسجيل الدخول أو إنشاء حساب": "Log in or create an account",
+    "إغلاق": "Close",
+    "تسجيل الدخول": "Log in",
+    "حساب جديد": "New account",
+    "حسابات جاهزة للتجربة السريعة:": "Ready-made demo accounts:",
+    "مدير الموقع (admin123)": "Site admin (admin123)",
+    "مصور — يوسف (123456)": "Photographer — Youssef (123456)",
+    "عميل — أحمد (123456)": "Client — Ahmed (123456)",
+    "البريد الإلكتروني": "Email",
+    "البريد الإلكتروني *": "Email *",
+    "كلمة المرور": "Password",
+    "كلمة المرور *": "Password *",
+    "دخول": "Log in",
+    "نوع الحساب": "Account type",
+    "مصور (مع بروفايل ولوحة تحكم)": "Photographer (with profile and dashboard)",
+    "عميل (حجز وتقييم)": "Client (book and review)",
+    "الاسم الكامل *": "Full name *",
+    "مثال: طارق منصور": "e.g. Tarek Mansour",
+    "4 أحرف على الأقل": "At least 4 characters",
+    "رقم الموبايل *": "Mobile number *",
+    "التخصص": "Specialty",
+    "الدولة": "Country",
+    "المدينة": "City",
+    "اكتب اسم مدينتك": "Type your city name",
+    "مدينة أخرى…": "Another city…",
+    "المنطقة": "Area",
+    "مثال: مدينة نصر": "e.g. Nasr City",
+    "سعر الباقة الأساسية (ج.م)": "Basic package price (EGP)",
+    "نبذة مختصرة": "Short bio",
+    "اكتب نبذة عن أسلوب تصويرك...": "Write a short bio about your photography style...",
+    "إنشاء الحساب": "Create account",
+    // Settings modal
+    "تخصيص الهوية والألوان والعملة": "Customize branding, colors and currency",
+    "اسم المنصة": "Platform name",
+    "الوصف القصير": "Short description",
+    "العملة الافتراضية": "Default currency",
+    "لون الهوية الرئيسي": "Main brand color",
+    "برونزي": "Bronze",
+    "زمردي": "Emerald",
+    "أزرق": "Blue",
+    "تراكوتا": "Terracotta",
+    "إلغاء": "Cancel",
+    "حفظ التعديلات": "Save changes",
+    // Booking modal
+    "طلب حجز جلسة تصوير": "Book a photo session",
+    "اسمك *": "Your name *",
+    "مثال: سارة علي": "e.g. Sara Ali",
+    "رقم موبايلك *": "Your mobile number *",
+    "التاريخ المطلوب *": "Requested date *",
+    "هذا اليوم محجوز أو مشغول، اختر تاريخاً آخر.": "This day is booked or busy — please pick another date.",
+    "المكان / المدينة": "Location / City",
+    "مثال: التجمع الخامس": "e.g. Fifth Settlement",
+    "ملاحظات إضافية": "Additional notes",
+    "عدد ساعات إضافية أو طلب خاص...": "Extra hours or a special request...",
+    "إرسال طلب الحجز": "Send booking request",
+    "المصور": "Photographer",
+    "الباقة": "Package",
+    "السعر": "Price",
+    // Categories & statuses
+    "الكل": "All",
+    "أفراح ومناسبات": "Weddings & occasions",
+    "بورتريه وفاشون": "Portrait & fashion",
+    "منتجات وتجاري": "Products & commercial",
+    "أطفال وعائلات": "Kids & families",
+    "عقارات ومعمار": "Real estate & architecture",
+    "فعاليات وحفلات": "Events & parties",
+    "قيد الانتظار": "Pending",
+    "مؤكد": "Confirmed",
+    "مكتمل": "Completed",
+    "ملغي": "Cancelled",
+    // Directory
+    "المصورون في مفضلتك": "Photographers in your favorites",
+    "اكتشف مصورك، قارن الأسعار، واحجز موعدك أونلاين": "Find your photographer, compare prices, and book online",
+    "كل مصور ليه بروفايل، معرض أعمال، قائمة أسعار، رقم موبايل، وتقييمات — تواصل معاه واحجز موعدك بسهولة ومن غير رسوم.": "Every photographer has a profile, portfolio, price list, mobile number and reviews — contact them and book your session easily, with no fees.",
+    "مصور مسجل": "Registered photographers",
+    "متوسط التقييم": "Average rating",
+    "تقييم محفوظ": "Saved reviews",
+    "ابحث بالاسم، التخصص، الدولة، المدينة...": "Search by name, specialty, country, city...",
+    "كل الدول": "All countries",
+    "كل المدن": "All cities",
+    "الأعلى تقييماً": "Highest rated",
+    "الأقل سعراً": "Lowest price",
+    "الأعلى سعراً": "Highest price",
+    "الأكثر خبرة": "Most experienced",
+    "مسح التصفية": "Clear filters",
+    "لسه ما حفظتش أي مصور": "You have not saved any photographer yet",
+    "اضغط على القلب لحفظ المصورين هنا.": "Tap the heart to save photographers here.",
+    "لا توجد نتائج مطابقة": "No matching results",
+    "جرّب مسح التصفية.": "Try clearing the filters.",
+    // Cards
+    "عرض مبدئي": "Showcase profile",
+    "حفظ": "Save",
+    "محفوظ": "Saved",
+    "الأسعار تبدأ من": "Prices start from",
+    "التواصل عبر المنصة قريباً": "Contact via the platform soon",
+    "البروفايل والأسعار": "Profile & prices",
+    "واتساب": "WhatsApp",
+    "نسخ": "Copy",
+    // Profile
+    "الأكثر طلباً": "Most popular",
+    "الحجز غير متاح — عرض مبدئي": "Booking unavailable — showcase profile",
+    "احجز هذه الباقة": "Book this package",
+    "مواعيد التوفر والأيام المشغولة": "Availability and busy days",
+    "كل الأيام غير المدرجة أدناه متاحة للحجز الفوري. النظام يمنع الحجز المزدوج تلقائياً.": "Every day not listed below is available for instant booking. The system prevents double booking automatically.",
+    "محجوز": "Booked",
+    "مشغول": "Busy",
+    "كل الأيام القادمة متاحة للحجز!": "All upcoming days are available for booking!",
+    "أضف تقييمك": "Add your review",
+    "اسمك": "Your name",
+    "رأيك في الشغل، المواعيد، والأسعار...": "Your opinion on the work, timing and prices...",
+    "إرسال التقييم": "Send review",
+    "على": "on",
+    "رجوع للمصورين": "Back to photographers",
+    "بروفايل عرض مبدئي مؤقت": "Temporary showcase profile",
+    "التقييم العام": "Overall rating",
+    "التواصل": "Contact",
+    "عبر المنصة قريباً — بروفايل عرض مبدئي": "Via the platform soon — showcase profile",
+    "رقم الموبايل": "Mobile number",
+    "اتصال": "Call",
+    "يبدأ السعر": "Starting price",
+    "جلسة منفّذة": "Sessions done",
+    "مواعيد التوفر": "Availability",
+    // Bookings
+    "سجّل الدخول لمتابعة حجوزاتك أونلاين": "Log in to track your bookings online",
+    "سجّل حسابًا جديدًا كعميل أو كمصور لمتابعة حجوزاتك.": "Create a new account as a client or photographer to track your bookings.",
+    "طلبات الحجز الواردة إليك": "Booking requests sent to you",
+    "حجوزاتي": "My bookings",
+    "تابع حالة حجوزاتك أول بأول، والنظام يمنع الحجز المزدوج للأيام المؤكدة.": "Track your bookings as they update — double booking is prevented for confirmed days.",
+    "السعر:": "Price:",
+    "التاريخ:": "Date:",
+    "الموبايل:": "Mobile:",
+    "ملاحظات:": "Notes:",
+    "تأكيد الحجز": "Confirm booking",
+    "تم التنفيذ": "Mark as done",
+    "لا توجد حجوزات حتى الآن": "No bookings yet",
+    "افتح بروفايل أي مصور واختر باقة لإرسال طلب حجز.": "Open any photographer's profile and choose a package to send a booking request.",
+    // Photographer dashboard
+    "لوحة تحكم المصور": "Photographer dashboard",
+    "سجّل الدخول بحساب مصور لإدارة بروفايلك": "Log in with a photographer account to manage your profile",
+    "أنشئ حساب مصور جديد مجانًا لإدارة بروفايلك وباقاتك وحجوزاتك، ويمنحك مدير المنصة علامة التوثيق بعد مراجعة حسابك.": "Create a free photographer account to manage your profile, packages and bookings. The platform admin grants the verified badge after reviewing your account.",
+    "دخول كمصور": "Log in as photographer",
+    "جاري تحميل بيانات لوحة التحكم...": "Loading dashboard data...",
+    "بيانات البروفايل الأساسية": "Basic profile details",
+    "الاسم / الاستوديو": "Name / Studio",
+    "سنوات الخبرة": "Years of experience",
+    "النبذة التعريفية": "Bio",
+    "المعدات (مفصولة بفاصلة)": "Gear (comma-separated)",
+    "حفظ التعديلات": "Save changes",
+    "إضافة باقة سعرية جديدة": "Add a new price package",
+    "اسم الباقة": "Package name",
+    "مثال: باقة خطوبة": "e.g. Engagement package",
+    "السعر بالجنيه المصري (يُحوّل تلقائياً)": "Price in Egyptian pounds (converted automatically)",
+    "المدة": "Duration",
+    "3 ساعات": "3 hours",
+    "تمييز كـ \"الأكثر طلباً\"": "Mark as \"Most popular\"",
+    "المميزات (ميزة في كل سطر)": "Features (one per line)",
+    "+ إضافة الباقة": "+ Add package",
+    "حذف الباقة": "Delete package",
+    "رفع صورة حقيقية إلى معرض أعمالك": "Upload a real photo to your portfolio",
+    "اختر الصورة (JPG / PNG / WebP)": "Choose the photo (JPG / PNG / WebP)",
+    "عنوان الصورة": "Photo title",
+    "مثال: جلسة تصوير في القاهرة": "e.g. A photo session in Cairo",
+    "رفع الصورة للسيرفر": "Upload photo to server",
+    "حذف الصورة": "Delete photo",
+    "إدارة مواعيد التوفر": "Manage availability",
+    "التاريخ": "Date",
+    "ملاحظة": "Note",
+    "مثال: حجز خارجي أو إجازة": "e.g. External booking or vacation",
+    "إغلاق اليوم (مشغول)": "Close this day (busy)",
+    "فتح اليوم": "Open this day",
+    "كل الأيام متاحة حالياً": "All days are currently available",
+    "عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.": "Edit your details, packages, photos and availability — changes appear instantly to all clients.",
+    "معاينة بروفايلي العام": "Preview my public profile",
+    "الباقات المنشورة": "Published packages",
+    "صور المعرض": "Portfolio photos",
+    "حجوزات بانتظار التأكيد": "Bookings awaiting confirmation",
+    "البيانات الأساسية": "Basic details",
+    "الباقات والأسعار": "Packages & prices",
+    "رفع وإدارة الصور": "Upload & manage photos",
+    // Admin
+    "لوحة تحكم الإدارة": "Admin dashboard",
+    "سجّل الدخول بحساب مدير الموقع": "Log in with the site admin account",
+    "تحكم كامل في توثيق وحذف المصورين، متابعة الحجوزات، وحذف التقييمات المخالفة.": "Full control over verifying and deleting photographers, tracking bookings, and removing abusive reviews.",
+    "دخول كمدير": "Log in as admin",
+    "جاري تحميل بيانات الإدارة...": "Loading admin data...",
+    "موثّق": "Verified",
+    "غير موثّق": "Not verified",
+    "إلغاء التوثيق": "Remove verification",
+    "توثيق المصور": "Verify photographer",
+    "معاينة": "Preview",
+    "حذف": "Delete",
+    "تأكيد": "Confirm",
+    "إكمال": "Complete",
+    "لوحة تحكم مدير المنصة": "Platform admin dashboard",
+    "تحكم كامل في المصورين، شارة التوثيق، الحجوزات، التقييمات، وهوية الموقع.": "Full control over photographers, the verified badge, bookings, reviews and site branding.",
+    "تغيير الاسم والألوان والعملة": "Change name, colors and currency",
+    "إجمالي الحسابات": "Total accounts",
+    "المصورون المسجلون": "Registered photographers",
+    "إجمالي التقييمات": "Total reviews",
+    // Toasts & common errors (incl. server messages)
+    "حدث خطأ غير متوقع": "An unexpected error occurred",
+    "تم حفظ تقييمك!": "Your review was saved!",
+    "تم تحديث حالة الحجز!": "Booking status updated!",
+    "تم حفظ بيانات بروفايلك بنجاح!": "Your profile details were saved successfully!",
+    "تم إضافة الباقة بنجاح!": "Package added successfully!",
+    "تم حذف الباقة": "Package deleted",
+    "صورة جديدة": "New photo",
+    "تم رفع الصورة وحفظها على السيرفر!": "Photo uploaded and saved on the server!",
+    "تم حذف الصورة": "Photo deleted",
+    "تم تحديث مواعيد التوفر!": "Availability updated!",
+    "تم فتح اليوم للحجز": "Day opened for booking",
+    "تم تحديث حالة التوثيق": "Verification status updated",
+    "تم حذف المصور": "Photographer deleted",
+    "تم حذف التقييم": "Review deleted",
+    "تم تحديث حالة الحجز": "Booking status updated",
+    "تمت الإزالة من المفضلة": "Removed from favorites",
+    "تم الحفظ في المفضلة": "Saved to favorites",
+    "تم إنشاء حسابك بنجاح!": "Your account was created successfully!",
+    "تم تسجيل الخروج": "Logged out",
+    "تم تحديث العملة": "Currency updated",
+    "تخصيص هوية المنصة متاح لمدير الموقع فقط": "Platform branding customization is available to the site admin only",
+    "تم حفظ الهوية والألوان والعملة!": "Branding, colors and currency saved!",
+    "تم إرسال طلب الحجز!": "Booking request sent!",
+    "الباقة المختارة غير متاحة لدى هذا المصور": "The selected package is not available from this photographer",
+    "الباقة غير موجودة": "Package not found",
+    "البريد الإلكتروني أو كلمة المرور غير صحيحة": "Incorrect email or password",
+    "البريد الإلكتروني غير صحيح": "Invalid email address",
+    "البريد الإلكتروني مسجل بالفعل": "This email is already registered",
+    "الحجز غير موجود": "Booking not found",
+    "الدولة غير مدعومة بعد": "This country is not supported yet",
+    "المصور غير موجود": "Photographer not found",
+    "انتهت الجلسة، سجل الدخول مرة أخرى": "Your session expired — please log in again",
+    "تنسيق التاريخ يجب أن يكون YYYY-MM-DD": "Date format must be YYYY-MM-DD",
+    "حالة غير صالحة": "Invalid status",
+    "حجم الصورة يجب ألا يتجاوز 8 ميجابايت": "Image size must not exceed 8 MB",
+    "ده بروفايل عرض مبدئي مؤقت لتوضيح شكل المنصة، والحجز غير متاح عليه بعد": "This is a temporary showcase profile demonstrating the platform; booking is not available on it yet",
+    "ده بروفايل عرض مبدئي مؤقت، والتقييمات غير متاحة عليه بعد": "This is a temporary showcase profile; reviews are not available on it yet",
+    "رقم الموبايل غير صحيح، اكتبه بصيغة دولية مثل +9665xxxxxxxx": "Invalid mobile number — write it in international format, e.g. +9665xxxxxxxx",
+    "غير مصرح بتعديل هذا الحجز": "You are not allowed to modify this booking",
+    "لا يمكن الحجز في تاريخ مضى، اختر موعداً قادماً": "You cannot book a past date — please choose an upcoming date",
+    "من فضلك اختر باقة للحجز": "Please choose a package to book",
+    "من فضلك اكتب اسمك": "Please write your name",
+    "من فضلك اكتب الاسم ورقم موبايل صحيح": "Please write your name and a valid mobile number",
+    "هذا اليوم محجوز أو غير متاح لدى المصور، اختر موعداً آخر": "This day is booked or unavailable with the photographer — please choose another date",
+    "هذه الصفحة مخصصة لحسابات المصورين فقط": "This page is for photographer accounts only",
+    "هذه اللوحة مخصصة لمدير الموقع فقط": "This panel is for the site admin only",
+    "يلزم تسجيل الدخول أولاً": "Please log in first",
+    "يُسمح فقط بصور JPG أو PNG أو WebP": "Only JPG, PNG or WebP images are allowed",
+    // Default package names/features & durations
+    "الباقة الأساسية": "Basic package",
+    "الباقة المميزة": "Premium package",
+    "25 صورة معدلة": "25 edited photos",
+    "تسليم رقمي سريع": "Fast digital delivery",
+    "60 صورة معدلة بالكامل": "60 fully edited photos",
+    "تعديل ألوان احترافي": "Professional color grading",
+    "ساعتان": "2 hours",
+    "يوم كامل": "Full day",
+    "خلال ساعة": "Within an hour",
+    "خلال ساعتين": "Within two hours",
+    "خلال 30 دقيقة": "Within 30 minutes",
+    // Currencies
+    "ج.م": "EGP", "ر.س": "SAR", "د.إ": "AED", "ر.ق": "QAR", "د.ك": "KWD",
+    "د.ب": "BHD", "ر.ع": "OMR", "ر.ي": "YER", "د.ع": "IQD", "ل.س": "SYP",
+    "ل.ل": "LBP", "د.أ": "JOD", "شيكل": "ILS", "د.ل": "LYD", "د.ت": "TND",
+    "د.ج": "DZD", "د.م": "MAD", "أوقية": "MRU", "ج.س": "SDG", "شلن": "SOS",
+    "فرنك": "FR", "ليرة": "TRY", "ريال": "IRR",
+    "جنيه مصري": "Egyptian pound", "ريال سعودي": "Saudi riyal", "درهم إماراتي": "UAE dirham",
+    "ريال قطري": "Qatari riyal", "دينار كويتي": "Kuwaiti dinar", "دينار بحريني": "Bahraini dinar",
+    "ريال عُماني": "Omani rial", "ريال يمني": "Yemeni rial", "دينار عراقي": "Iraqi dinar",
+    "ليرة سورية": "Syrian pound", "ليرة لبنانية": "Lebanese pound", "دينار أردني": "Jordanian dinar",
+    "شيكل إسرائيلي": "Israeli shekel", "دينار ليبي": "Libyan dinar", "دينار تونسي": "Tunisian dinar",
+    "دينار جزائري": "Algerian dinar", "درهم مغربي": "Moroccan dirham", "أوقية موريتانية": "Mauritanian ouguiya",
+    "جنيه سوداني": "Sudanese pound", "شلن صومالي": "Somali shilling", "فرنك جيبوتي": "Djiboutian franc",
+    "فرنك قمري": "Comorian franc", "ليرة تركية": "Turkish lira", "ريال إيراني": "Iranian rial",
+    "يورو": "Euro",
+    "جنيه مصري (ج.م)": "Egyptian pound (EGP)",
+    "ريال سعودي (ر.س)": "Saudi riyal (SAR)",
+    "درهم إماراتي (د.إ)": "UAE dirham (AED)",
+    // Countries
+    "مصر": "Egypt", "السعودية": "Saudi Arabia", "الإمارات": "UAE", "قطر": "Qatar",
+    "الكويت": "Kuwait", "البحرين": "Bahrain", "عُمان": "Oman", "اليمن": "Yemen",
+    "العراق": "Iraq", "سوريا": "Syria", "لبنان": "Lebanon", "الأردن": "Jordan",
+    "فلسطين": "Palestine", "ليبيا": "Libya", "تونس": "Tunisia", "الجزائر": "Algeria",
+    "المغرب": "Morocco", "موريتانيا": "Mauritania", "السودان": "Sudan", "الصومال": "Somalia",
+    "جيبوتي": "Djibouti", "جزر القمر": "Comoros", "تركيا": "Türkiye", "إيران": "Iran", "قبرص": "Cyprus",
+    // Cities
+    "القاهرة": "Cairo", "الجيزة": "Giza", "الإسكندرية": "Alexandria", "المنصورة": "Mansoura",
+    "طنطا": "Tanta", "الزقازيق": "Zagazig", "بنها": "Banha", "بورسعيد": "Port Said",
+    "الإسماعيلية": "Ismailia", "أسيوط": "Assiut", "الأقصر": "Luxor", "أسوان": "Aswan",
+    "الغردقة": "Hurghada", "شرم الشيخ": "Sharm El Sheikh", "الساحل الشمالي": "North Coast",
+    "الرياض": "Riyadh", "جدة": "Jeddah", "مكة المكرمة": "Makkah", "المدينة المنورة": "Madinah",
+    "الدمام": "Dammam", "الخبر": "Khobar", "الطائف": "Taif", "تبوك": "Tabuk", "أبها": "Abha",
+    "دبي": "Dubai", "أبوظبي": "Abu Dhabi", "الشارقة": "Sharjah", "عجمان": "Ajman",
+    "رأس الخيمة": "Ras Al Khaimah", "الفجيرة": "Fujairah", "العين": "Al Ain",
+    "الدوحة": "Doha", "الريان": "Al Rayyan", "الوكرة": "Al Wakrah", "الخور": "Al Khor", "لوسيل": "Lusail",
+    "مدينة الكويت": "Kuwait City", "حولي": "Hawalli", "الفروانية": "Farwaniya", "الجهراء": "Jahra", "الأحمدي": "Ahmadi",
+    "المنامة": "Manama", "المحرق": "Muharraq", "الرفاع": "Riffa", "مدينة عيسى": "Isa Town", "سترة": "Sitra",
+    "مسقط": "Muscat", "صلالة": "Salalah", "صحار": "Sohar", "نزوى": "Nizwa", "عبري": "Ibri", "صور": "Sur",
+    "صنعاء": "Sanaa", "عدن": "Aden", "تعز": "Taiz", "الحديدة": "Hodeidah", "إب": "Ibb", "المكلا": "Mukalla",
+    "بغداد": "Baghdad", "البصرة": "Basra", "الموصل": "Mosul", "أربيل": "Erbil", "النجف": "Najaf",
+    "كربلاء": "Karbala", "السليمانية": "Sulaymaniyah", "كركوك": "Kirkuk",
+    "دمشق": "Damascus", "حلب": "Aleppo", "حمص": "Homs", "اللاذقية": "Latakia",
+    "حماة": "Hama", "طرطوس": "Tartus", "درعا": "Daraa",
+    "بيروت": "Beirut", "طرابلس": "Tripoli", "صيدا": "Sidon", "جونية": "Jounieh", "زحلة": "Zahle",
+    "عمّان": "Amman", "إربد": "Irbid", "الزرقاء": "Zarqa", "العقبة": "Aqaba", "السلط": "Salt", "مادبا": "Madaba",
+    "القدس": "Jerusalem", "رام الله": "Ramallah", "غزة": "Gaza", "نابلس": "Nablus",
+    "الخليل": "Hebron", "بيت لحم": "Bethlehem", "جنين": "Jenin", "أريحا": "Jericho",
+    "بنغازي": "Benghazi", "مصراتة": "Misrata", "الزاوية": "Zawiya", "سبها": "Sabha", "طبرق": "Tobruk",
+    "صفاقس": "Sfax", "سوسة": "Sousse", "القيروان": "Kairouan", "بنزرت": "Bizerte",
+    "قابس": "Gabes", "المنستير": "Monastir",
+    "الجزائر العاصمة": "Algiers", "وهران": "Oran", "قسنطينة": "Constantine", "عنابة": "Annaba",
+    "البليدة": "Blida", "سطيف": "Setif", "تلمسان": "Tlemcen",
+    "الدار البيضاء": "Casablanca", "الرباط": "Rabat", "مراكش": "Marrakech", "أكادير": "Agadir",
+    "طنجة": "Tangier", "فاس": "Fes", "مكناس": "Meknes", "وجدة": "Oujda",
+    "نواكشوط": "Nouakchott", "نواذيبو": "Nouadhibou", "روصو": "Rosso", "كيفه": "Kiffa", "أطار": "Atar",
+    "الخرطوم": "Khartoum", "أم درمان": "Omdurman", "بحري": "Bahri", "بورتسودان": "Port Sudan",
+    "ود مدني": "Wad Madani", "الأبيض": "El Obeid", "كسلا": "Kassala",
+    "مقديشو": "Mogadishu", "هرجيسا": "Hargeisa", "بوساسو": "Bosaso", "غاروي": "Garowe", "كيسمايو": "Kismayo",
+    "مدينة جيبوتي": "Djibouti City", "علي صبيح": "Ali Sabieh", "دخيل": "Dikhil", "تجورة": "Tadjoura", "أوبوك": "Obock",
+    "موروني": "Moroni", "موتسامودو": "Mutsamudu", "فومبوني": "Fomboni", "دوموني": "Domoni",
+    "إسطنبول": "Istanbul", "أنقرة": "Ankara", "إزمير": "Izmir", "أنطاليا": "Antalya",
+    "بورصة": "Bursa", "غازي عنتاب": "Gaziantep", "قونية": "Konya", "أضنة": "Adana",
+    "طهران": "Tehran", "مشهد": "Mashhad", "أصفهان": "Isfahan", "شيراز": "Shiraz",
+    "تبريز": "Tabriz", "قم": "Qom", "الأهواز": "Ahvaz", "كرمان": "Kerman",
+    "نيقوسيا": "Nicosia", "ليماسول": "Limassol", "لارنكا": "Larnaca", "فاماغوستا": "Famagusta", "بافوس": "Paphos",
+    // Showcase areas
+    "التجمع الخامس": "Fifth Settlement", "كفر عبده": "Kafr Abdo", "الشيخ زايد": "Sheikh Zayed",
+    "المعادي": "Maadi", "سيدي عبدالرحمن": "Sidi Abdel Rahman", "خليج نعمة": "Naama Bay"
+  };
+
+  const I18N_PATTERNS = [
+    [/^عرض (\d+) مصور$/, (m) => `Showing ${m[1]} photographers`],
+    [/^معرض الأعمال \((\d+)\)$/, (m) => `Portfolio (${m[1]})`],
+    [/^قائمة الأسعار \((\d+)\)$/, (m) => `Price list (${m[1]})`],
+    [/^التقييمات \((\d+)\)$/, (m) => `Reviews (${m[1]})`],
+    [/^المصورون \((\d+)\)$/, (m) => `Photographers (${m[1]})`],
+    [/^كل الحجوزات \((\d+)\)$/, (m) => `All bookings (${m[1]})`],
+    [/^كل الحجوزات \((\d+) جديد\)$/, (m) => `All bookings (${m[1]} new)`],
+    [/^مراقبة التقييمات \((\d+)\)$/, (m) => `Review moderation (${m[1]})`],
+    [/^تقييمك العام \((\d+)\)$/, (m) => `Your overall rating (${m[1]})`],
+    [/^بناءً على (\d+) تقييم محفوظ$/, (m) => `Based on ${m[1]} saved reviews`],
+    [/^(\d+) تقييم$/, (m) => `${m[1]} reviews`],
+    [/^(\d+) نجوم$/, (m) => `${m[1]} stars`],
+    [/^(\d+) سنوات خبرة$/, (m) => `${m[1]} years of experience`],
+    [/^(\d+) ساعة$/, (m) => `${m[1]} hour(s)`],
+    [/^(\d+) ساعات$/, (m) => `${m[1]} hours`],
+    [/^الرد (.+)$/, (m) => `Responds ${tr(m[1])}`],
+    [/^لوحة تحكم المصور — (.+)$/, (m) => `Photographer dashboard — ${m[1]}`],
+    [/^أهلاً بك يا (.+)!$/, (m) => `Welcome, ${m[1]}!`],
+    [/^تم نسخ الرقم: (.+)$/, (m) => `Number copied: ${m[1]}`],
+    [/^(.+) \(خروج\)$/, (m) => `${m[1]} (Log out)`],
+    [/^(.+) · عرض مبدئي$/, (m) => `${tr(m[1])} · Showcase profile`],
+    [/^(.+) · بروفايل عرض مبدئي مؤقت$/, (m) => `${tr(m[1])} · Temporary showcase profile`],
+    [/^(.+) \(\+(\d+)\)$/, (m) => `${tr(m[1])} (+${m[2]})`],
+    [/^· التقييم: ([\d.]+) ★ \((\d+)\)$/, (m) => `· Rating: ${m[1]} ★ (${m[2]})`],
+    [/^· (محجوز|مشغول) \((.*)\)$/, (m) => `· ${tr(m[1])}${m[2] ? ` (${m[2]})` : ""}`],
+    [/^(.+?) · (.+?) — (.+)$/, (m) => `${tr(m[1])} · ${tr(m[2])} — ${tr(m[3])}`],
+    [/^(.+?) · (.+)$/, (m) => `${tr(m[1])} · ${tr(m[2])}`]
+  ];
+
+  function currentLang() {
+    return localStorage.getItem(LS_LANG) === "en" ? "en" : "ar";
+  }
+
+  function tr(text) {
+    if (currentLang() !== "en" || typeof text !== "string") return text;
+    const trimmed = text.trim();
+    if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) return text;
+    if (I18N_EN[trimmed]) return text.replace(trimmed, I18N_EN[trimmed]);
+    for (const [re, fn] of I18N_PATTERNS) {
+      const m = trimmed.match(re);
+      if (m) return text.replace(trimmed, fn(m));
+    }
+    return text;
+  }
+
+  // Translate every rendered text node / label attribute in place. Option
+  // values, input values and user-entered data stay untouched.
+  function translateDom(root = document.body) {
+    if (currentLang() !== "en" || !root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const tag = node.parentElement?.tagName;
+        return tag === "SCRIPT" || tag === "STYLE" ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const next = tr(node.nodeValue);
+      if (next !== node.nodeValue) node.nodeValue = next;
+    }
+    root.querySelectorAll?.("[placeholder], [title], [aria-label]").forEach((el) => {
+      for (const attr of ["placeholder", "title", "aria-label"]) {
+        const val = el.getAttribute(attr);
+        if (val) {
+          const next = tr(val);
+          if (next !== val) el.setAttribute(attr, next);
+        }
+      }
+    });
+  }
+
+  function applyLanguage() {
+    const lang = currentLang();
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+    const btn = document.getElementById("lang-toggle-btn");
+    if (btn) btn.textContent = lang === "en" ? "العربية" : "English";
+    if (lang === "en") {
+      document.title = tr(document.title);
+      translateDom();
+      // Views re-render via innerHTML; keep translating whatever appears.
+      let queued = false;
+      const observer = new MutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; translateDom(); });
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+
   const CATEGORIES = [
     { id: "all", label: "الكل" },
     { id: "weddings", label: "أفراح ومناسبات" },
@@ -100,18 +556,23 @@
     return Math.round((Number(egp) || 0) * currencyMeta().rate);
   }
 
+  function displaySymbol() {
+    const meta = currencyMeta();
+    return currentLang() === "en" ? (meta.code || tr(meta.symbol)) : meta.symbol;
+  }
+
   function fmtPricePlain(egp) {
-    return new Intl.NumberFormat("en-US").format(convertPrice(egp)) + " " + currencyMeta().symbol;
+    return new Intl.NumberFormat("en-US").format(convertPrice(egp)) + " " + displaySymbol();
   }
 
   function fmtPriceHtml(egp) {
     const val = new Intl.NumberFormat("en-US").format(convertPrice(egp));
-    return `<span class="ltr-num">${val}</span> ${esc(currencyMeta().symbol)}`;
+    return `<span class="ltr-num">${val}</span> ${esc(displaySymbol())}`;
   }
 
   function toast(msg) {
     const el = document.getElementById("toast");
-    el.textContent = msg;
+    el.textContent = tr(msg);
     el.classList.add("show");
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.remove("show"), 2600);
@@ -130,7 +591,7 @@
     });
     let data = {};
     try { data = await res.json(); } catch {}
-    if (!res.ok) throw new Error(data.detail || "حدث خطأ غير متوقع");
+    if (!res.ok) throw new Error(tr(data.detail || "حدث خطأ غير متوقع"));
     return data;
   }
 
@@ -138,18 +599,18 @@
     const isDark = document.documentElement.classList.contains("dark");
     const theme = state.settings.themes?.[state.settings.theme] || { accent: "#b87c32", accent_dark: "#d9a056" };
     document.documentElement.style.setProperty("--accent", isDark ? theme.accent_dark : theme.accent);
-    document.getElementById("brand-title-text").textContent = state.settings.brand_name || "كادر";
-    document.getElementById("brand-subtitle-text").textContent = state.settings.brand_subtitle || "منصة المصورين";
-    document.getElementById("footer-brand-name").textContent = state.settings.brand_name || "كادر";
+    document.getElementById("brand-title-text").textContent = tr(state.settings.brand_name || "كادر");
+    document.getElementById("brand-subtitle-text").textContent = tr(state.settings.brand_subtitle || "منصة المصورين");
+    document.getElementById("footer-brand-name").textContent = tr(state.settings.brand_name || "كادر");
     const currencyOptions = Object.values(state.settings.currencies || {})
-      .map((c) => `<option value="${esc(c.code)}">${esc(c.symbol)} ${esc(c.label || c.code)}</option>`).join("");
+      .map((c) => `<option value="${esc(c.code)}">${esc(currentLang() === "en" ? c.code : c.symbol)} ${esc(tr(c.label || c.code))}</option>`).join("");
     if (currencyOptions) {
       document.getElementById("header-currency").innerHTML = currencyOptions;
       const setCurrency = document.getElementById("set-currency");
       if (setCurrency) setCurrency.innerHTML = currencyOptions;
     }
     document.getElementById("header-currency").value = state.settings.currency || "EGP";
-    document.title = `${state.settings.brand_name || "كادر"} — ${state.settings.brand_subtitle || "منصة المصورين"}`;
+    document.title = `${tr(state.settings.brand_name || "كادر")} — ${tr(state.settings.brand_subtitle || "منصة المصورين")}`;
   }
 
   function syncChrome() {
@@ -230,7 +691,7 @@
     // Showcase profiles show contact buttons only when a real number is
     // configured on the server (KADR_SHOWCASE_PHONE); badge stays either way.
     const hasPhone = Boolean(p.phone_raw);
-    const wa = encodeURIComponent(`أهلاً ${p.name}، شفت شغلك وأسعارك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
+    const wa = encodeURIComponent(currentLang() === "en" ? `Hello ${p.name}, I saw your work and prices on ${tr(state.settings.brand_name)} and I would like to ask about booking.` : `أهلاً ${p.name}، شفت شغلك وأسعارك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
     return `
       <article class="photographer-card">
         <div class="card-media" data-open-profile="${esc(p.id)}">
@@ -280,7 +741,7 @@
         <div class="hero-layout">
           <div>
             <h1 class="hero-title">${isFav ? "المصورون في مفضلتك" : "اكتشف مصورك، قارن الأسعار، واحجز موعدك أونلاين"}</h1>
-            <p class="hero-desc">متصل مباشرة بقاعدة بيانات حقيقية (SQLite) — كل مصور ليه بروفايل، معرض أعمال، قائمة أسعار، رقم موبايل، تقييمات، ولوحة تحكم لإدارة باقاته ومواعيده.</p>
+            <p class="hero-desc">كل مصور ليه بروفايل، معرض أعمال، قائمة أسعار، رقم موبايل، وتقييمات — تواصل معاه واحجز موعدك بسهولة ومن غير رسوم.</p>
           </div>
           <div class="hero-stats">
             <div class="stat-item"><span class="stat-value ltr-num">${state.photographers.length}</span><span class="stat-label">مصور مسجل</span></div>
@@ -349,7 +810,7 @@
   function renderProfile(p) {
     const faved = state.favorites.has(p.id);
     const hasPhone = Boolean(p.phone_raw);
-    const wa = encodeURIComponent(`أهلاً ${p.name}، شفت بروفايلك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
+    const wa = encodeURIComponent(currentLang() === "en" ? `Hello ${p.name}, I saw your profile on ${tr(state.settings.brand_name)} and I would like to ask about booking.` : `أهلاً ${p.name}، شفت بروفايلك على منصة ${state.settings.brand_name} وحابب أستفسر عن الحجز.`);
     const counts = [5, 4, 3, 2, 1].map((s) => ({ s, c: p.reviews.filter((r) => Math.round(r.rating) === s).length }));
     const busyDates = (p.availability || []).filter((a) => a.status !== "available");
 
@@ -410,7 +871,7 @@
           </div>
 
           <form id="review-form" class="review-form-card">
-            <h3 style="margin:0 0 10px; font-size:1.02rem;">أضف تقييمك (يُحفظ في قاعدة البيانات)</h3>
+            <h3 style="margin:0 0 10px; font-size:1.02rem;">أضف تقييمك</h3>
             <div class="form-field">
               <div class="star-picker">${[1,2,3,4,5].map((s) => `<button type="button" class="star-pick-btn ${s <= state.draftStars ? "active" : ""}" data-star="${s}">★</button>`).join("")}</div>
             </div>
@@ -515,7 +976,7 @@
         });
         state.selectedProfile = res.photographer;
         state.draftStars = 5;
-        toast("تم حفظ تقييمك في قاعدة البيانات!");
+        toast("تم حفظ تقييمك!");
         await loadPhotographers();
         renderProfile(res.photographer);
       } catch (err) { toast(err.message); }
@@ -540,12 +1001,12 @@
     document.getElementById("app-main").innerHTML = `
       <section class="hero">
         <h1 class="hero-title">${isPhotog ? "طلبات الحجز الواردة إليك" : "حجوزاتي"}</h1>
-        <p class="hero-desc">كل الحجوزات محفوظة في قاعدة البيانات مع منع الحجز المزدوج للأيام المؤكدة.</p>
+        <p class="hero-desc">تابع حالة حجوزاتك أول بأول، والنظام يمنع الحجز المزدوج للأيام المؤكدة.</p>
       </section>
       ${state.bookings.length
         ? `<section class="bookings-list">${state.bookings.map((b) => {
             const st = STATUS_MAP[b.status] || STATUS_MAP.pending;
-            const wa = encodeURIComponent(`أهلاً، بخصوص حجز "${b.package_name}" (${fmtPricePlain(b.price_egp)}) يوم ${b.booking_date}.`);
+            const wa = encodeURIComponent(currentLang() === "en" ? `Hello, regarding the booking "${b.package_name}" (${fmtPricePlain(b.price_egp)}) on ${b.booking_date}.` : `أهلاً، بخصوص حجز "${b.package_name}" (${fmtPricePlain(b.price_egp)}) يوم ${b.booking_date}.`);
             return `
               <article class="booking-card">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1123,7 +1584,7 @@
         closeModal("auth-modal");
         await loadPhotographers();
         if (state.user.role === "photographer") { await loadDashboard(); state.view = "dashboard"; }
-        toast("تم إنشاء حسابك وحفظه في قاعدة البيانات!");
+        toast("تم إنشاء حسابك بنجاح!");
         render();
       } catch (err) { toast(err.message); }
     });
@@ -1183,7 +1644,7 @@
           }
         });
         closeModal("settings-modal");
-        toast("تم حفظ الهوية والألوان والعملة في قاعدة البيانات!");
+        toast("تم حفظ الهوية والألوان والعملة!");
         render();
       } catch (err) { toast(err.message); }
     });
@@ -1210,7 +1671,7 @@
         });
         closeModal("booking-modal");
         await loadBookings();
-        toast("تم إرسال وحفظ طلب الحجز أونلاين!");
+        toast("تم إرسال طلب الحجز!");
         syncChrome();
       } catch (err) { toast(err.message); }
     });
@@ -1248,6 +1709,11 @@
     document.getElementById("theme-icon-sun").hidden = false;
   }
 
+  document.getElementById("lang-toggle-btn")?.addEventListener("click", () => {
+    localStorage.setItem(LS_LANG, currentLang() === "en" ? "ar" : "en");
+    location.reload();
+  });
+  applyLanguage();
   initEvents();
   loadInitial();
 })();

@@ -6,7 +6,7 @@
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Montaser84/kadr-photographers-platform)
 
 ## المكونات
-- **`web-backend/`**: سيرفر **FastAPI + SQLite** مع واجهة ويب عربية (`RTL`) وتطبيق ويب قابل للتثبيت (`PWA`).
+- **`web-backend/`**: سيرفر **FastAPI + SQLite** مع واجهة ويب عربية (`RTL`) وإنجليزية (`LTR`) بمبدّل لغة في رأس الموقع يحفظ اختيار المستخدم، وتطبيق ويب قابل للتثبيت (`PWA`). بجانب زر تحميل تطبيق Android في التذييل نص توافق باللغتين: يعمل على Android 7.0 فأحدث، وعلى آيفون يُضاف الموقع إلى الشاشة الرئيسية من Safari.
 - **`mobile-flutter/`**: تطبيق موبايل مستقل بـ **Flutter** لنظامي Android وiOS.
 
 ## ربط تطبيق الأندرويد بالموقع
