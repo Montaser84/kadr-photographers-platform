@@ -180,6 +180,6 @@ jobs:
           gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '{tag_name, name, html_url, target_commitish, draft, prerelease, assets: [.assets[] | {name, size, browser_download_url, digest}]}'
           gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BUILD_BRANCH" || true
           echo "Temporary build branch deleted: $BUILD_BRANCH"
-          workflow_sha=$(gh api "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml?ref=main" --jq .sha)
-          gh api -X DELETE "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml" -f message='Remove temporary Kadr 1.0.44 release workflow' -f sha="$workflow_sha" -f branch=main --jq .commit.sha
+          workflow_sha=$(gh api "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml?ref=main" --jq .sha) || true
+          gh api -X DELETE "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml" -f message='Remove temporary Kadr 1.0.44 release workflow' -f sha="$workflow_sha" -f branch=main --jq .commit.sha || true
           echo "Temporary workflow file deleted. Published $TAG from $TARGET_SHA via build run $BUILD_RUN_ID"
