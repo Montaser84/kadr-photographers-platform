@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: publish-kadr-1.0.46
@@ -45,9 +46,6 @@ jobs:
           flutter --version
           flutter pub get
           mkdir -p android/app/src/main/kotlin/com/kadr/kadr_app
-          # Android Lint crashes on JDK 17 in image_picker_android
-          # (NoSuchMethodError: List.removeLast). Disable only the
-          # release lint check, as in the 1.0.41-1.0.45 publishers.
           if ! grep -q "checkReleaseBuilds" android/app/build.gradle.kts; then
             python3 - <<'PY'
           from pathlib import Path
@@ -61,6 +59,25 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ../kadr-app-release.apk
           ls -lh ../kadr-app-release.apk
 
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadr-app-release-apk
+          path: kadr-app-release.apk
+          if-no-files-found: error
+
+      - name: Push APK to temporary branch
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B temp-apk-1.0.46
+          git add -f kadr-app-release.apk
+          git commit -m "Temporary Kadr 1.0.46 APK"
+          git push -f origin HEAD:temp-apk-1.0.46
+
       - name: Publish GitHub Release v1.0.46 as Latest
         shell: bash
         run: |
@@ -71,7 +88,6 @@ jobs:
             else
               gh release upload v1.0.46 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
             fi
-            gh release edit v1.0.46 --repo "$GITHUB_REPOSITORY" --latest
           else
             cat > /tmp/kadr-1.0.46-notes.md <<'EOF'
           ## كادر 1.0.46
@@ -79,6 +95,7 @@ jobs:
           - التطبيق بقى زي الموقع: رمز QR للرابط، شارة ملونة خمس ألوان، وفيديو أعمال حتى 50 ميجا.
           - تحميل صورة الغلاف عند الرفع، ورفع فيديو الأعمال من التطبيق، وأسعار الباقات زي الموقع.
           - زر نسخ رابط البروفايل في المشاركة، وشكل أيقونة الكاميرا في الرئيسية زي الموقع.
+          - جميع الإصدارات السابقة ما زالت متاحة ولم يتم حذف أي نسخة قديمة.
 
           ملف التثبيت: kadr-app-release.apk
           EOF
@@ -86,15 +103,16 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --target "$TARGET_SHA" \
               --title "كادر 1.0.46" \
-              --notes-file /tmp/kadr-1.0.46-notes.md \
-              --latest
+              --notes-file /tmp/kadr-1.0.46-notes.md
           fi
+          gh release edit v1.0.46 --repo "$GITHUB_REPOSITORY" --latest
           gh release view v1.0.46 --repo "$GITHUB_REPOSITORY" --json tagName,name,isDraft,isPrerelease,url,assets
 
-      - name: Remove temporary publisher workflow
+      - name: Remove temporary publisher and APK branch
         shell: bash
         run: |
           set -u
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/temp-apk-1.0.46" || true
           FILE_SHA="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/publish-1.0.46-temp.yml?ref=main" --jq .sha 2>/dev/null || true)"
           if [ -n "$FILE_SHA" ]; then
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/contents/.github/workflows/publish-1.0.46-temp.yml" \
