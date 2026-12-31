@@ -9,75 +9,34 @@ on:
 env:
   GH_TOKEN: ${{ github.token }}
   BUILD_RUN_ID: "52960592386"
+  APK_RUN_ID: "52966500482"
   TARGET_SHA: "a4624b374dfb44f79b1110da0198a11684c8b43f"
   TAG: "v1.0.33"
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     permissions:
       contents: write
+      actions: read
     steps:
-      - name: Checkout app 1.0.33 commit a4624b3
-        uses: actions/checkout@v4
-        with:
-          ref: a4624b374dfb44f79b1110da0198a11684c8b43f
-          fetch-depth: 0
-      - name: Verify app version is 1.0.33
+      - name: Download built 1.0.33 APK artifact and upload to draft release
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          grep '^version:' mobile-flutter/pubspec.yaml
-          grep -q '^version: 1.0.33' mobile-flutter/pubspec.yaml
-          state=$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.status + " " + (.conclusion // "")' || echo unknown)
-          echo "Build Kadr APK run $BUILD_RUN_ID for a4624b3: $state"
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Set up Flutter stable
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: Build release APK from a4624b3 (same steps as Build Kadr APK)
-        working-directory: mobile-flutter
-        shell: bash
-        run: |
-          set -euo pipefail
-          flutter --version
-          flutter pub get
-          flutter analyze --no-fatal-infos
-          pip install Pillow && python3 ../tools/generate_brand_icons.py
-          flutter build apk --release
-          ls -lh build/app/outputs/flutter-apk/app-release.apk
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/kadr-app-release.apk"
-          ls -lh "$GITHUB_WORKSPACE/kadr-app-release.apk"
-          sha256sum "$GITHUB_WORKSPACE/kadr-app-release.apk"
-      - name: Upload APK as workflow artifact backup
-        uses: actions/upload-artifact@v4
-        with:
-          name: kadr-1.0.33-apk
-          path: kadr-app-release.apk
-          if-no-files-found: error
-      - name: Push tag v1.0.33, create Release, set Latest
-        shell: bash
-        run: |
-          set -uo pipefail
-          cat > notes.md <<'NOTES'
-          ## ما الجديد في كادر 1.0.33
-
-          - نقطة حمرا على زر الدعم بتظهر لما توصلك ردود دعم جديدة غير مقروءة، عشان تلاحظها على طول من غير ما تفتح شات الدعم.
-
-          ## التثبيت
-
-          نزّل ملف `kadr-app-release.apk` المرفق وثبّته على جهاز Android.
-
-          كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
-          NOTES
+          echo "Build Kadr APK run $BUILD_RUN_ID state:"
+          gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha || true
+          mkdir -p artifact
+          gh run download "$APK_RUN_ID" --repo "$GITHUB_REPOSITORY" --name kadr-1.0.33-apk --dir artifact
+          apk=$(find artifact -name '*.apk' -type f | head -n 1)
+          test -n "$apk"
+          cp "$apk" kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+          sha256sum kadr-app-release.apk
+          echo "Draft release $TAG:"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,name,isDraft,targetCommitish,url || true
+          gh release upload "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' || echo "")
           echo "current latest before publish: $latest"
           latest_flag="--latest"
@@ -87,37 +46,7 @@ jobs:
               echo "A newer release is already Latest; not stealing it"
               ;;
           esac
-          published=false
-          for attempt in 1 2 3; do
-            echo "Release attempt $attempt"
-            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              if gh release upload "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber && gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.33" --notes-file notes.md $latest_flag; then
-                published=true
-                break
-              fi
-            else
-              if git ls-remote --exit-code --tags origin "$TAG" >/dev/null 2>&1; then
-                echo "Tag $TAG already exists on origin"
-              else
-                git tag "$TAG" "$TARGET_SHA" || true
-                git push origin "$TAG" || echo "Tag push failed; release create will try to create it"
-              fi
-              if gh release create "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --verify-tag --title "كادر 1.0.33" --notes-file notes.md $latest_flag; then
-                published=true
-                break
-              fi
-              echo "Create with existing tag failed; trying create with target"
-              if gh release create "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "كادر 1.0.33" --notes-file notes.md $latest_flag; then
-                published=true
-                break
-              fi
-            fi
-            sleep 20
-          done
-          if [ "$published" != "true" ]; then
-            echo "::error::Could not create or update release $TAG"
-            exit 1
-          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false $latest_flag
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
           if [ "$latest_flag" != "--latest" ]; then
             exit 0
