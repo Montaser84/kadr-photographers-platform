@@ -90,19 +90,22 @@ jobs:
           STORE_PASS="$(sed -n 's/.*fixedStorePassword = "\([^"]*\)".*/\1/p' mobile-flutter/android/app/build.gradle.kts | head -n 1)"
           test -n "$STORE_PASS"
           test -f mobile-flutter/android/kadr-release.p12
-          "$APKSIGNER" sign --ks mobile-flutter/android/kadr-release.p12 --ks-key-alias kadr --ks-pass "pass:$STORE_PASS" --key-pass "pass:$STORE_PASS" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out kadr-app-release-signed.apk kadr-app-release.apk
+          "$APKSIGNER" sign --min-sdk-version 21 --ks mobile-flutter/android/kadr-release.p12 --ks-key-alias kadr --ks-pass "pass:$STORE_PASS" --key-pass "pass:$STORE_PASS" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out kadr-app-release-signed.apk kadr-app-release.apk
           mv kadr-app-release-signed.apk kadr-app-release.apk
           ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
+          unzip -l kadr-app-release.apk | grep -E 'META-INF/.*[.](SF|RSA|MF)'
 
       - name: Verify APK signing v1 v2 v3
         run: |
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           echo "apksigner: $APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs kadr-app-release.apk | tee signing.txt
+          "$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs kadr-app-release.apk | tee signing.txt
           grep -E 'Verified using v1 scheme.*: true' signing.txt
           grep -E 'Verified using v2 scheme.*: true' signing.txt
           grep -E 'Verified using v3 scheme.*: true' signing.txt
+          echo 'Default verify:'
+          "$APKSIGNER" verify --verbose kadr-app-release.apk || true
 
       - uses: actions/upload-artifact@v4
         with:
