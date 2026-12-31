@@ -60,11 +60,10 @@ def draw_mark(size, tile=True, pad_ratio=0.0):
                 off + x1 * scale, off + y1 * scale]
 
     if tile:
-        # Dark charcoal tile with a soft radial lift toward the centre.
-        tile_mask = Image.new("L", (big, big), 0)
-        ImageDraw.Draw(tile_mask).rounded_rectangle(
-            box(8, 8, 504, 504), radius=128 * scale, fill=255)
-        lift = Image.new("RGB", (big, big), TILE)
+        # Full-bleed dark charcoal background reaching every edge and
+        # corner (no transparent corners, which launchers show as white).
+        tile_mask = Image.new("L", (big, big), 255)
+        lift = Image.new("RGB", (big, big), (18, 17, 16))
         ld = ImageDraw.Draw(lift)
         for i in range(48, -1, -1):
             t = i / 48

@@ -21,7 +21,7 @@
   <!-- Kadr mark: a golden photography frame (the "kadr") with a big
        camera lens in the centre, on the site's dark charcoal. Soft,
        rounded shapes only; no letter, no stripes. -->
-  <rect x="8" y="8" width="496" height="496" rx="128" fill="url(#kadr-tile)"/>
+  <rect x="0" y="0" width="512" height="512" fill="url(#kadr-tile)"/>
   <!-- Thin golden frame, fully rounded corners. -->
   <rect x="58" y="58" width="396" height="396" rx="76" fill="none"
         stroke="url(#kadr-gold)" stroke-width="13" stroke-opacity="0.92"/>
