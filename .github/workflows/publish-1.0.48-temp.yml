@@ -82,6 +82,17 @@ jobs:
         run: |
           cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
           ls -lh kadr-app-release.apk
+
+      - name: Re-sign APK with v1 v2 v3
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          echo "apksigner: $APKSIGNER"
+          STORE_PASS="$(sed -n 's/.*fixedStorePassword = "\([^"]*\)".*/\1/p' mobile-flutter/android/app/build.gradle.kts | head -n 1)"
+          test -n "$STORE_PASS"
+          test -f mobile-flutter/android/kadr-release.p12
+          "$APKSIGNER" sign --ks mobile-flutter/android/kadr-release.p12 --ks-key-alias kadr --ks-pass "pass:$STORE_PASS" --key-pass "pass:$STORE_PASS" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out kadr-app-release-signed.apk kadr-app-release.apk
+          mv kadr-app-release-signed.apk kadr-app-release.apk
+          ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
 
       - name: Verify APK signing v1 v2 v3
