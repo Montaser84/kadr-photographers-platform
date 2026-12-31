@@ -1859,7 +1859,7 @@ class _HomeShellState extends State<HomeShell> {
                 _DrawerBanner(child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                   leading: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)),
-                  title: const Text('كود الدعوة ومستوى العلامة'),
+                  title: const FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text('كود الدعوة ومستوى العلامة', maxLines: 1, softWrap: false)),
                   trailing: Icon(Icons.star, size: 22, color: kBadgeColors[cooperativeColor(widget.currentUser!)] ?? const Color(0xFFF5C518)),
                   subtitle: Text(widget.currentUser!['cooperative'] == true
                       ? '${widget.currentUser!['cooperative_emoji'] ?? '🟡'} معاك العلامة ال${widget.currentUser!['cooperative_color_label'] ?? 'صفرا'}: ${widget.currentUser!['cooperative_label'] ?? 'متعاون'} · دعواتك ${widget.currentUser!['referral_count'] ?? 0} · كودك ${widget.currentUser!['referral_code'] ?? ''}${widget.currentUser!['referral_next_goal'] != null ? ' · فاضل ${widget.currentUser!['referral_remaining'] ?? 0} للعلامة ال${widget.currentUser!['referral_next_color_label'] ?? ''}' : ' · إنت في أعلى مستوى'}'
