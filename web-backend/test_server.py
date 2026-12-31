@@ -2824,3 +2824,93 @@ def test_photographer_portfolio_video_beside_photos():
 
     # Clean up so later tests see the seeded gallery unchanged.
     client.delete(f"/api/me/portfolio/{video['id']}", headers=auth(token))
+
+
+# --- Attack / abuse protection (rate limits, lockout, headers) ---
+
+@pytest.fixture(autouse=True)
+def _clear_security_buckets():
+    """Each test starts with clean rate-limit / lockout buckets."""
+    server._rate_buckets.clear()
+    server._login_failures.clear()
+    yield
+    server._rate_buckets.clear()
+    server._login_failures.clear()
+
+
+def test_security_headers_and_no_api_docs():
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in res.headers["content-security-policy"]
+    assert "geolocation=(self)" in res.headers["permissions-policy"]
+    # Interactive docs / OpenAPI map are not exposed.
+    assert client.get("/docs").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+    assert client.get("/.env").status_code == 404
+    # CORS no longer allows every origin.
+    res = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert res.headers.get("access-control-allow-origin") != "*"
+
+
+def test_rate_limit_blocks_hammering_with_retry_after(monkeypatch):
+    monkeypatch.setitem(server.RATE_LIMITS, "api_read", (3, 60))
+    for _ in range(3):
+        assert client.get("/api/photographers").status_code == 200
+    res = client.get("/api/photographers")
+    assert res.status_code == 429
+    assert int(res.headers["retry-after"]) >= 1
+    assert res.headers["x-content-type-options"] == "nosniff"
+    # Health checks stay available while a visitor is limited.
+    assert client.get("/api/health").status_code == 200
+
+
+def test_register_and_booking_have_tight_limits(monkeypatch):
+    monkeypatch.setitem(server.RATE_LIMITS, "register", (2, 3600))
+    payload = {"name": "زائر", "email": "not-an-email", "password": "secret123",
+               "phone": "01055551234", "role": "client"}
+    assert client.post("/api/auth/register", json=payload).status_code == 400
+    assert client.post("/api/auth/register", json=payload).status_code == 400
+    assert client.post("/api/auth/register", json=payload).status_code == 429
+
+    server._rate_buckets.clear()
+    monkeypatch.setitem(server.RATE_LIMITS, "booking", (1, 3600))
+    booking = {"photographer_id": "nope", "package_name": "x", "price_egp": 0,
+               "client_name": "زائر", "client_phone": "01055551234",
+               "booking_date": future()}
+    assert client.post("/api/bookings", json=booking).status_code == 404
+    assert client.post("/api/bookings", json=booking).status_code == 429
+
+
+def test_login_lockout_after_repeated_failures():
+    for _ in range(server.LOGIN_MAX_FAILURES):
+        res = client.post("/api/auth/login",
+                          json={"email": "client@kadr.demo", "password": "wrong"})
+        assert res.status_code == 401
+    # Even the correct password is refused until the lockout passes.
+    res = client.post("/api/auth/login",
+                      json={"email": "client@kadr.demo", "password": "123456"})
+    assert res.status_code == 429
+    assert int(res.headers["retry-after"]) >= 1
+    # A different account from the same visitor is not locked out.
+    res = client.post("/api/auth/login",
+                      json={"email": "youssef@kadr.demo", "password": "123456"})
+    assert res.status_code == 200
+
+
+def test_oversized_body_rejected_before_processing():
+    res = client.post(
+        "/api/bookings",
+        content=b'{"photographer_id": "' + b"x" * (1024 * 1024) + b'"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert res.status_code == 413
+
+
+def test_visitor_fingerprint_never_stores_raw_ip():
+    scope = {"client": ("203.0.113.77", 12345), "headers": []}
+    fingerprint = server.visitor_fingerprint(scope)
+    assert "203.0.113.77" not in fingerprint
+    client.get("/api/photographers")
+    assert all("testclient" not in key for key in server._rate_buckets)

@@ -13,6 +13,9 @@ Features:
 """
 import hashlib
 import html as html_lib
+import ipaddress
+import time
+from collections import deque
 import json as json_lib
 import hmac
 import os
@@ -32,9 +35,9 @@ except Exception:  # pragma: no cover
 from pathlib import Path
 from typing import Any, List, Optional
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -1601,14 +1604,275 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
 
 
 # ---- FastAPI App ----
-app = FastAPI(title="Kadr Photographers API", version="2.0.0")
+# Interactive API docs are disabled in production: they hand attackers a
+# map of every endpoint for free. The website and app never use them.
+app = FastAPI(title="Kadr Photographers API", version="2.0.0",
+              docs_url=None, redoc_url=None, openapi_url=None)
+# CORS is limited to the site itself (plus local development). The
+# native app does not use CORS; a future custom domain can be added
+# through KADR_CORS_ORIGINS (comma-separated) without a code change.
+_cors_origins = [
+    origin.strip() for origin in os.environ.get(
+        "KADR_CORS_ORIGINS",
+        "https://kadrplatform.pythonanywhere.com,"
+        "http://localhost:8000,http://127.0.0.1:8000",
+    ).split(",") if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+# ---- Attack / abuse protection ----
+# Per-visitor rate limits, login lockout, request-size caps and
+# security headers. A visitor is identified only by an HMAC
+# fingerprint of their address (keyed with a per-process random
+# secret unless KADR_SECURITY_SECRET is set); the raw IP address is
+# never stored, logged or written to the database. Buckets live in
+# memory, which fits the single free-hosting worker; a restart simply
+# clears them. Limits are deliberately generous for shared mobile
+# networks (many real users can share one public address) while still
+# stopping one source from hammering the site, guessing passwords,
+# spamming bookings/messages or flooding uploads. This blunts small
+# attacks and abuse; a large distributed flood still needs a CDN /
+# WAF (e.g. Cloudflare) in front of a custom domain.
+_SECURITY_SECRET = (
+    os.environ.get("KADR_SECURITY_SECRET") or secrets.token_hex(32)
+).encode("utf-8")
+
+# name -> (max requests, window seconds) per visitor fingerprint.
+RATE_LIMITS = {
+    "static": (600, 60),
+    "api_read": (300, 60),
+    "api_write": (120, 60),
+    "login": (60, 600),
+    "register": (30, 3600),
+    "booking": (20, 3600),
+    "review": (20, 3600),
+    "message_minute": (20, 60),
+    "message_hour": (120, 3600),
+    "upload": (60, 3600),
+    "visit": (180, 3600),
+}
+LOGIN_MAX_FAILURES = 8
+LOGIN_LOCKOUT_SECONDS = 900
+MAX_JSON_BODY_BYTES = 1 * 1024 * 1024
+
+_rate_buckets: dict[str, deque] = {}
+_login_failures: dict[str, deque] = {}
+_security_lock = threading.Lock()
+
+
+def _client_address(scope) -> str:
+    client = scope.get("client") or ("", 0)
+    address = str(client[0] or "")
+    # Behind the hosting load balancer the direct peer is a private
+    # proxy address and the real visitor is the last X-Forwarded-For
+    # entry (appended by the balancer, so a visitor cannot forge it
+    # by sending their own header). Direct public peers are used as-is.
+    try:
+        is_private_peer = ipaddress.ip_address(address).is_private
+    except ValueError:
+        is_private_peer = False
+    if is_private_peer or os.environ.get("KADR_TRUST_PROXY") == "1":
+        for name, value in scope.get("headers") or []:
+            if name.lower() == b"x-forwarded-for":
+                forwarded = value.decode("latin-1").split(",")[-1].strip()
+                if forwarded:
+                    return forwarded
+    return address or "unknown"
+
+
+def visitor_fingerprint(scope) -> str:
+    """Hashed visitor identity; the raw address never leaves here."""
+    return hmac.new(
+        _SECURITY_SECRET, _client_address(scope).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def _rate_rules(method: str, path: str) -> list[str]:
+    if path == "/api/health" or method == "OPTIONS":
+        return []
+    if method == "POST" and path == "/api/auth/login":
+        return ["login", "api_write"]
+    if method == "POST" and path == "/api/auth/register":
+        return ["register", "api_write"]
+    if method == "POST" and path == "/api/bookings":
+        return ["booking", "api_write"]
+    if method == "POST" and path.startswith("/api/photographers/") and path.endswith("/reviews"):
+        return ["review", "api_write"]
+    if method == "POST" and (
+        path == "/api/support/messages"
+        or (path.startswith("/api/chat/conversations/") and path.endswith("/messages"))
+    ):
+        return ["message_minute", "message_hour", "api_write"]
+    if method == "POST" and path == "/api/upload":
+        return ["upload", "api_write"]
+    if method == "POST" and path == "/api/visit":
+        return ["visit", "api_write"]
+    if path.startswith("/api/"):
+        return ["api_read"] if method in ("GET", "HEAD") else ["api_write"]
+    return ["static"]
+
+
+def _check_rate_limit(fingerprint: str, method: str, path: str):
+    """Return (rule, retry_after_seconds) when a limit is exceeded."""
+    now = time.monotonic()
+    with _security_lock:
+        # Opportunistic cleanup so buckets cannot grow without bound.
+        if len(_rate_buckets) > 20000:
+            for key in [k for k, v in _rate_buckets.items() if not v]:
+                del _rate_buckets[key]
+        for rule in _rate_rules(method, path):
+            limit, window = RATE_LIMITS[rule]
+            bucket = _rate_buckets.setdefault(f"{rule}:{fingerprint}", deque())
+            while bucket and bucket[0] <= now - window:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                return rule, max(1, int(bucket[0] + window - now) + 1)
+        for rule in _rate_rules(method, path):
+            _rate_buckets[f"{rule}:{fingerprint}"].append(now)
+    return None
+
+
+def _login_failure_key(request: Request, email: str) -> str:
+    return hmac.new(
+        _SECURITY_SECRET,
+        f"login:{visitor_fingerprint(request.scope)}:{email}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def _login_lockout_retry(key: str):
+    now = time.monotonic()
+    with _security_lock:
+        failures = _login_failures.get(key)
+        if not failures:
+            return None
+        while failures and failures[0] <= now - LOGIN_LOCKOUT_SECONDS:
+            failures.popleft()
+        if len(failures) >= LOGIN_MAX_FAILURES:
+            return max(1, int(failures[0] + LOGIN_LOCKOUT_SECONDS - now) + 1)
+    return None
+
+
+def _record_login_failure(key: str) -> None:
+    with _security_lock:
+        _login_failures.setdefault(key, deque()).append(time.monotonic())
+
+
+def _clear_login_failures(key: str) -> None:
+    with _security_lock:
+        _login_failures.pop(key, None)
+
+
+def _security_headers(scope) -> list[tuple[bytes, bytes]]:
+    headers = [
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"SAMEORIGIN"),
+        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+        (b"permissions-policy",
+         b"camera=(), microphone=(), geolocation=(self), payment=()"),
+        (b"cross-origin-opener-policy", b"same-origin"),
+        (b"content-security-policy", (
+            b"default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            b"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            b"font-src 'self' https://fonts.gstatic.com; "
+            b"img-src 'self' data: blob: https:; media-src 'self' blob:; "
+            b"connect-src 'self'; worker-src 'self'; manifest-src 'self'; "
+            b"object-src 'none'; base-uri 'self'; form-action 'self'; "
+            b"frame-ancestors 'self'"
+        )),
+    ]
+    forwarded_proto = ""
+    for name, value in scope.get("headers") or []:
+        if name.lower() == b"x-forwarded-proto":
+            forwarded_proto = value.decode("latin-1").split(",")[0].strip()
+    if scope.get("scheme") == "https" or forwarded_proto == "https":
+        headers.append((b"strict-transport-security",
+                        b"max-age=31536000; includeSubDomains"))
+    return headers
+
+
+class SecurityMiddleware:
+    """Pure-ASGI guard: rate limits, body-size cap, security headers."""
+
+    def __init__(self, asgi_app):
+        self.asgi_app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.asgi_app(scope, receive, send)
+            return
+        method = scope.get("method", "GET")
+        path = scope.get("path", "/")
+        extra_headers = _security_headers(scope)
+
+        async def reject(status: int, detail: str, retry_after=None):
+            headers = dict(extra_headers)
+            if retry_after:
+                headers[b"retry-after"] = str(retry_after).encode()
+            response = JSONResponse({"detail": detail}, status_code=status)
+            # JSONResponse is itself an ASGI app; merge our headers in.
+            async def send_with_headers(message):
+                if message["type"] == "http.response.start":
+                    existing = {k.lower() for k, _ in message.get("headers", [])}
+                    message["headers"] = list(message.get("headers", [])) + [
+                        (k, v) for k, v in headers.items() if k not in existing
+                    ]
+                await send(message)
+            await response(scope, receive, send_with_headers)
+
+        # Scanner probes for docs, secrets and admin panels get a
+        # plain 404 instead of the SPA fallback page.
+        if path in ("/docs", "/redoc", "/openapi.json", "/.env") or \
+                path.startswith(("/.git", "/wp-admin", "/wp-login", "/phpmyadmin")):
+            await reject(404, "غير موجود")
+            return
+
+        # Reject oversized bodies before the app reads them. Uploads
+        # get their own (larger) cap, enforced again while streaming.
+        content_length = None
+        for name, value in scope.get("headers") or []:
+            if name.lower() == b"content-length":
+                try:
+                    content_length = int(value)
+                except ValueError:
+                    content_length = None
+        if content_length is not None:
+            cap = (MAX_VIDEO_UPLOAD_BYTES + 1024 * 1024
+                   if path == "/api/upload" else MAX_JSON_BODY_BYTES)
+            if content_length > cap:
+                await reject(413, "حجم الطلب أكبر من المسموح")
+                return
+
+        limited = _check_rate_limit(visitor_fingerprint(scope), method, path)
+        if limited:
+            _, retry_after = limited
+            await reject(
+                429,
+                "طلبات كتير بسرعة، استنى شوية وحاول تاني",
+                retry_after=retry_after,
+            )
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                existing = {k.lower() for k, _ in message.get("headers", [])}
+                message["headers"] = list(message.get("headers", [])) + [
+                    (k, v) for k, v in extra_headers if k not in existing
+                ]
+            await send(message)
+
+        await self.asgi_app(scope, receive, send_with_headers)
+
+
+app.add_middleware(SecurityMiddleware)
 
 
 def get_current_user(authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
@@ -2399,8 +2663,16 @@ def register(req: RegisterReq):
 
 
 @app.post("/api/auth/login")
-def login(req: LoginReq):
+def login(req: LoginReq, request: Request):
     email = req.email.strip().lower()
+    failure_key = _login_failure_key(request, email)
+    retry_after = _login_lockout_retry(failure_key)
+    if retry_after:
+        raise HTTPException(
+            status_code=429,
+            detail="محاولات دخول كتير غلط، استنى شوية وحاول تاني",
+            headers={"Retry-After": str(retry_after)},
+        )
     with get_db() as conn:
         row = conn.execute(
             """
@@ -2412,7 +2684,9 @@ def login(req: LoginReq):
             (email,),
         ).fetchone()
         if not row or not verify_password(req.password, row["password_hash"]):
+            _record_login_failure(failure_key)
             raise HTTPException(status_code=401, detail="البريد الإلكتروني أو كلمة المرور غير صحيحة")
+        _clear_login_failures(failure_key)
         if row["archived_at"]:
             raise HTTPException(status_code=403, detail="الحساب ده مؤرشف، تواصل مع إدارة المنصة لاسترجاعه")
         token = create_session(conn, row["id"])
@@ -2453,14 +2727,31 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
     is_video = ext in VIDEO_EXTS
     if ext not in ALLOWED_EXTS and not is_video:
         raise HTTPException(status_code=400, detail="يُسمح فقط بصور JPG أو PNG أو WebP أو فيديو MP4 أو WebM أو MOV")
-    content = await file.read()
-    if is_video and len(content) > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(status_code=400, detail="حجم الفيديو يجب ألا يتجاوز 50 ميجابايت")
-    if not is_video and len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=400, detail="حجم الصورة يجب ألا يتجاوز 8 ميجابايت")
+    cap = MAX_VIDEO_UPLOAD_BYTES if is_video else MAX_UPLOAD_BYTES
     filename = f"{secrets.token_hex(12)}{ext}"
     out_path = UPLOAD_DIR / filename
-    out_path.write_bytes(content)
+    part_path = UPLOAD_DIR / f".{filename}.part"
+    size = 0
+    try:
+        with part_path.open("wb") as out:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > cap:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=("حجم الفيديو يجب ألا يتجاوز 50 ميجابايت" if is_video
+                                else "حجم الصورة يجب ألا يتجاوز 8 ميجابايت"),
+                    )
+                out.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="الملف فاضي")
+        part_path.replace(out_path)
+    except BaseException:
+        part_path.unlink(missing_ok=True)
+        raise
     return {"url": f"./uploads/{filename}", "filename": filename,
             "media_type": "video" if is_video else "photo"}
 
