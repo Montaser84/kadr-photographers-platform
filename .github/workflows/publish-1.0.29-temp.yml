@@ -9,68 +9,44 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Try download APK artifact from Build Kadr APK run 41
-        id: artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          conclusion=$(gh api repos/Montaser84/kadr-photographers-platform/actions/runs/52959270758 --jq '.conclusion // "none"')
-          echo "Build Kadr APK run 41 (29a0666) conclusion: $conclusion"
-          if [ "$conclusion" = "success" ]; then
-            gh run download 52959270758 --repo Montaser84/kadr-photographers-platform --name kadr-app-release-apk --dir .
-            echo "have_apk=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Build was cancelled by concurrency; will build from the same commit 29a0666."
-            echo "have_apk=false" >> "$GITHUB_OUTPUT"
-          fi
       - name: Checkout app commit 29a0666
-        if: steps.artifact.outputs.have_apk != 'true'
         uses: actions/checkout@v4
         with:
           ref: 29a06667720210338661143edc961b687aa2751e
       - name: Set up Java 17
-        if: steps.artifact.outputs.have_apk != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - name: Set up Flutter stable
-        if: steps.artifact.outputs.have_apk != 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
       - name: Verify app version is 1.0.29
-        if: steps.artifact.outputs.have_apk != 'true'
         run: |
           grep '^version:' mobile-flutter/pubspec.yaml
           grep -q '^version: 1.0.29' mobile-flutter/pubspec.yaml
       - name: Flutter pub get
-        if: steps.artifact.outputs.have_apk != 'true'
         working-directory: mobile-flutter
         run: flutter pub get
       - name: Flutter analyze
-        if: steps.artifact.outputs.have_apk != 'true'
         working-directory: mobile-flutter
         run: flutter analyze --no-fatal-infos
       - name: Generate brand icons
-        if: steps.artifact.outputs.have_apk != 'true'
         working-directory: .
         run: |
           pip install Pillow
           python3 tools/generate_brand_icons.py
       - name: Build release APK
-        if: steps.artifact.outputs.have_apk != 'true'
         working-directory: mobile-flutter
         run: flutter build apk --release
       - name: Stage APK as kadr-app-release.apk
-        if: steps.artifact.outputs.have_apk != 'true'
         run: cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
       - name: Verify APK file
         run: |
