@@ -1191,6 +1191,10 @@ def init_db():
             "brand_subtitle": "منصة المصورين",
             "currency": "EGP",
             "theme": "bronze",
+            # Support WhatsApp number (international digits). Empty by
+            # default: the WhatsApp button stays hidden until the admin
+            # sets the platform number in settings. No number in code.
+            "support_whatsapp": "",
             # Featured photographers: prepared but NOT activated.
             "featured_enabled": "0",
             "featured_plans_json": json_lib.dumps(FEATURED_DEFAULT_PLANS),
@@ -2215,6 +2219,7 @@ class SettingsUpdateReq(BaseModel):
     brand_subtitle: Optional[str] = None
     currency: Optional[str] = None
     theme: Optional[str] = None
+    support_whatsapp: Optional[str] = None
 
 
 def notify_saved_alerts(conn, photographer_id: str) -> None:
@@ -2284,6 +2289,7 @@ def get_settings():
     # Latest published app version: the app compares it with its own
     # installed version and only then shows «حدّث التطبيق».
     data["app_version"] = APP_VERSION
+    data.setdefault("support_whatsapp", "")
     # Never leak the raw featured settings/plans while disabled.
     data.pop("featured_enabled", None)
     data.pop("featured_plans_json", None)
@@ -2305,6 +2311,15 @@ def list_countries():
 def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(require_permission("settings"))):
     # Platform-wide identity/currency/theme are admin-only. Visitors keep
     # their own currency/theme preference locally in the client instead.
+    whatsapp = None
+    if req.support_whatsapp is not None:
+        # Store international digits only (wa.me format). Empty clears it
+        # and hides the button everywhere.
+        whatsapp = "".join(ch for ch in req.support_whatsapp if ch.isdigit())
+        if whatsapp.startswith("00"):
+            whatsapp = whatsapp[2:]
+        if whatsapp and not (7 <= len(whatsapp) <= 15):
+            raise HTTPException(status_code=400, detail="رقم واتساب الدعم غير صحيح، اكتبه بكود الدولة")
     with get_db() as conn:
         if req.brand_name is not None and req.brand_name.strip():
             conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('brand_name', ?)", (req.brand_name.strip()[:30],))
@@ -2314,6 +2329,8 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
             conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('currency', ?)", (req.currency,))
         if req.theme and req.theme in ALLOWED_THEMES:
             conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('theme', ?)", (req.theme,))
+        if whatsapp is not None:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('support_whatsapp', ?)", (whatsapp,))
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
     data = {r["key"]: r["value"] for r in rows}
     data["currencies"] = ALLOWED_CURRENCIES
@@ -2323,6 +2340,7 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
     # Latest published app version: the app compares it with its own
     # installed version and only then shows «حدّث التطبيق».
     data["app_version"] = APP_VERSION
+    data.setdefault("support_whatsapp", "")
     data.pop("featured_enabled", None)
     data.pop("featured_plans_json", None)
     with get_db() as conn:

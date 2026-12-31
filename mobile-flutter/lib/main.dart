@@ -944,6 +944,7 @@ class _HomeShellState extends State<HomeShell> {
   bool _verifiedOnly = false;
   String _minRating = '';
   String? _latestAppVersion;
+  String _supportWhatsapp = '';
 
   /// Red badge on the support entry: unread replies from the team.
   /// Checking must not mark them read; opening the chat does.
@@ -1194,8 +1195,9 @@ class _HomeShellState extends State<HomeShell> {
     try {
       final settings = await widget.api.request('/api/settings');
       final latest = settings['app_version'] as String?;
-      if (mounted && latest != _latestAppVersion) {
-        setState(() => _latestAppVersion = latest);
+      final wa = (settings['support_whatsapp'] as String? ?? '').replaceAll(RegExp(r'\D'), '');
+      if (mounted && (latest != _latestAppVersion || wa != _supportWhatsapp)) {
+        setState(() { _latestAppVersion = latest; _supportWhatsapp = wa; });
       }
       widget.onSettingsChanged(
         brand: settings['brand_name'] as String?,
@@ -1669,6 +1671,7 @@ class _HomeShellState extends State<HomeShell> {
       themeId: widget.themeId,
       darkMode: widget.darkMode,
       connected: _connected,
+      supportWhatsapp: _supportWhatsapp,
       onSettingsChanged: widget.onSettingsChanged,
       onReconnect: _loadData,
     );
@@ -1933,6 +1936,21 @@ class _HomeShellState extends State<HomeShell> {
                   _refreshSupportUnread();
                 },
               )),
+              // WhatsApp support, next to support: only when the admin
+              // set the platform number in settings (empty = hidden).
+              if (_supportWhatsapp.isNotEmpty)
+                _DrawerBanner(child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF25D366), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.chat_outlined, color: Color(0xFF128C4A))]),
+                  title: const Text('واتساب الدعم'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    launchUrl(
+                      Uri.parse('https://wa.me/$_supportWhatsapp?text=${Uri.encodeComponent('أهلاً دعم كادر، محتاج مساعدة.')}'),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                )),
               _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.settings_outlined)]),
@@ -2011,6 +2029,7 @@ class SettingsAndLinkView extends StatefulWidget {
   final String themeId;
   final bool darkMode;
   final bool connected;
+  final String supportWhatsapp;
   final void Function({String? brand, String? currency, String? theme, bool? dark}) onSettingsChanged;
   final Future<void> Function() onReconnect;
 
@@ -2023,6 +2042,7 @@ class SettingsAndLinkView extends StatefulWidget {
     required this.themeId,
     required this.darkMode,
     required this.connected,
+    this.supportWhatsapp = '',
     required this.onSettingsChanged,
     required this.onReconnect,
   });
@@ -2034,6 +2054,7 @@ class SettingsAndLinkView extends StatefulWidget {
 class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
   late TextEditingController _brandCtrl;
   late TextEditingController _urlCtrl;
+  late TextEditingController _whatsappCtrl;
   bool _testing = false;
   String? _statusMsg;
   bool _statusOk = false;
@@ -2043,6 +2064,7 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
     super.initState();
     _brandCtrl = TextEditingController(text: widget.brandName);
     _urlCtrl = TextEditingController(text: widget.api.baseUrl);
+    _whatsappCtrl = TextEditingController(text: widget.supportWhatsapp);
     _statusOk = widget.connected;
   }
 
@@ -2067,6 +2089,7 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
           if (newBrand.isNotEmpty) 'brand_name': newBrand,
           'currency': widget.currencyCode,
           'theme': widget.themeId,
+          'support_whatsapp': _whatsappCtrl.text.trim(),
         });
       } catch (_) {}
       widget.onSettingsChanged(brand: newBrand.isNotEmpty ? newBrand : null);
@@ -2150,6 +2173,44 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
           TextField(
             controller: _brandCtrl,
             decoration: const InputDecoration(labelText: 'اسم المنصة', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _whatsappCtrl,
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              labelText: 'رقم واتساب الدعم (بكود الدولة، فاضي = الزرار مخفي)',
+              hintText: '+20...',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () async {
+                try {
+                  await widget.api.request('/api/settings', method: 'PUT', body: {
+                    'support_whatsapp': _whatsappCtrl.text.trim(),
+                  });
+                  await widget.onReconnect();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('اتحفظ رقم واتساب الدعم')),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.toString())),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.chat_outlined),
+              label: const Text('حفظ رقم واتساب الدعم'),
+            ),
           ),
           const SizedBox(height: 12),
         ],

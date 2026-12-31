@@ -70,6 +70,21 @@ def test_settings_exposes_latest_published_app_version():
     assert data["app_version"] == srv.APP_VERSION
 
 
+def test_support_whatsapp_setting_admin_only_and_hidden_when_empty():
+    # Empty by default: clients hide the WhatsApp button.
+    assert client.get("/api/settings").json().get("support_whatsapp", "") == ""
+    res = client.put("/api/settings", json={"support_whatsapp": "201000000000"})
+    assert res.status_code == 401
+    admin = login("admin@kadr.demo", "admin123")
+    res = client.put("/api/settings", json={"support_whatsapp": "+20 100-000-0000"}, headers=auth(admin))
+    assert res.status_code == 200, res.text
+    assert client.get("/api/settings").json()["support_whatsapp"] == "201000000000"
+    res = client.put("/api/settings", json={"support_whatsapp": "123"}, headers=auth(admin))
+    assert res.status_code == 400
+    client.put("/api/settings", json={"support_whatsapp": ""}, headers=auth(admin))
+    assert client.get("/api/settings").json()["support_whatsapp"] == ""
+
+
 def test_settings_update_is_admin_only():
     # Anonymous visitors must not deface the platform identity.
     res = client.put("/api/settings", json={"brand_name": "مخترق", "currency": "SAR"})

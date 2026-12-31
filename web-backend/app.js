@@ -331,6 +331,8 @@
     "إجمالي التقييمات": "Total reviews",
     "الزوار الآن": "Visitors now",
     "الدعم الفني": "Support",
+    "واتساب": "WhatsApp",
+    "واتساب الدعم": "WhatsApp support",
     "شات الدعم": "Support chat",
     "ابعت رسالتك وفريق كادر هيرد عليك هنا. المحادثة خاصة بيك وبفريق الإدارة بس.": "Send your message and the Kadr team will reply here. This chat is private between you and the admin team.",
     "اسمك (اختياري)": "Your name (optional)",
@@ -1213,6 +1215,16 @@
       if (setCurrency) setCurrency.innerHTML = currencyOptions;
     }
     document.title = `${tr(state.settings.brand_name || "كادر")} — ${tr(state.settings.brand_subtitle || "منصة المصورين")}`;
+    // WhatsApp support button (next to support): only when the admin
+    // set the platform number in settings; empty keeps it hidden.
+    const waDigits = String(state.settings.support_whatsapp || "").replace(/\D/g, "");
+    const waText = encodeURIComponent(currentLang() === "en" ? "Hello Kadr support, I need help." : "أهلاً دعم كادر، محتاج مساعدة.");
+    for (const id of ["floating-whatsapp-btn", "drawer-whatsapp-btn"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.hidden = !waDigits;
+      if (waDigits) el.href = `https://wa.me/${waDigits}?text=${waText}`;
+    }
   }
 
   const ADMIN_ROLE_LABELS = { owner: "المالك", admin: "أدمن", moderator: "مشرف", editor: "محرر" };
@@ -3224,6 +3236,7 @@
       document.getElementById("set-brand-name").value = state.settings.brand_name || "كادر";
       document.getElementById("set-brand-sub").value = state.settings.brand_subtitle || "منصة المصورين";
       document.getElementById("set-currency").value = state.settings.currency || "EGP";
+      document.getElementById("set-support-whatsapp").value = state.settings.support_whatsapp || "";
       state.draftTheme = state.settings.theme || "bronze";
       document.querySelectorAll(".swatch-btn").forEach((s) => s.classList.toggle("active", s.dataset.themeId === state.draftTheme));
       openModal("settings-modal");
@@ -3241,7 +3254,8 @@
             brand_name: document.getElementById("set-brand-name").value.trim(),
             brand_subtitle: document.getElementById("set-brand-sub").value.trim(),
             currency: document.getElementById("set-currency").value,
-            theme: state.draftTheme
+            theme: state.draftTheme,
+            support_whatsapp: document.getElementById("set-support-whatsapp").value.trim()
           }
         });
         closeModal("settings-modal");
