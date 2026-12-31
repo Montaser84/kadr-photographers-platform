@@ -35,13 +35,10 @@ jobs:
               break
             fi
             if [ "$status" = "completed" ]; then
-              others=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | select(.status != "completed") | select(.name | test("^Publish Kadr 1\\.0\\.(2[8-9]|3[0-6])"))] | length' || echo 1)
-              builds=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.BUILD_RUN_ID | tonumber)) | select(.name == "Build Kadr APK") | select(.head_branch == "main") | select(.status != "completed")] | length' || echo 1)
-              echo "earlier publish workflows active=$others other main builds active=$builds"
-              if [ "$builds" -eq 0 ]; then
-                echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA"
-                gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/rerun" || true
-              fi
+              delay=$((RANDOM % 25))
+              echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA after ${delay}s"
+              sleep "$delay"
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/rerun" || true
             fi
             if [ "$i" -eq 270 ]; then
               echo "Build did not succeed in time" >&2
@@ -83,16 +80,11 @@ jobs:
           echo "tag $TAG type=$tag_type sha=$tag_sha target=$TARGET_SHA"
           test "$tag_sha" = "$TARGET_SHA"
           gh release view "$TAG" --json tagName,name,isDraft,isPrerelease,url,assets
-          for i in $(seq 1 80); do
+          for i in $(seq 1 20); do
             latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name' || echo none)
             echo "latest check $i: $latest"
             if [ "$latest" != "$TAG" ]; then
               gh release edit "$TAG" --latest || true
-            fi
-            others=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | select(.status != "completed") | select(.name | test("^Publish Kadr 1\\.0\\.(2[8-9]|3[0-6])"))] | length' || echo 1)
-            echo "earlier publish workflows still active=$others"
-            if [ "$i" -ge 20 ] && [ "$others" -eq 0 ]; then
-              break
             fi
             sleep 15
           done
