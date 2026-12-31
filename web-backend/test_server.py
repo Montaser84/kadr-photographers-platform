@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=8"' in index
-    assert 'src="./app.js?v=8"' in index
+    assert 'href="./style.css?v=9"' in index
+    assert 'src="./app.js?v=9"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1034,6 +1034,18 @@ def test_session_survives_tab_navigation_for_every_role():
     # Photographer dashboard stays for non-staff; staff get admin instead.
     assert 'getElementById("mob-dashboard-btn").hidden = isAdmin' in app_js
     assert 'getElementById("mob-admin-btn").hidden = !isAdmin' in app_js
+    # Logout lives only at the end of the side menu: no «خروج» in the
+    # bottom bar (hidden once signed in) nor beside the header name.
+    assert 'getElementById("mob-auth-btn").hidden = !!state.user' in app_js
+    assert 'state.user ? "خروج"' not in app_js
+    assert "(خروج)`" not in app_js
+    index_html = client.get("/").text
+    assert 'id="drawer-logout-btn"' in index_html
+    assert index_html.index('id="drawer-logout-btn"') > index_html.index('id="open-settings-btn"')
+    from pathlib import Path
+    main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert main_dart.count("تسجيل الخروج") == 1
+    assert "تسجيل خروج" not in main_dart
     assert "إنشاء بروفايل مصور لحسابك" in app_js
     # Session token cleared only on explicit 401, not on network errors.
     assert "err.status === 401" in app_js
@@ -1042,9 +1054,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v8"' in sw
-    assert '"./style.css?v=8"' in sw
-    assert '"./app.js?v=8"' in sw
+    assert 'CACHE_NAME = "kadr-v9"' in sw
+    assert '"./style.css?v=9"' in sw
+    assert '"./app.js?v=9"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():

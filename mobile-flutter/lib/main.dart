@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.28';
+const String kAppVersion = '1.0.30';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -1166,14 +1166,6 @@ class _HomeShellState extends State<HomeShell> {
       user: widget.currentUser!,
       formatPrice: widget.formatPrice,
       onRefreshCatalog: _loadData,
-      onLogout: () async {
-        try {
-          await widget.api.request('/api/auth/logout', method: 'POST');
-        } catch (_) {}
-        widget.api.token = null;
-        await LocalConfigStore.save(token: '', clearUser: true);
-        widget.onUserChanged(null);
-      },
     );
   }
 
@@ -2513,7 +2505,6 @@ class DashboardScreen extends StatefulWidget {
   final Map<String, dynamic> user;
   final String Function(int) formatPrice;
   final Future<void> Function() onRefreshCatalog;
-  final VoidCallback onLogout;
 
   const DashboardScreen({
     super.key,
@@ -2521,7 +2512,6 @@ class DashboardScreen extends StatefulWidget {
     required this.user,
     required this.formatPrice,
     required this.onRefreshCatalog,
-    required this.onLogout,
   });
 
   @override
@@ -2823,7 +2813,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(child: Text('أهلاً ${widget.user['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-              TextButton(onPressed: widget.onLogout, child: const Text('تسجيل خروج')),
             ],
           ),
           if (isPhotog) ...[

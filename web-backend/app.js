@@ -975,8 +975,11 @@
     document.getElementById("drawer-logout-btn").hidden = !state.user;
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
-    document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
-    document.getElementById("mob-auth-label").textContent = state.user ? "خروج" : "حسابي";
+    document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";
+    // Logout lives only at the end of the side menu: the bottom bar
+    // keeps «حسابي» for guests (login entry) and hides it once signed in.
+    document.getElementById("mob-auth-btn").hidden = !!state.user;
+    document.getElementById("mob-auth-label").textContent = "حسابي";
 
     document.querySelectorAll("[data-view]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === state.view && !state.selectedId);
@@ -2426,7 +2429,7 @@
         openModal("auth-modal");
       }
     }
-    document.getElementById("header-auth-btn").addEventListener("click", handleAuthClick);
+    document.getElementById("header-auth-btn").addEventListener("click", () => { if (state.user) setDrawer(true); else handleAuthClick(); });
     document.getElementById("mob-auth-btn").addEventListener("click", handleAuthClick);
 
     document.getElementById("header-currency").addEventListener("change", async (e) => {
