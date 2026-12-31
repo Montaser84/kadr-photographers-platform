@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.31';
+const String kAppVersion = '1.0.32';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -2003,6 +2003,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _shareProfile() async {
+    final base = widget.api.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final url = '$base/photographer/${_data['id']}';
+    final name = _data['name'].toString();
+    final text = 'شوف بروفايل $name على كادر — شغله وباقاته وتقييماته، '
+        'واحجز من غير رسوم:\n$url';
+    try {
+      await const MethodChannel('kadr/share').invokeMethod('shareText', {
+        'title': '$name على كادر',
+        'text': text,
+      });
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم نسخ رابط البروفايل')),
+        );
+      }
+    }
+  }
+
   Future<void> _bookPackage(Map<String, dynamic>? pkg) async {
     final nameCtrl = TextEditingController(text: widget.currentUser?['name']?.toString() ?? '');
     final phoneCtrl = TextEditingController(text: widget.currentUser?['phone']?.toString() ?? '');
@@ -2119,6 +2140,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            onPressed: _shareProfile,
+            icon: const Icon(Icons.share),
+            tooltip: 'مشاركة',
+          ),
+        ],
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2157,6 +2185,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(_data['bio']?.toString() ?? '', style: const TextStyle(fontSize: 15)),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _shareProfile,
+                    icon: const Icon(Icons.share),
+                    label: const Text('مشاركة البروفايل'),
+                  ),
+                ),
                 const SizedBox(height: 12),
                 Card(
                   child: ListTile(

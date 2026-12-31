@@ -1056,7 +1056,7 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v10"' in sw
+    assert 'CACHE_NAME = "kadr-v11"' in sw
     assert '"./style.css?v=10"' in sw
     assert '"./app.js?v=10"' in sw
 
@@ -1742,3 +1742,24 @@ def test_support_chat_surfaces_web_and_app():
     assert "'/api/support/messages'" in dart
     assert "رقم الموبايل (إجباري)" in dart and "الإيميل الشخصي" in dart
     assert "contact_phone" in dart and "contact_email" in dart
+
+def test_photographer_profile_share_button_web_and_app():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert "data-share-profile" in app_js and "مشاركة" in app_js
+    assert "navigator.share" in app_js
+    assert "/photographer/${encodeURIComponent(btn.dataset.shareProfile)}" in app_js
+    assert "تم نسخ رابط البروفايل" in app_js
+    server = (root / "server.py").read_text(encoding="utf-8")
+    assert 'id="share-profile-btn"' in server and "مشاركة البروفايل" in server
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "Icons.share" in dart and "مشاركة البروفايل" in dart
+    assert "MethodChannel('kadr/share')" in dart
+    assert "/photographer/${_data['id']}" in dart
+    assert dart.count("onPressed: _shareProfile") == 2
+    kotlin = (root.parent / "mobile-flutter" / "android" / "app" / "src" / "main"
+              / "kotlin" / "com" / "kadr" / "kadr_app" / "MainActivity.kt").read_text(encoding="utf-8")
+    assert '"kadr/share"' in kotlin and "ACTION_SEND" in kotlin
+    swift = (root.parent / "mobile-flutter" / "ios" / "Runner" / "AppDelegate.swift").read_text(encoding="utf-8")
+    assert '"kadr/share"' in swift and "UIActivityViewController" in swift
