@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=9" />
+  <link rel="stylesheet" href="./style.css?v=10" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -140,14 +140,13 @@
     </div>
     <div class="drawer-title-banner" aria-hidden="true"></div>
     <button type="button" class="drawer-item" id="drawer-home-btn">الصفحة الرئيسية</button>
-    <label class="drawer-item drawer-currency">
-      <span>نوع العملة</span>
-      <select id="header-currency" class="currency-select" aria-label="اختيار العملة">
-        <option value="EGP">ج.م</option>
-        <option value="SAR">ر.س</option>
-        <option value="AED">د.إ</option>
-      </select>
-    </label>
+    <div class="drawer-currency-wrap">
+      <div class="drawer-item drawer-currency">
+        <span>نوع العملة</span>
+        <button type="button" id="header-currency-btn" class="currency-select" aria-label="اختيار العملة" aria-haspopup="listbox" aria-expanded="false">ج.م</button>
+      </div>
+      <div id="header-currency-list" class="currency-list" role="listbox" aria-label="اختيار العملة" hidden></div>
+    </div>
     <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="drawer-download-version"><!--APP_VERSION--></span></a>
     <button type="button" class="drawer-item" id="drawer-support-btn">الدعم الفني</button>
     <button type="button" class="drawer-item" id="open-settings-btn">الإعدادات</button>
@@ -405,6 +404,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=9"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>

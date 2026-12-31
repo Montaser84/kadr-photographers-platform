@@ -167,8 +167,6 @@
     // Cards
     "عرض مبدئي": "Showcase profile",
     "حفظ": "Save",
-    "مشاركة": "Share",
-    "تم نسخ رابط البروفايل": "Profile link copied",
     "محفوظ": "Saved",
     "الأسعار تبدأ من": "Prices start from",
     "التواصل عبر المنصة قريباً": "Contact via the platform soon",
@@ -681,8 +679,7 @@
     copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
     back: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>`,
     clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
-    camera: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
-    share: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>`
+    camera: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`
   };
 
   const savedViewState = (() => { try { return JSON.parse(localStorage.getItem(LS_VIEW) || "{}"); } catch { return {}; } })();
@@ -749,22 +746,6 @@
 
   let refreshRegCountries = () => {};
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-
-  // The header currency select sizes itself to the selected currency:
-  // measure the full option text and set an exact width, so no currency
-  // name is ever clipped and short names stay compact.
-  function fitHeaderCurrency() {
-    const sel = document.getElementById("header-currency");
-    const opt = sel?.selectedOptions?.[0];
-    if (!sel || !opt) return;
-    const cs = getComputedStyle(sel);
-    const canvas = fitHeaderCurrency._canvas || (fitHeaderCurrency._canvas = document.createElement("canvas"));
-    const ctx = canvas.getContext("2d");
-    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const textWidth = ctx.measureText(opt.textContent.trim()).width;
-    const padding = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-    sel.style.width = `${Math.ceil(textWidth + padding + 20)}px`;
-  }
 
   function currencyMeta() {
     return state.settings.currencies?.[state.settings.currency] || { symbol: "ج.م", rate: 1 };
@@ -927,19 +908,25 @@
     document.getElementById("brand-subtitle-text").textContent = tr(state.settings.brand_subtitle || "منصة المصورين");
     document.getElementById("footer-brand-name").textContent = tr(state.settings.brand_name || "كادر");
     const currencyList = Object.values(state.settings.currencies || {});
-    // Side-menu currency sits opposite its label as a short abbreviation
-    // only (ج.م، ر.س، د.إ… / EGP in English); settings keeps full names.
-    const currencyShortOptions = currencyList
-      .map((c) => `<option value="${esc(c.code)}">${esc(currentLang() === "en" ? c.code : c.symbol)}</option>`).join("");
+    // Side menu: the abbreviation only (ج.م، ر.س، د.إ… / EGP in English)
+    // sits opposite «نوع العملة»; the opened list shows full names
+    // (جنيه مصري، ريال سعودي…). Settings keeps symbol + full name.
+    const currentCurrency = state.settings.currencies?.[state.settings.currency || "EGP"];
+    const currencyBtn = document.getElementById("header-currency-btn");
+    if (currencyBtn && currentCurrency) {
+      currencyBtn.textContent = currentLang() === "en" ? currentCurrency.code : currentCurrency.symbol;
+    }
+    const currencyListEl = document.getElementById("header-currency-list");
+    if (currencyListEl) {
+      currencyListEl.innerHTML = currencyList.map((c) =>
+        `<button type="button" role="option" data-currency="${esc(c.code)}" aria-selected="${c.code === (state.settings.currency || "EGP")}">${esc(tr(c.label || c.code))}</button>`).join("");
+    }
     const currencyOptions = currencyList
       .map((c) => `<option value="${esc(c.code)}">${esc(currentLang() === "en" ? c.code : c.symbol)} ${esc(tr(c.label || c.code))}</option>`).join("");
     if (currencyOptions) {
-      document.getElementById("header-currency").innerHTML = currencyShortOptions;
       const setCurrency = document.getElementById("set-currency");
       if (setCurrency) setCurrency.innerHTML = currencyOptions;
     }
-    document.getElementById("header-currency").value = state.settings.currency || "EGP";
-    fitHeaderCurrency();
     document.title = `${tr(state.settings.brand_name || "كادر")} — ${tr(state.settings.brand_subtitle || "منصة المصورين")}`;
   }
 
@@ -978,8 +965,11 @@
     document.getElementById("drawer-logout-btn").hidden = !state.user;
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
-    document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
-    document.getElementById("mob-auth-label").textContent = state.user ? "خروج" : "حسابي";
+    document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";
+    // Logout lives only at the end of the side menu: the bottom bar
+    // keeps «حسابي» for guests (login entry) and hides it once signed in.
+    document.getElementById("mob-auth-btn").hidden = !!state.user;
+    document.getElementById("mob-auth-label").textContent = "حسابي";
 
     document.querySelectorAll("[data-view]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === state.view && !state.selectedId);
@@ -1292,10 +1282,7 @@
       <section class="profile-view">
         <div class="profile-topbar">
           <button type="button" class="btn btn-outline btn-sm" id="back-btn">${ICONS.back}<span>رجوع للمصورين</span></button>
-          <span style="display:inline-flex; gap:8px;">
-            <button type="button" class="btn btn-outline btn-sm" data-share-profile="${esc(p.id)}" data-share-name="${esc(p.name)}" aria-label="مشاركة">${ICONS.share}<span>مشاركة</span></button>
-            <button type="button" class="btn btn-outline btn-sm" data-toggle-fav="${esc(p.id)}">${ICONS.heart(faved)}<span>${faved ? "محفوظ" : "حفظ"}</span></button>
-          </span>
+          <button type="button" class="btn btn-outline btn-sm" data-toggle-fav="${esc(p.id)}">${ICONS.heart(faved)}<span>${faved ? "محفوظ" : "حفظ"}</span></button>
         </div>
         <div class="profile-hero-grid">
           <div class="profile-main-card">
@@ -2261,26 +2248,6 @@
       localStorage.setItem(LS_FAVS, JSON.stringify([...state.favorites]));
       render();
     }));
-    document.querySelectorAll("[data-share-profile]").forEach((btn) => btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const url = `${location.origin}/photographer/${encodeURIComponent(btn.dataset.shareProfile)}`;
-      const title = currentLang() === "en"
-        ? `${btn.dataset.shareName} on Kadr`
-        : `${btn.dataset.shareName} على كادر`;
-      const text = currentLang() === "en"
-        ? `Check out ${btn.dataset.shareName}'s profile on Kadr — work, packages and reviews, book with no fees:`
-        : `شوف بروفايل ${btn.dataset.shareName} على كادر — شغله وباقاته وتقييماته، واحجز من غير رسوم:`;
-      try {
-        if (navigator.share) { await navigator.share({ title, text, url }); return; }
-        throw new Error("no-web-share");
-      } catch (err) {
-        if (err && err.name === "AbortError") return; // user closed the share sheet
-        try {
-          await navigator.clipboard.writeText(url);
-          toast("تم نسخ رابط البروفايل");
-        } catch { toast(url); }
-      }
-    }));
     document.querySelectorAll("[data-copy-phone]").forEach((btn) => btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const phone = btn.dataset.copyPhone;
@@ -2452,26 +2419,33 @@
         openModal("auth-modal");
       }
     }
-    document.getElementById("header-auth-btn").addEventListener("click", handleAuthClick);
+    document.getElementById("header-auth-btn").addEventListener("click", () => { if (state.user) setDrawer(true); else handleAuthClick(); });
     document.getElementById("mob-auth-btn").addEventListener("click", handleAuthClick);
 
-    document.getElementById("header-currency").addEventListener("change", async (e) => {
-      fitHeaderCurrency();
+    const currencyBtn = document.getElementById("header-currency-btn");
+    const currencyListEl = document.getElementById("header-currency-list");
+    currencyBtn.addEventListener("click", () => {
+      const open = currencyListEl.hidden;
+      currencyListEl.hidden = !open;
+      currencyBtn.setAttribute("aria-expanded", String(open));
+    });
+    currencyListEl.addEventListener("click", async (e) => {
+      const code = e.target.closest("[data-currency]")?.dataset.currency;
+      if (!code) return;
+      currencyListEl.hidden = true;
+      currencyBtn.setAttribute("aria-expanded", "false");
       try {
         if (can("settings")) {
-          state.settings = await api("/api/settings", { method: "PUT", body: { currency: e.target.value } });
+          state.settings = await api("/api/settings", { method: "PUT", body: { currency: code } });
         } else {
           // Personal preference only: never changes the platform for others.
-          state.settings.currency = e.target.value;
-          localStorage.setItem(LS_CURRENCY, e.target.value);
+          state.settings.currency = code;
+          localStorage.setItem(LS_CURRENCY, code);
         }
         toast("تم تحديث العملة");
         render();
       } catch (err) { toast(err.message); }
     });
-
-    window.addEventListener("resize", fitHeaderCurrency);
-    document.fonts?.ready.then(fitHeaderCurrency);
     document.getElementById("open-settings-btn").addEventListener("click", () => {
       if (!can("settings")) { toast("تخصيص هوية المنصة متاح للمالك والأدمن فقط"); return; }
       document.getElementById("set-brand-name").value = state.settings.brand_name || "كادر";
@@ -2539,7 +2513,7 @@
     const setDrawer = (open) => {
       drawer.hidden = !open; drawerBackdrop.hidden = !open;
       document.getElementById("hamburger-btn").setAttribute("aria-expanded", String(open));
-      if (open) fitHeaderCurrency();
+      if (!open) { const l = document.getElementById("header-currency-list"); if (l) l.hidden = true; document.getElementById("header-currency-btn")?.setAttribute("aria-expanded", "false"); }
     };
     document.getElementById("hamburger-btn").addEventListener("click", () => setDrawer(drawer.hidden));
     document.getElementById("drawer-close-btn").addEventListener("click", () => setDrawer(false));

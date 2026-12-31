@@ -459,7 +459,12 @@ html.session-restoring #boot-overlay {
 .drawer-item:hover { background: rgba(184,124,50,.15); }
 .drawer-item::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #d9a056; box-shadow: 0 0 0 3px rgba(217,160,86,.18); }
 .drawer-currency { cursor: default; flex-direction: row; align-items: center; gap: 8px; }
-.drawer-currency .currency-select { margin-inline-start: auto; width: auto !important; min-width: 76px; box-sizing: border-box; padding: 8px 10px; border-radius: 999px; font-size: 0.95rem; font-weight: 800; text-align: center; }
+.drawer-currency .currency-select { margin-inline-start: auto; width: auto !important; min-width: 76px; box-sizing: border-box; padding: 8px 10px; border-radius: 999px; font-size: 0.95rem; font-weight: 800; text-align: center; cursor: pointer; }
+.drawer-currency-wrap { position: relative; }
+.currency-list { position: absolute; top: calc(100% + 4px); inset-inline: 0; z-index: 5; max-height: 55dvh; overflow-y: auto; background: var(--surface, #1e1d1a); border: 1px solid rgba(217,160,86,.45); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.45); padding: 6px; }
+.currency-list[hidden] { display: none; }
+.currency-list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: start; cursor: pointer; box-sizing: border-box; }
+.currency-list button:hover, .currency-list button[aria-selected="true"] { background: rgba(184,124,50,.18); }
 .drawer-download-version { font-size: .8rem; font-weight: 700; opacity: .7; direction: ltr; }
 .drawer-logout { margin-top: auto; color: #e0655a; }
 .hamburger-btn { flex: none; }
