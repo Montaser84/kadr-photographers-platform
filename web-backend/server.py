@@ -2281,6 +2281,9 @@ def get_settings():
     data["countries"] = COUNTRIES
     data["themes"] = ALLOWED_THEMES
     data["demo_mode"] = demo_mode_enabled()
+    # Latest published app version: the app compares it with its own
+    # installed version and only then shows «حدّث التطبيق».
+    data["app_version"] = APP_VERSION
     # Never leak the raw featured settings/plans while disabled.
     data.pop("featured_enabled", None)
     data.pop("featured_plans_json", None)
@@ -2317,6 +2320,9 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
     data["countries"] = COUNTRIES
     data["themes"] = ALLOWED_THEMES
     data["demo_mode"] = demo_mode_enabled()
+    # Latest published app version: the app compares it with its own
+    # installed version and only then shows «حدّث التطبيق».
+    data["app_version"] = APP_VERSION
     data.pop("featured_enabled", None)
     data.pop("featured_plans_json", None)
     with get_db() as conn:

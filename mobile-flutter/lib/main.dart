@@ -13,6 +13,24 @@ import 'package:video_player/video_player.dart';
 
 const String kAppVersion = '1.0.46';
 
+/// True when [latest] (from the server: newest published release) is
+/// newer than this installed build. The update button must only show
+/// then, labelled with the new version — never always, and never with
+/// the installed version number.
+bool appUpdateAvailable(String? latest) {
+  if (latest == null || latest.isEmpty) return false;
+  List<int> parts(String v) =>
+      v.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+  final a = parts(kAppVersion);
+  final b = parts(latest);
+  for (var i = 0; i < 3; i++) {
+    final x = i < a.length ? a[i] : 0;
+    final y = i < b.length ? b[i] : 0;
+    if (y != x) return y > x;
+  }
+  return false;
+}
+
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
   defaultValue: 'https://kadrplatform.pythonanywhere.com',
@@ -925,6 +943,7 @@ class _HomeShellState extends State<HomeShell> {
   String _maxPrice = '';
   bool _verifiedOnly = false;
   String _minRating = '';
+  String? _latestAppVersion;
 
   /// Red badge on the support entry: unread replies from the team.
   /// Checking must not mark them read; opening the chat does.
@@ -1174,6 +1193,10 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _loading = true);
     try {
       final settings = await widget.api.request('/api/settings');
+      final latest = settings['app_version'] as String?;
+      if (mounted && latest != _latestAppVersion) {
+        setState(() => _latestAppVersion = latest);
+      }
       widget.onSettingsChanged(
         brand: settings['brand_name'] as String?,
         currency: settings['currency'] as String?,
@@ -1757,15 +1780,16 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                 ),
               )),
+              if (appUpdateAvailable(_latestAppVersion))
               _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.download_outlined)]),
-                title: const Row(
+                title: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('حدّث التطبيق'),
-                    SizedBox(width: 8),
-                    Text(kAppVersion, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    const Text('حدّث التطبيق'),
+                    const SizedBox(width: 8),
+                    Text(_latestAppVersion!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   ],
                 ),
                 onTap: () => launchUrl(
@@ -1944,14 +1968,16 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ),
       body: pages[_tab],
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => launchUrl(
-          Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
-          mode: LaunchMode.externalApplication,
-        ),
-        icon: const Icon(Icons.download),
-        label: const Text('حدّث التطبيق $kAppVersion'),
-      ),
+      floatingActionButton: appUpdateAvailable(_latestAppVersion)
+          ? FloatingActionButton.extended(
+              onPressed: () => launchUrl(
+                Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
+                mode: LaunchMode.externalApplication,
+              ),
+              icon: const Icon(Icons.download),
+              label: Text('حدّث التطبيق $_latestAppVersion'),
+            )
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) {

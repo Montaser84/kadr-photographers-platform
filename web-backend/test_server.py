@@ -64,6 +64,12 @@ def test_demo_logins_and_wrong_password():
     assert res.status_code == 401
 
 
+def test_settings_exposes_latest_published_app_version():
+    import server as srv
+    data = client.get("/api/settings").json()
+    assert data["app_version"] == srv.APP_VERSION
+
+
 def test_settings_update_is_admin_only():
     # Anonymous visitors must not deface the platform identity.
     res = client.put("/api/settings", json={"brand_name": "مخترق", "currency": "SAR"})
