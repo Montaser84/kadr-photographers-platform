@@ -1,0 +1,83 @@
+name: Publish Kadr 1.0.31 release (temporary)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-1.0.31-temp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: ac766e64da24a7a0724bfe5f385550d0f802a281
+      BUILD_RUN_ID: "52960196697"
+    steps:
+      - name: Check out target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ac766e64da24a7a0724bfe5f385550d0f802a281
+      - name: Verify target version
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          grep -E '^version: 1\.0\.31\+' mobile-flutter/pubspec.yaml
+      - name: Wait for Build Kadr APK success, rerunning if cancelled
+        run: |
+          for attempt in $(seq 1 40); do
+            status=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.status')
+            conclusion=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.conclusion // ""')
+            head_sha=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.head_sha')
+            echo "attempt=$attempt status=$status conclusion=$conclusion head_sha=$head_sha"
+            test "$head_sha" = "$TARGET_SHA"
+            if [ "$conclusion" = "success" ]; then
+              exit 0
+            fi
+            if [ "$status" = "completed" ]; then
+              gh run rerun "$BUILD_RUN_ID" --repo "${{ github.repository }}" || true
+              sleep 20
+            fi
+            gh run watch "$BUILD_RUN_ID" --repo "${{ github.repository }}" --interval 20 --exit-status || true
+            sleep $(( (RANDOM % 25) + 10 ))
+          done
+          echo "Build Kadr APK did not succeed"
+          exit 1
+      - name: Download APK artifact from successful build
+        run: |
+          rm -rf artifact kadr-app-release.apk
+          gh run download "$BUILD_RUN_ID" --repo "${{ github.repository }}" -n kadr-app-release-apk --dir artifact
+          apk=$(find artifact -name '*.apk' | head -n 1)
+          test -n "$apk"
+          cp "$apk" kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+          sha256sum kadr-app-release.apk
+      - name: Create GitHub Release v1.0.31
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## كادر 1.0.31
+
+          - قائمة اختيار العملة في الموقع والتطبيق: العملة مكتوبة كاملة في القائمة اللي بتتفتح (جنيه مصري، ريال سعودي...)، والاختصار (ج.م) يفضل قصاد «نوع العملة».
+
+          ملف التثبيت: `kadr-app-release.apk`
+          EOF
+          newer=$(gh release list --repo "${{ github.repository }}" --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft == false) | .tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | awk -F. '($1 > 1) || ($1 == 1 && $2 > 0) || ($1 == 1 && $2 == 0 && $3 > 31)' | head -n 1 || true)
+          if [ -n "$newer" ]; then
+            latest_arg="--latest=false"
+            echo "Newer published release exists: $newer; not marking v1.0.31 as Latest"
+          else
+            latest_arg="--latest=true"
+            echo "No newer published release; marking v1.0.31 as Latest"
+          fi
+          if gh release view v1.0.31 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.0.31 kadr-app-release.apk --repo "${{ github.repository }}" --clobber
+            gh release edit v1.0.31 --repo "${{ github.repository }}" --title "كادر 1.0.31" --notes-file release-notes.md "$latest_arg"
+          else
+            gh release create v1.0.31 kadr-app-release.apk --repo "${{ github.repository }}" --target "$TARGET_SHA" --title "كادر 1.0.31" --notes-file release-notes.md "$latest_arg"
+          fi
+          gh release view v1.0.31 --repo "${{ github.repository }}"
