@@ -40,7 +40,7 @@ jobs:
           echo "Waiting Build Kadr APK run $BUILD_RUN_ID for $TARGET_SHA"
           reruns=0
           ok=0
-          for i in $(seq 1 270); do
+          for i in $(seq 1 900); do
             info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" --jq '.status+" "+(.conclusion//"none")+" "+.head_sha')
             echo "build check $i: $info"
             set -- $info
@@ -48,8 +48,10 @@ jobs:
             if [ "$1" = "completed" ] && [ "$2" = "success" ]; then ok=1; break; fi
             if [ "$1" = "completed" ]; then
               reruns=$((reruns+1))
-              if [ "$reruns" -gt 6 ]; then echo "build rerun limit reached"; exit 1; fi
-              echo "build ended without success ($2); rerunning same run on same commit, rerun $reruns"
+              if [ "$reruns" -gt 90 ]; then echo "build rerun limit reached"; exit 1; fi
+              delay=$((RANDOM % 90 + 15))
+              echo "build ended without success ($2); waiting ${delay}s then rerunning same run on same commit, rerun $reruns"
+              sleep "$delay"
               gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/rerun" || true
               sleep 30
             else
