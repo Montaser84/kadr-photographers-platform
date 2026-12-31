@@ -42,7 +42,7 @@ jobs:
           branches=(temp-build-kadr-1.0.42-57b9098 temp-build-kadr-1.0.42-57b9098-b temp-build-kadr-1.0.42-57b9098-c temp-build-kadr-1.0.42-57b9098-d temp-build-kadr-1.0.42-57b9098-e temp-build-kadr-1.0.42-57b9098-f)
           for branch in "${branches[@]}"; do
             branch_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)
-            if [ -z "$branch_sha" ]; then
+            if ! [[ "$branch_sha" =~ ^[0-9a-f]{40}$ ]]; then
               gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$TARGET_SHA" >/dev/null
               branch_sha="$TARGET_SHA"
             fi
@@ -56,7 +56,7 @@ jobs:
           }
           dispatch_run() {
             local branch="$1" prev="${2:-}" id=""
-            gh workflow run build-apk.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+            gh workflow run build-apk.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" >/dev/null
             for i in $(seq 1 24); do
               sleep 5
               id=$(find_run "$branch")
