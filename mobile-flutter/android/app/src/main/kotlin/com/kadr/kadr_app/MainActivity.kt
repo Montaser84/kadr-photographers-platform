@@ -1,6 +1,7 @@
 package com.kadr.kadr_app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -27,6 +28,24 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "getCurrentPosition") {
                     getCurrentPosition(result)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        // Share channel ("kadr/share"): opens the system share sheet
+        // with the photographer profile link.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kadr/share")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "shareText") {
+                    val title = call.argument<String>("title") ?: "كادر"
+                    val text = call.argument<String>("text") ?: ""
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(send, title))
+                    result.success(null)
                 } else {
                     result.notImplemented()
                 }

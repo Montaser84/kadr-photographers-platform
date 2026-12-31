@@ -1166,6 +1166,14 @@ class _HomeShellState extends State<HomeShell> {
       user: widget.currentUser!,
       formatPrice: widget.formatPrice,
       onRefreshCatalog: _loadData,
+      onLogout: () async {
+        try {
+          await widget.api.request('/api/auth/logout', method: 'POST');
+        } catch (_) {}
+        widget.api.token = null;
+        await LocalConfigStore.save(token: '', clearUser: true);
+        widget.onUserChanged(null);
+      },
     );
   }
 
@@ -1188,6 +1196,13 @@ class _HomeShellState extends State<HomeShell> {
     final pages = [_buildExploreTab(), _buildDashboardTab(), _buildSettingsTab()];
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            onPressed: _shareProfile,
+            icon: const Icon(Icons.share),
+            tooltip: 'مشاركة',
+          ),
+        ],
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1998,6 +2013,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _shareProfile() async {
+    final base = widget.api.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final url = '$base/photographer/${_data['id']}';
+    final name = _data['name'].toString();
+    final text = 'شوف بروفايل $name على كادر — شغله وباقاته وتقييماته، '
+        'واحجز من غير رسوم:\n$url';
+    try {
+      await const MethodChannel('kadr/share').invokeMethod('shareText', {
+        'title': '$name على كادر',
+        'text': text,
+      });
+    } catch (_) {
+      // Native share sheet unavailable: copy the link instead.
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم نسخ رابط البروفايل')),
+        );
+      }
+    }
+  }
+
   Future<void> _bookPackage(Map<String, dynamic>? pkg) async {
     final nameCtrl = TextEditingController(text: widget.currentUser?['name']?.toString() ?? '');
     final phoneCtrl = TextEditingController(text: widget.currentUser?['phone']?.toString() ?? '');
@@ -2152,6 +2189,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(_data['bio']?.toString() ?? '', style: const TextStyle(fontSize: 15)),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _shareProfile,
+                    icon: const Icon(Icons.share),
+                    label: const Text('مشاركة البروفايل'),
+                  ),
+                ),
                 const SizedBox(height: 12),
                 Card(
                   child: ListTile(
@@ -2505,6 +2551,7 @@ class DashboardScreen extends StatefulWidget {
   final Map<String, dynamic> user;
   final String Function(int) formatPrice;
   final Future<void> Function() onRefreshCatalog;
+  final VoidCallback onLogout;
 
   const DashboardScreen({
     super.key,
@@ -2512,6 +2559,7 @@ class DashboardScreen extends StatefulWidget {
     required this.user,
     required this.formatPrice,
     required this.onRefreshCatalog,
+    required this.onLogout,
   });
 
   @override
@@ -2813,6 +2861,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(child: Text('أهلاً ${widget.user['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              TextButton(onPressed: widget.onLogout, child: const Text('تسجيل خروج')),
             ],
           ),
           if (isPhotog) ...[

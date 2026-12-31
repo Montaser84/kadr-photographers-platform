@@ -31,6 +31,33 @@ import UIKit
         }
       }
     }
+    // Share channel ("kadr/share"): opens the system share sheet
+    // with the photographer profile link.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KadrShare") {
+      let shareChannel = FlutterMethodChannel(
+        name: "kadr/share", binaryMessenger: registrar.messenger())
+      shareChannel.setMethodCallHandler { call, result in
+        guard call.method == "shareText" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let args = call.arguments as? [String: Any]
+        let text = args?["text"] as? String ?? ""
+        guard let root = UIApplication.shared.connectedScenes
+          .compactMap({ ($0 as? UIWindowScene)?.keyWindow })
+          .first?.rootViewController else {
+          result(FlutterError(code: "UNAVAILABLE", message: "No root view controller", details: nil))
+          return
+        }
+        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        // iPad needs an anchor or the popover crashes.
+        sheet.popoverPresentationController?.sourceView = root.view
+        sheet.popoverPresentationController?.sourceRect =
+          CGRect(x: root.view.bounds.midX, y: root.view.bounds.midY, width: 0, height: 0)
+        root.present(sheet, animated: true)
+        result(nil)
+      }
+    }
   }
 
   private func getCurrentPosition(result: @escaping FlutterResult) {

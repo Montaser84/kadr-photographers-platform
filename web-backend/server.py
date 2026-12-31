@@ -3355,7 +3355,22 @@ a{{color:#e0aa5e}}</style>
 <p>{e(data['bio'] or '')}</p>
 <h2>الباقات</h2>
 <ul>{pkgs_html}</ul>
-<p><a class="btn" href="/?photographer={e(data['id'])}">شوف البروفايل واحجز على كادر — من غير رسوم</a></p>
+<p><a class="btn" href="/?photographer={e(data['id'])}">شوف البروفايل واحجز على كادر — من غير رسوم</a>
+<button type="button" class="btn" id="share-profile-btn" style="border:0;cursor:pointer;font:inherit">مشاركة البروفايل</button></p>
+<script>
+document.getElementById("share-profile-btn").addEventListener("click", async function () {{
+  var url = {json_lib.dumps(url)};
+  var data = {{ title: {json_lib.dumps(title, ensure_ascii=False)}, text: {json_lib.dumps(desc, ensure_ascii=False)}, url: url }};
+  try {{
+    if (navigator.share) {{ await navigator.share(data); return; }}
+    throw new Error("no-web-share");
+  }} catch (err) {{
+    if (err && err.name === "AbortError") return;
+    try {{ await navigator.clipboard.writeText(url); this.textContent = "تم نسخ رابط البروفايل"; }}
+    catch (e2) {{ prompt("انسخ رابط البروفايل:", url); }}
+  }}
+}});
+</script>
 </main>
 </body>
 </html>"""

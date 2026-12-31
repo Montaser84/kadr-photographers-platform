@@ -167,6 +167,8 @@
     // Cards
     "عرض مبدئي": "Showcase profile",
     "حفظ": "Save",
+    "مشاركة": "Share",
+    "تم نسخ رابط البروفايل": "Profile link copied",
     "محفوظ": "Saved",
     "الأسعار تبدأ من": "Prices start from",
     "التواصل عبر المنصة قريباً": "Contact via the platform soon",
@@ -679,7 +681,8 @@
     copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
     back: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>`,
     clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
-    camera: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`
+    camera: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
+    share: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>`
   };
 
   const savedViewState = (() => { try { return JSON.parse(localStorage.getItem(LS_VIEW) || "{}"); } catch { return {}; } })();
@@ -975,11 +978,8 @@
     document.getElementById("drawer-logout-btn").hidden = !state.user;
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
-    document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";
-    // Logout lives only at the end of the side menu: the bottom bar
-    // keeps «حسابي» for guests (login entry) and hides it once signed in.
-    document.getElementById("mob-auth-btn").hidden = !!state.user;
-    document.getElementById("mob-auth-label").textContent = "حسابي";
+    document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
+    document.getElementById("mob-auth-label").textContent = state.user ? "خروج" : "حسابي";
 
     document.querySelectorAll("[data-view]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === state.view && !state.selectedId);
@@ -1292,7 +1292,10 @@
       <section class="profile-view">
         <div class="profile-topbar">
           <button type="button" class="btn btn-outline btn-sm" id="back-btn">${ICONS.back}<span>رجوع للمصورين</span></button>
-          <button type="button" class="btn btn-outline btn-sm" data-toggle-fav="${esc(p.id)}">${ICONS.heart(faved)}<span>${faved ? "محفوظ" : "حفظ"}</span></button>
+          <span style="display:inline-flex; gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" data-share-profile="${esc(p.id)}" data-share-name="${esc(p.name)}" aria-label="مشاركة">${ICONS.share}<span>مشاركة</span></button>
+            <button type="button" class="btn btn-outline btn-sm" data-toggle-fav="${esc(p.id)}">${ICONS.heart(faved)}<span>${faved ? "محفوظ" : "حفظ"}</span></button>
+          </span>
         </div>
         <div class="profile-hero-grid">
           <div class="profile-main-card">
@@ -2258,6 +2261,26 @@
       localStorage.setItem(LS_FAVS, JSON.stringify([...state.favorites]));
       render();
     }));
+    document.querySelectorAll("[data-share-profile]").forEach((btn) => btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const url = `${location.origin}/photographer/${encodeURIComponent(btn.dataset.shareProfile)}`;
+      const title = currentLang() === "en"
+        ? `${btn.dataset.shareName} on Kadr`
+        : `${btn.dataset.shareName} على كادر`;
+      const text = currentLang() === "en"
+        ? `Check out ${btn.dataset.shareName}'s profile on Kadr — work, packages and reviews, book with no fees:`
+        : `شوف بروفايل ${btn.dataset.shareName} على كادر — شغله وباقاته وتقييماته، واحجز من غير رسوم:`;
+      try {
+        if (navigator.share) { await navigator.share({ title, text, url }); return; }
+        throw new Error("no-web-share");
+      } catch (err) {
+        if (err && err.name === "AbortError") return; // user closed the share sheet
+        try {
+          await navigator.clipboard.writeText(url);
+          toast("تم نسخ رابط البروفايل");
+        } catch { toast(url); }
+      }
+    }));
     document.querySelectorAll("[data-copy-phone]").forEach((btn) => btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const phone = btn.dataset.copyPhone;
@@ -2429,7 +2452,7 @@
         openModal("auth-modal");
       }
     }
-    document.getElementById("header-auth-btn").addEventListener("click", () => { if (state.user) setDrawer(true); else handleAuthClick(); });
+    document.getElementById("header-auth-btn").addEventListener("click", handleAuthClick);
     document.getElementById("mob-auth-btn").addEventListener("click", handleAuthClick);
 
     document.getElementById("header-currency").addEventListener("change", async (e) => {

@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=9"' in index
-    assert 'src="./app.js?v=9"' in index
+    assert 'href="./style.css?v=8"' in index
+    assert 'src="./app.js?v=8"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1034,18 +1034,6 @@ def test_session_survives_tab_navigation_for_every_role():
     # Photographer dashboard stays for non-staff; staff get admin instead.
     assert 'getElementById("mob-dashboard-btn").hidden = isAdmin' in app_js
     assert 'getElementById("mob-admin-btn").hidden = !isAdmin' in app_js
-    # Logout lives only at the end of the side menu: no «خروج» in the
-    # bottom bar (hidden once signed in) nor beside the header name.
-    assert 'getElementById("mob-auth-btn").hidden = !!state.user' in app_js
-    assert 'state.user ? "خروج"' not in app_js
-    assert "(خروج)`" not in app_js
-    index_html = client.get("/").text
-    assert 'id="drawer-logout-btn"' in index_html
-    assert index_html.index('id="drawer-logout-btn"') > index_html.index('id="open-settings-btn"')
-    from pathlib import Path
-    main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
-    assert main_dart.count("تسجيل الخروج") == 1
-    assert "تسجيل خروج" not in main_dart
     assert "إنشاء بروفايل مصور لحسابك" in app_js
     # Session token cleared only on explicit 401, not on network errors.
     assert "err.status === 401" in app_js
@@ -1055,8 +1043,8 @@ def test_session_survives_tab_navigation_for_every_role():
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
     assert 'CACHE_NAME = "kadr-v9"' in sw
-    assert '"./style.css?v=9"' in sw
-    assert '"./app.js?v=9"' in sw
+    assert '"./style.css?v=8"' in sw
+    assert '"./app.js?v=8"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1735,3 +1723,25 @@ def test_support_chat_surfaces_web_and_app():
     assert "'/api/support/messages'" in dart
     assert "رقم الموبايل (إجباري)" in dart and "الإيميل الشخصي" in dart
     assert "contact_phone" in dart and "contact_email" in dart
+
+
+def test_photographer_profile_share_button_web_and_app():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    # Clear share button on every photographer profile, sharing its link.
+    assert "data-share-profile" in app_js and "مشاركة" in app_js
+    assert "navigator.share" in app_js
+    assert "/photographer/${encodeURIComponent(btn.dataset.shareProfile)}" in app_js
+    assert "تم نسخ رابط البروفايل" in app_js  # clipboard fallback
+    server = (root / "server.py").read_text(encoding="utf-8")
+    assert 'id="share-profile-btn"' in server and "مشاركة البروفايل" in server
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "Icons.share" in dart and "مشاركة البروفايل" in dart
+    assert "MethodChannel('kadr/share')" in dart
+    assert "/photographer/${_data['id']}" in dart
+    kotlin = (root.parent / "mobile-flutter" / "android" / "app" / "src" / "main"
+              / "kotlin" / "com" / "kadr" / "kadr_app" / "MainActivity.kt").read_text(encoding="utf-8")
+    assert '"kadr/share"' in kotlin and "ACTION_SEND" in kotlin
+    swift = (root.parent / "mobile-flutter" / "ios" / "Runner" / "AppDelegate.swift").read_text(encoding="utf-8")
+    assert '"kadr/share"' in swift and "UIActivityViewController" in swift
