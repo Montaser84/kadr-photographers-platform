@@ -1,0 +1,38 @@
+name: Temporary release v1.0.26
+
+on:
+  push:
+    paths:
+      - '.github/workflows/publish-1.0.26-temp.yml'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kadr-app-release-apk
+          run-id: 52957104310
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish release v1.0.26
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la
+          cat > notes.md <<'EOF'
+          ## تطبيق كادر 1.0.26
+
+          ### الجديد في هذا الإصدار
+          - شات دعم فني متاح للجميع في الموقع والتطبيق للتواصل وطلب المساعدة.
+          - صفحة مخصصة في لوحة الإدارة لمتابعة محادثات الدعم الفني والرد عليها.
+
+          ### التحميل
+          حمّل ملف `kadr-app-release.apk` من قسم Assets أسفل هذا الإصدار، ثم ثبّته على هاتف أندرويد. قد تحتاج إلى السماح بالتثبيت من مصادر غير معروفة.
+
+          كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
+          EOF
+          gh release create v1.0.26 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target 45d0dae --title "Kadr App 1.0.26 — شات الدعم الفني" --notes-file notes.md --latest=false
