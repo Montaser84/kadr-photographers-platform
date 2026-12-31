@@ -18,10 +18,15 @@ jobs:
     name: Build 1.0.25 from 9b8801c and publish release
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve full SHA of 9b8801c
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "sha=$(gh api "repos/${{ github.repository }}/commits/9b8801c" --jq .sha)" >> "$GITHUB_OUTPUT"
       - name: Checkout app 1.0.25 fix commit
         uses: actions/checkout@v4
         with:
-          ref: 9b8801c
+          ref: ${{ steps.target.outputs.sha }}
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -55,6 +60,7 @@ jobs:
       - name: Create GitHub Release v1.0.25 as Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
         run: |
           cat > release-notes.md <<'EOF'
           ## تطبيق كادر 1.0.25
@@ -67,7 +73,6 @@ jobs:
 
           كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
           EOF
-          TARGET_SHA="$(gh api "repos/${{ github.repository }}/commits/9b8801c" --jq .sha)"
           echo "Target commit: $TARGET_SHA"
           if gh release view v1.0.25 --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload v1.0.25 kadr-app-release.apk --repo "${{ github.repository }}" --clobber
