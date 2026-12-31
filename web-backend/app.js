@@ -270,6 +270,8 @@
     "جاري تحميل بيانات الإدارة...": "Loading admin data...",
     "موثّق": "Verified",
     "غير موثّق": "Not verified",
+    "مصور مميز": "Featured photographer",
+    "المصور المميز": "Featured photographer",
     "إلغاء التوثيق": "Remove verification",
     "توثيق المصور": "Verify photographer",
     "معاينة": "Preview",
@@ -720,6 +722,8 @@
     accountsData: null,
     visitorsData: null,
     supportData: null,
+    featuredData: null,
+    adminFeaturedData: null,
     adminSupportData: null,
     adminSupportThread: null,
     accountQuery: "",
@@ -1072,6 +1076,10 @@
     const res = await api("/api/me/photographer");
     state.dashData = res;
     state.bookings = res.bookings || [];
+    // Featured (paid) promotion: prepared but disabled by default;
+    // the tab only appears when the server reports it enabled.
+    try { state.featuredData = await api("/api/me/featured"); }
+    catch { state.featuredData = null; }
   }
 
   async function refreshCurrentUser() {
@@ -1098,7 +1106,7 @@
         <div class="card-media" data-open-profile="${esc(p.id)}">
           <img src="${esc(p.cover)}" alt="${esc(p.name)}" loading="lazy" />
           <div class="media-overlay-top">
-            <span class="media-tag">${esc(specialtiesLabel(p))}${p.is_showcase ? " · عرض مبدئي" : ""}</span>
+            <span class="media-tag">${p.is_featured ? "⭐ مصور مميز · " : ""}${esc(specialtiesLabel(p))}${p.is_showcase ? " · عرض مبدئي" : ""}</span>
             <button type="button" class="fav-btn ${faved ? "active" : ""}" data-toggle-fav="${esc(p.id)}" aria-label="حفظ">${ICONS.heart(faved)}</button>
           </div>
         </div>
@@ -1326,7 +1334,7 @@
             <div class="profile-info">
               <div class="profile-title-row">
                 <h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h1>
-                <span class="profile-specialty">${esc(specialtiesLabel(p))}${p.is_showcase ? " · بروفايل عرض مبدئي مؤقت" : ""}</span>
+                <span class="profile-specialty">${p.is_featured ? "⭐ مصور مميز · " : ""}${esc(specialtiesLabel(p))}${p.is_showcase ? " · بروفايل عرض مبدئي مؤقت" : ""}</span>
               </div>
               <div class="profile-meta-list">
                 <span class="profile-meta-item">${ICONS.pin}${esc(locationLabel(p))}</span>
@@ -1705,6 +1713,33 @@
 
 
 
+    const fd = state.featuredData;
+    const featuredPane = fd?.enabled ? `
+      <div class="panel-card">
+        <h2 class="panel-title">⭐ المصور المميز</h2>
+        <p style="font-size:0.9rem; color:var(--text-secondary);">ميّز بروفايلك عشان يظهر في أول نتائج البحث مع شارة «مصور مميز» طول مدة الخطة.</p>
+        ${fd.is_featured ? `<p><span class="status-pill status-confirmed">مميز حاليًا حتى <span class="ltr-num">${esc((fd.featured_until || "").slice(0, 10))}</span></span></p>` : ""}
+        <form id="featured-order-form">
+          <div class="form-grid">
+            <div class="form-field"><label>الخطة</label>
+              <select id="featured-days" class="select">
+                ${(fd.plans || []).map((pl) => `<option value="${pl.days}">${pl.days} يوم — ${fmtPricePlain(pl.price_egp)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field"><label>ملاحظة الدفع (رقم التحويل مثلًا)</label>
+              <input id="featured-note" class="input" maxlength="300" placeholder="اكتب بيانات التحويل بعد الدفع" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-accent">طلب التمييز</button>
+          <p style="font-size:0.84rem; color:var(--text-secondary);">الطلب بيتراجع من الإدارة بعد تأكيد الدفع، والتمييز بيبدأ من وقت الاعتماد.</p>
+        </form>
+        ${(fd.orders || []).length ? `<div class="bookings-list" style="margin-top:12px;">${fd.orders.map((o) => `
+          <article class="booking-card">
+            <strong>${o.days} يوم · ${fmtPriceHtml(o.price_egp)}</strong>
+            <span class="status-pill ${o.status === "approved" ? "status-confirmed" : "status-pending"}">${o.status === "approved" ? "معتمد" : o.status === "rejected" ? "مرفوض" : "قيد المراجعة"}</span>
+            ${o.ends_at ? `<div style="font-size:0.85rem;">ينتهي: <span class="ltr-num">${esc(o.ends_at.slice(0, 10))}</span></div>` : ""}
+          </article>`).join("")}</div>` : ""}
+      </div>` : "";
     const teamPane = can("team") ? `
       <div class="bookings-list">
         <article class="booking-card">
@@ -1762,12 +1797,24 @@
         <button type="button" class="tab-btn ${state.dashTab === "packages" ? "active" : ""}" data-dtab="packages">الباقات والأسعار</button>
         <button type="button" class="tab-btn ${state.dashTab === "photos" ? "active" : ""}" data-dtab="photos">رفع وإدارة الصور</button>
         <button type="button" class="tab-btn ${state.dashTab === "availability" ? "active" : ""}" data-dtab="availability">مواعيد التوفر</button>
+        ${fd?.enabled ? `<button type="button" class="tab-btn ${state.dashTab === "featured" ? "active" : ""}" data-dtab="featured">⭐ المصور المميز</button>` : ""}
       </div>
 
-      ${state.dashTab === "profile" ? profilePane : state.dashTab === "packages" ? packagesPane : state.dashTab === "photos" ? photosPane : availPane}
+      ${state.dashTab === "profile" ? profilePane : state.dashTab === "packages" ? packagesPane : state.dashTab === "photos" ? photosPane : state.dashTab === "featured" && fd?.enabled ? featuredPane : availPane}
     `;
 
     document.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => { state.dashTab = b.dataset.dtab; renderDashboard(); }));
+    document.getElementById("featured-order-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/me/featured/orders", { method: "POST", body: {
+          days: Number(document.getElementById("featured-days").value),
+          payment_note: document.getElementById("featured-note").value.trim()
+        }});
+        toast("تم إرسال طلب التمييز، هيتراجع بعد تأكيد الدفع");
+        await loadDashboard(); renderDashboard();
+      } catch (err) { toast(err.message); }
+    });
     document.querySelector("[data-open-profile]")?.addEventListener("click", async () => { await openProfile(p.id); });
 
     document.getElementById("dp-country")?.addEventListener("change", (e) => {
@@ -1899,12 +1946,13 @@
   }
 
   async function loadAdmin() {
-    if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; state.visitorsData = null; state.adminSupportData = null; state.adminSupportThread = null; return; }
+    if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; state.visitorsData = null; state.adminSupportData = null; state.adminSupportThread = null; state.adminFeaturedData = null; return; }
     state.adminData = await api("/api/admin/overview");
     state.visitorsData = state.adminData.visitors || null;
     state.teamData = can("team") ? await api("/api/admin/members") : null;
     state.accountsData = can("accounts") ? await api("/api/admin/accounts") : null;
     state.adminSupportData = can("support") ? await api("/api/admin/support/conversations") : null;
+    state.adminFeaturedData = can("featured") ? await api("/api/admin/featured") : null;
   }
 
   function renderAdmin() {
@@ -2078,6 +2126,44 @@
         </div>
       </div>
     ` : "";
+    const afd = state.adminFeaturedData;
+    const featuredPane = can("featured") && afd ? `
+      <h3 style="margin:0 0 10px;">⭐ المصور المميز (المدفوع)</h3>
+      <div class="panel-card" style="margin-bottom:12px;">
+        <p style="margin:0 0 8px;"><span class="status-pill ${afd.config.enabled ? "status-confirmed" : "status-pending"}">${afd.config.enabled ? "مفعّلة" : "غير مفعّلة — مش ظاهرة للزوار"}</span></p>
+        <p style="font-size:0.88rem; color:var(--text-secondary);">التفعيل محتاج خطوتين مع بعض: ضبط <span dir="ltr">KADR_FEATURED_PHOTOGRAPHERS=1</span> على السيرفر، وتشغيل الإعداد هنا مع تسعير خطة واحدة على الأقل. طول ما أي خطوة ناقصة، مفيش شارة ولا ترتيب ولا طلبات.</p>
+        <form id="featured-config-form">
+          <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+            <input type="checkbox" id="featured-enabled" ${afd.config.setting_enabled ? "checked" : ""} />
+            تشغيل إعداد المصور المميز
+          </label>
+          <div class="form-grid">
+            ${(afd.config.plans || []).map((pl) => `
+              <div class="form-field"><label>سعر ${pl.days} يوم (ج.م)</label>
+                <input type="number" min="0" step="10" class="input ltr-num" data-featured-price="${pl.days}" value="${pl.price_egp}" />
+              </div>`).join("")}
+          </div>
+          <button type="submit" class="btn btn-accent">حفظ إعدادات التمييز</button>
+        </form>
+      </div>
+      <div class="bookings-list">
+        ${(afd.orders || []).map((o) => `
+          <article class="booking-card">
+            <strong>${esc(o.photographer_name)}</strong>
+            <div style="font-size:0.86rem; color:var(--text-secondary);">${o.days} يوم · ${fmtPriceHtml(o.price_egp)}${o.payment_note ? ` · ${esc(o.payment_note)}` : ""}</div>
+            <span class="status-pill ${o.status === "approved" ? "status-confirmed" : "status-pending"}">${o.status === "approved" ? "معتمد" : o.status === "rejected" ? "مرفوض" : "قيد المراجعة — أكّد الدفع الأول"}</span>
+            ${o.status === "pending" ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">
+              <button type="button" class="btn btn-accent btn-sm" data-featured-approve="${o.id}">اعتماد بعد تأكيد الدفع</button>
+              <button type="button" class="btn btn-danger btn-sm" data-featured-reject="${o.id}">رفض</button>
+            </div>` : ""}
+          </article>`).join("") || `<div class="empty-state"><p>لا توجد طلبات تمييز بعد</p></div>`}
+      </div>
+      ${(afd.active || []).length ? `<h4>المميزون حاليًا</h4><div class="bookings-list">${afd.active.map((a) => `
+        <article class="booking-card"><strong>${esc(a.name)}</strong>
+          <div style="font-size:0.86rem;">حتى <span class="ltr-num">${esc(a.featured_until.slice(0, 10))}</span></div>
+          <button type="button" class="btn btn-danger btn-sm" data-featured-revoke="${esc(a.id)}">إلغاء التمييز</button>
+        </article>`).join("")}</div>` : ""}
+    ` : "";
     const teamPane = can("team") ? `
       <div class="bookings-list">
         <article class="booking-card">
@@ -2133,12 +2219,43 @@
         <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num">${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
         ${can("support") ? `<button type="button" class="dash-stat ${state.adminTab === "support" ? "active" : ""}" data-atab="support"><strong class="ltr-num">${state.adminSupportData?.unread_total ?? s.support_unread ?? 0}</strong><span>شات الدعم</span></button>` : ""}
         ${can("team") ? `<button type="button" class="dash-stat ${state.adminTab === "team" ? "active" : ""}" data-atab="team"><strong class="ltr-num">${(state.teamData?.members || []).length + (state.teamData?.invites || []).length}</strong><span>فريق الإدارة</span></button>` : ""}
+        ${can("featured") ? `<button type="button" class="dash-stat ${state.adminTab === "featured" ? "active" : ""}" data-atab="featured"><strong class="ltr-num">${s.featured_pending ?? 0}</strong><span>المصور المميز${s.featured_enabled ? "" : " (مقفولة)"}</span></button>` : ""}
       </div>
 
-      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : state.adminTab === "visitors" ? visitorsPane : state.adminTab === "support" ? supportPane : reviewsPane}
+      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : state.adminTab === "visitors" ? visitorsPane : state.adminTab === "support" ? supportPane : state.adminTab === "featured" ? featuredPane : reviewsPane}
     `;
 
     document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
+    document.getElementById("featured-config-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const plans = [...document.querySelectorAll("[data-featured-price]")].map((el) => ({
+          days: Number(el.dataset.featuredPrice), price_egp: Number(el.value) || 0
+        }));
+        const res = await api("/api/admin/featured/config", { method: "PUT", body: {
+          enabled: document.getElementById("featured-enabled").checked, plans
+        }});
+        state.adminFeaturedData.config = res.config;
+        toast(res.config.enabled ? "المصور المميز بقى مفعّل" : "اتحفظت الإعدادات ولسه غير مفعّلة للزوار");
+        await loadAdmin(); renderAdmin();
+      } catch (err) { toast(err.message); }
+    });
+    document.querySelectorAll("[data-featured-approve]").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm("أكّدت استلام الدفع؟ الاعتماد هيبدأ التمييز فورًا.")) return;
+      try { await api(`/api/admin/featured/orders/${b.dataset.featuredApprove}/approve`, { method: "POST" });
+        toast("تم اعتماد التمييز"); await loadAdmin(); await loadPhotographers(); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-featured-reject]").forEach((b) => b.addEventListener("click", async () => {
+      try { await api(`/api/admin/featured/orders/${b.dataset.featuredReject}/reject`, { method: "POST" });
+        toast("تم رفض الطلب"); await loadAdmin(); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-featured-revoke]").forEach((b) => b.addEventListener("click", async () => {
+      try { await api(`/api/admin/featured/revoke/${encodeURIComponent(b.dataset.featuredRevoke)}`, { method: "POST" });
+        toast("تم إلغاء التمييز"); await loadAdmin(); await loadPhotographers(); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
     document.getElementById("team-add-btn")?.addEventListener("click", async () => {
       try {
         const email = document.getElementById("team-email").value.trim();

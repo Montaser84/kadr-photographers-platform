@@ -280,8 +280,8 @@ ADMIN_ROLES = ("owner", "admin", "moderator", "editor")
 #   editor      : view + edit photographer content only (no delete,
 #                 no verification, no settings, no team management)
 ROLE_PERMISSIONS = {
-    "owner": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit", "support"},
-    "admin": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit", "support"},
+    "owner": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit", "support", "featured"},
+    "admin": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit", "support", "featured"},
     "moderator": {"overview", "accounts", "archive", "verify", "delete", "bookings", "edit", "support"},
     "editor": {"overview", "accounts", "edit", "support"},
 }
@@ -351,6 +351,77 @@ def env_flag(name: str) -> bool:
 def demo_mode_enabled() -> bool:
     """Demo accounts exist only when explicitly seeded and not disabled."""
     return env_flag("KADR_SEED_DEMO") and not env_flag("KADR_DISABLE_DEMO_ACCOUNTS")
+
+
+# ---- Featured (paid) photographers: built, but OFF by default ----
+# Double lock, both required before anything is visible or orderable:
+#   1) server env KADR_FEATURED_PHOTOGRAPHERS=1 (hosting WSGI), and
+#   2) admin setting featured_enabled=1 with at least one priced plan.
+# Until the owner deliberately does both, no badge, no boost in
+# ordering, no order form, and the order endpoints refuse requests.
+FEATURED_DEFAULT_PLANS = [
+    {"days": 7, "price_egp": 0},
+    {"days": 30, "price_egp": 0},
+    {"days": 90, "price_egp": 0},
+]
+
+
+def featured_plans(conn) -> list:
+    row = conn.execute(
+        "SELECT value FROM settings WHERE key = 'featured_plans_json'"
+    ).fetchone()
+    plans = []
+    if row:
+        try:
+            parsed = json_lib.loads(row[0] or "[]")
+        except Exception:
+            parsed = []
+        for item in parsed if isinstance(parsed, list) else []:
+            try:
+                days = int(item.get("days", 0))
+                price = int(item.get("price_egp", 0))
+            except Exception:
+                continue
+            if 1 <= days <= 365 and price >= 0:
+                plans.append({"days": days, "price_egp": price})
+    return plans or [dict(x) for x in FEATURED_DEFAULT_PLANS]
+
+
+def featured_config(conn) -> dict:
+    row = conn.execute(
+        "SELECT value FROM settings WHERE key = 'featured_enabled'"
+    ).fetchone()
+    setting_enabled = bool(row and str(row[0]).strip() in ("1", "true", "yes", "on"))
+    env_enabled = env_flag("KADR_FEATURED_PHOTOGRAPHERS")
+    plans = featured_plans(conn)
+    return {
+        # Effective public state: BOTH locks open and a priced plan exists.
+        "enabled": bool(env_enabled and setting_enabled
+                        and any(x["price_egp"] > 0 for x in plans)),
+        "env_enabled": env_enabled,
+        "setting_enabled": setting_enabled,
+        "plans": plans,
+    }
+
+
+def featured_active_until(row, enabled: bool):
+    """ISO end time if this photographer is featured right now, else None.
+
+    Always None while the feature is disabled, so a stored date can
+    never leak a badge or ordering boost before activation.
+    """
+    if not enabled or "featured_until" not in row.keys():
+        return None
+    raw = row["featured_until"]
+    if not raw:
+        return None
+    try:
+        until = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except Exception:
+        return None
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    return until.isoformat() if until > datetime.now(timezone.utc) else None
 
 
 SHOWCASE_NO_PHONE_DISPLAY = "التواصل عبر المنصة قريباً"
@@ -664,6 +735,7 @@ def init_db():
                 response_time TEXT DEFAULT 'خلال ساعة',
                 verified INTEGER DEFAULT 0,
                 is_showcase INTEGER DEFAULT 0,
+                featured_until TEXT,
                 bio TEXT DEFAULT '',
                 gear TEXT DEFAULT '',
                 cover_url TEXT NOT NULL,
@@ -790,6 +862,27 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_support_messages_conv
                 ON support_messages(conversation_id, id);
+
+            -- Featured (paid) photographer orders. The feature ships
+            -- disabled (see featured_config); rows only appear after
+            -- the owner activates it and a photographer orders.
+            CREATE TABLE IF NOT EXISTS featured_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photographer_id TEXT NOT NULL REFERENCES photographers(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                days INTEGER NOT NULL,
+                price_egp INTEGER NOT NULL,
+                payment_note TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK(status IN ('pending','approved','rejected','cancelled')),
+                created_at TEXT NOT NULL,
+                decided_at TEXT,
+                decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                starts_at TEXT,
+                ends_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_featured_orders_status
+                ON featured_orders(status, id);
             """
         )
 
@@ -797,6 +890,8 @@ def init_db():
         cols = [r[1] for r in conn.execute("PRAGMA table_info(photographers)").fetchall()]
         if "is_showcase" not in cols:
             conn.execute("ALTER TABLE photographers ADD COLUMN is_showcase INTEGER DEFAULT 0")
+        if "featured_until" not in cols:
+            conn.execute("ALTER TABLE photographers ADD COLUMN featured_until TEXT")
         if "country" not in cols:
             # Existing/live photographers (incl. the six showcase profiles)
             # are Egyptian; new registrations choose their own country.
@@ -893,6 +988,9 @@ def init_db():
             "brand_subtitle": "منصة المصورين",
             "currency": "EGP",
             "theme": "bronze",
+            # Featured photographers: prepared but NOT activated.
+            "featured_enabled": "0",
+            "featured_plans_json": json_lib.dumps(FEATURED_DEFAULT_PLANS),
         }
         for k, v in defaults.items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
@@ -1264,6 +1362,7 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "SELECT COALESCE(MIN(price_egp), 0) AS mp FROM packages WHERE photographer_id = ?",
         (pid,),
     ).fetchone()
+    featured_until = featured_active_until(row, featured_config(conn)["enabled"])
     data = {
         "id": pid,
         "user_id": row["user_id"],
@@ -1284,6 +1383,8 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "shoots_completed": row["shoots_completed"],
         "response_time": row["response_time"],
         "verified": bool(row["verified"]),
+        "is_featured": bool(featured_until),
+        "featured_until": featured_until,
         "is_showcase": bool(row["is_showcase"]) if "is_showcase" in row.keys() else False,
         "archived": bool(row["archived_at"]) if "archived_at" in row.keys() else False,
         "archived_at": row["archived_at"] if "archived_at" in row.keys() else None,
@@ -1536,6 +1637,21 @@ class SupportReplyReq(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
 
 
+class FeaturedOrderReq(BaseModel):
+    days: int
+    payment_note: str = Field(default="", max_length=300)
+
+
+class FeaturedConfigReq(BaseModel):
+    enabled: bool
+    plans: List[dict] = []
+
+
+class FeaturedGrantReq(BaseModel):
+    photographer_id: str
+    days: int = Field(ge=1, le=365)
+
+
 class SettingsUpdateReq(BaseModel):
     brand_name: Optional[str] = None
     brand_subtitle: Optional[str] = None
@@ -1576,6 +1692,15 @@ def get_settings():
     data["countries"] = COUNTRIES
     data["themes"] = ALLOWED_THEMES
     data["demo_mode"] = demo_mode_enabled()
+    # Never leak the raw featured settings/plans while disabled.
+    data.pop("featured_enabled", None)
+    data.pop("featured_plans_json", None)
+    with get_db() as conn:
+        cfg = featured_config(conn)
+    data["featured"] = {
+        "enabled": cfg["enabled"],
+        "plans": [x for x in cfg["plans"] if x["price_egp"] > 0] if cfg["enabled"] else [],
+    }
     return data
 
 
@@ -1603,6 +1728,14 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
     data["countries"] = COUNTRIES
     data["themes"] = ALLOWED_THEMES
     data["demo_mode"] = demo_mode_enabled()
+    data.pop("featured_enabled", None)
+    data.pop("featured_plans_json", None)
+    with get_db() as conn:
+        cfg = featured_config(conn)
+    data["featured"] = {
+        "enabled": cfg["enabled"],
+        "plans": [x for x in cfg["plans"] if x["price_egp"] > 0] if cfg["enabled"] else [],
+    }
     return data
 
 
@@ -1847,6 +1980,9 @@ def list_photographers(
         items.sort(key=lambda x: x["review_count"], reverse=True)
     else:
         items.sort(key=lambda x: (x["rating"], x["review_count"]), reverse=True)
+    # Paid featured photographers first (stable: chosen sort kept inside
+    # each group). is_featured is always False while the feature is off.
+    items.sort(key=lambda x: bool(x.get("is_featured")), reverse=True)
 
     return {"photographers": items}
 
@@ -2721,6 +2857,210 @@ def admin_support_status(
         return support_serialize(conn, conv)
 
 
+# ---- Featured (paid) photographers: endpoints (disabled by default) ----
+def _featured_order_dict(r) -> dict:
+    return {
+        "id": r["id"], "photographer_id": r["photographer_id"],
+        "photographer_name": r["photographer_name"] if "photographer_name" in r.keys() else "",
+        "days": r["days"], "price_egp": r["price_egp"],
+        "payment_note": r["payment_note"], "status": r["status"],
+        "created_at": r["created_at"], "decided_at": r["decided_at"],
+        "starts_at": r["starts_at"], "ends_at": r["ends_at"],
+    }
+
+
+@app.get("/api/me/featured")
+def my_featured(user: dict[str, Any] = Depends(require_photographer)):
+    with get_db() as conn:
+        cfg = featured_config(conn)
+        if not cfg["enabled"]:
+            return {"enabled": False, "plans": [], "orders": [],
+                    "is_featured": False, "featured_until": None}
+        row = conn.execute(
+            "SELECT * FROM photographers WHERE id = ?", (user["photographer_id"],)
+        ).fetchone()
+        until = featured_active_until(row, True) if row else None
+        orders = conn.execute(
+            """SELECT o.*, p.name AS photographer_name FROM featured_orders o
+               JOIN photographers p ON p.id = o.photographer_id
+               WHERE o.photographer_id = ? ORDER BY o.id DESC""",
+            (user["photographer_id"],),
+        ).fetchall()
+        return {"enabled": True,
+                "plans": [x for x in cfg["plans"] if x["price_egp"] > 0],
+                "orders": [_featured_order_dict(r) for r in orders],
+                "is_featured": bool(until), "featured_until": until}
+
+
+@app.post("/api/me/featured/orders")
+def create_featured_order(req: FeaturedOrderReq,
+                          user: dict[str, Any] = Depends(require_photographer)):
+    with get_db() as conn:
+        cfg = featured_config(conn)
+        if not cfg["enabled"]:
+            raise HTTPException(status_code=403,
+                                detail="خدمة المصور المميز غير مفعّلة حاليًا")
+        plan = next((x for x in cfg["plans"]
+                     if x["days"] == req.days and x["price_egp"] > 0), None)
+        if not plan:
+            raise HTTPException(status_code=400, detail="اختر خطة متاحة")
+        prow = conn.execute(
+            "SELECT id, is_showcase, archived_at FROM photographers WHERE id = ?",
+            (user["photographer_id"],),
+        ).fetchone()
+        if not prow or prow["archived_at"] or prow["is_showcase"]:
+            raise HTTPException(status_code=400, detail="البروفايل غير مؤهل للتمييز")
+        pending = conn.execute(
+            "SELECT id FROM featured_orders WHERE photographer_id = ? AND status = 'pending'",
+            (user["photographer_id"],),
+        ).fetchone()
+        if pending:
+            raise HTTPException(status_code=409,
+                                detail="عندك طلب تمييز قيد المراجعة بالفعل")
+        now = datetime.now(timezone.utc).isoformat()
+        cur = conn.execute(
+            """INSERT INTO featured_orders
+               (photographer_id, user_id, days, price_egp, payment_note, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (user["photographer_id"], user["id"], plan["days"],
+             plan["price_egp"], req.payment_note.strip()[:300], now),
+        )
+        order = conn.execute(
+            """SELECT o.*, p.name AS photographer_name FROM featured_orders o
+               JOIN photographers p ON p.id = o.photographer_id WHERE o.id = ?""",
+            (cur.lastrowid,),
+        ).fetchone()
+        return {"order": _featured_order_dict(order)}
+
+
+@app.get("/api/admin/featured")
+def admin_featured(user: dict[str, Any] = Depends(require_permission("featured"))):
+    with get_db() as conn:
+        cfg = featured_config(conn)
+        orders = conn.execute(
+            """SELECT o.*, p.name AS photographer_name FROM featured_orders o
+               JOIN photographers p ON p.id = o.photographer_id
+               ORDER BY (o.status = 'pending') DESC, o.id DESC"""
+        ).fetchall()
+        active = []
+        if cfg["enabled"]:
+            for r in conn.execute(
+                "SELECT * FROM photographers WHERE archived_at IS NULL"
+            ).fetchall():
+                until = featured_active_until(r, True)
+                if until:
+                    active.append({"id": r["id"], "name": r["name"],
+                                   "featured_until": until})
+        return {"config": cfg,
+                "orders": [_featured_order_dict(r) for r in orders],
+                "active": active}
+
+
+@app.put("/api/admin/featured/config")
+def admin_featured_config(req: FeaturedConfigReq,
+                          user: dict[str, Any] = Depends(require_permission("featured"))):
+    plans = []
+    seen = set()
+    for item in req.plans:
+        try:
+            days = int(item.get("days", 0)); price = int(item.get("price_egp", 0))
+        except Exception:
+            raise HTTPException(status_code=400, detail="بيانات خطة غير صحيحة")
+        if not (1 <= days <= 365) or price < 0 or days in seen:
+            raise HTTPException(status_code=400, detail="بيانات خطة غير صحيحة")
+        seen.add(days); plans.append({"days": days, "price_egp": price})
+    if not plans:
+        plans = [dict(x) for x in FEATURED_DEFAULT_PLANS]
+    with get_db() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('featured_enabled', ?)",
+            ("1" if req.enabled else "0",))
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('featured_plans_json', ?)",
+            (json_lib.dumps(plans),))
+        return {"config": featured_config(conn)}
+
+
+def _grant_featured(conn, photographer_id: str, days: int):
+    row = conn.execute(
+        "SELECT featured_until, archived_at, is_showcase FROM photographers WHERE id = ?",
+        (photographer_id,),
+    ).fetchone()
+    if not row or row["archived_at"] or row["is_showcase"]:
+        raise HTTPException(status_code=400, detail="البروفايل غير مؤهل للتمييز")
+    now = datetime.now(timezone.utc)
+    start = now
+    if row["featured_until"]:
+        try:
+            current = datetime.fromisoformat(str(row["featured_until"]).replace("Z", "+00:00"))
+            if current.tzinfo is None:
+                current = current.replace(tzinfo=timezone.utc)
+            if current > now:
+                start = current  # renewal stacks on remaining time
+        except Exception:
+            pass
+    ends = start + timedelta(days=days)
+    conn.execute("UPDATE photographers SET featured_until = ? WHERE id = ?",
+                 (ends.isoformat(), photographer_id))
+    return now, ends
+
+
+@app.post("/api/admin/featured/orders/{order_id}/approve")
+def admin_approve_featured(order_id: int,
+                           user: dict[str, Any] = Depends(require_permission("featured"))):
+    """Approve only after the owner confirms payment was received."""
+    with get_db() as conn:
+        if not featured_config(conn)["enabled"]:
+            raise HTTPException(status_code=403,
+                                detail="خدمة المصور المميز غير مفعّلة حاليًا")
+        order = conn.execute(
+            "SELECT * FROM featured_orders WHERE id = ?", (order_id,)).fetchone()
+        if not order:
+            raise HTTPException(status_code=404, detail="الطلب غير موجود")
+        if order["status"] != "pending":
+            raise HTTPException(status_code=409, detail="الطلب تم البت فيه بالفعل")
+        starts, ends = _grant_featured(conn, order["photographer_id"], order["days"])
+        conn.execute(
+            """UPDATE featured_orders SET status = 'approved', decided_at = ?,
+               decided_by = ?, starts_at = ?, ends_at = ? WHERE id = ?""",
+            (starts.isoformat(), user["id"], starts.isoformat(),
+             ends.isoformat(), order_id))
+        return {"ok": True, "featured_until": ends.isoformat()}
+
+
+@app.post("/api/admin/featured/orders/{order_id}/reject")
+def admin_reject_featured(order_id: int,
+                          user: dict[str, Any] = Depends(require_permission("featured"))):
+    with get_db() as conn:
+        cur = conn.execute(
+            """UPDATE featured_orders SET status = 'rejected', decided_at = ?,
+               decided_by = ? WHERE id = ? AND status = 'pending'""",
+            (datetime.now(timezone.utc).isoformat(), user["id"], order_id))
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=409, detail="الطلب غير موجود أو تم البت فيه")
+        return {"ok": True}
+
+
+@app.post("/api/admin/featured/grant")
+def admin_grant_featured(req: FeaturedGrantReq,
+                         user: dict[str, Any] = Depends(require_permission("featured"))):
+    with get_db() as conn:
+        if not featured_config(conn)["enabled"]:
+            raise HTTPException(status_code=403,
+                                detail="خدمة المصور المميز غير مفعّلة حاليًا")
+        _, ends = _grant_featured(conn, req.photographer_id, req.days)
+        return {"ok": True, "featured_until": ends.isoformat()}
+
+
+@app.post("/api/admin/featured/revoke/{photographer_id}")
+def admin_revoke_featured(photographer_id: str,
+                          user: dict[str, Any] = Depends(require_permission("featured"))):
+    with get_db() as conn:
+        conn.execute("UPDATE photographers SET featured_until = NULL WHERE id = ?",
+                     (photographer_id,))
+        return {"ok": True}
+
+
 @app.get("/api/admin/overview")
 def admin_overview(user: dict[str, Any] = Depends(require_permission("overview"))):
     with get_db() as conn:
@@ -2736,6 +3076,10 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
             "support_conversations": conn.execute(
                 "SELECT COUNT(*) FROM support_conversations"
             ).fetchone()[0],
+            "featured_pending": conn.execute(
+                "SELECT COUNT(*) FROM featured_orders WHERE status = 'pending'"
+            ).fetchone()[0],
+            "featured_enabled": featured_config(conn)["enabled"],
         }
         photographers = [
             serialize_photographer(conn, r, include_details=False)

@@ -334,6 +334,9 @@ class VerifiedBadge extends StatelessWidget {
 
 bool isVerified(Map<String, dynamic> p) => p['verified'] == true;
 bool isShowcase(Map<String, dynamic> p) => p['is_showcase'] == true;
+/// Paid featured badge; the server only sends true after the owner
+/// activates the feature (it ships disabled).
+bool isFeatured(Map<String, dynamic> p) => p['is_featured'] == true;
 
 /// Durable on-device settings (SharedPreferences), NOT the temp/cache
 /// directory: clearing the app cache or closing the app must not reset
@@ -1104,6 +1107,14 @@ class _HomeShellState extends State<HomeShell> {
                                               if (isVerified(p)) ...[
                                                 const SizedBox(width: 4),
                                                 const VerifiedBadge(),
+                                              ],
+                                              if (isFeatured(p)) ...[
+                                                const SizedBox(width: 6),
+                                                const Chip(
+                                                  avatar: Icon(Icons.star, size: 14, color: Colors.amber),
+                                                  label: Text('مصور مميز', style: TextStyle(fontSize: 11)),
+                                                  visualDensity: VisualDensity.compact,
+                                                ),
                                               ],
                                               if (isShowcase(p)) ...[
                                                 const SizedBox(width: 6),
@@ -2616,6 +2627,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _accounts;
   Map<String, dynamic>? _visitors;
   Map<String, dynamic>? _support;
+  Map<String, dynamic>? _featured;
+  Map<String, dynamic>? _adminFeatured;
   String _accountQuery = '';
   String _adminSection = 'photographers';
   bool _loading = true;
@@ -2635,7 +2648,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     try {
       if (!_isStaff && widget.user['role'] == 'photographer') {
         final res = await widget.api.request('/api/me/photographer');
-        if (mounted) setState(() => _dash = res);
+        Map<String, dynamic>? featured;
+        try {
+          featured = await widget.api.request('/api/me/featured');
+        } catch (_) {}
+        if (mounted) {
+          setState(() {
+            _dash = res;
+            _featured = featured;
+          });
+        }
       } else if (_isStaff) {
         final res = await widget.api.request('/api/admin/overview');
         Map<String, dynamic>? team;
@@ -2659,6 +2681,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             support = await widget.api.request('/api/admin/support/conversations');
           } catch (_) {}
         }
+        Map<String, dynamic>? adminFeatured;
+        if (_can('featured')) {
+          try {
+            adminFeatured = await widget.api.request('/api/admin/featured');
+          } catch (_) {}
+        }
         if (mounted) {
           setState(() {
             _dash = res;
@@ -2666,6 +2694,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _accounts = accounts;
             _visitors = visitors;
             _support = support;
+            _adminFeatured = adminFeatured;
           });
         }
       } else {
@@ -2812,6 +2841,153 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  Future<void> _featuredOrderDialog() async {
+    final plans = ((_featured?['plans'] as List<dynamic>?) ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    if (plans.isEmpty) return;
+    var days = (plans.first['days'] as num).toInt();
+    final noteCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('⭐ المصور المميز'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('ميّز بروفايلك عشان يظهر في أول نتائج البحث مع شارة «مصور مميز» طول مدة الخطة. الطلب بيتراجع بعد تأكيد الدفع.'),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: days,
+                decoration: const InputDecoration(labelText: 'الخطة', border: OutlineInputBorder()),
+                items: plans
+                    .map((pl) => DropdownMenuItem<int>(
+                          value: (pl['days'] as num).toInt(),
+                          child: Text('${pl['days']} يوم — ${widget.formatPrice((pl['price_egp'] as num).toInt())}'),
+                        ))
+                    .toList(),
+                onChanged: (v) => setLocal(() => days = v ?? days),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteCtrl,
+                maxLength: 300,
+                decoration: const InputDecoration(
+                  labelText: 'ملاحظة الدفع (رقم التحويل مثلًا)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  await widget.api.request('/api/me/featured/orders',
+                      method: 'POST',
+                      body: {'days': days, 'payment_note': noteCtrl.text.trim()});
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  await _load();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تم إرسال طلب التمييز، هيتراجع بعد تأكيد الدفع')),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(e.toString())));
+                  }
+                }
+              },
+              child: const Text('طلب التمييز'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _featuredConfigDialog() async {
+    final cfg = Map<String, dynamic>.from((_adminFeatured?['config'] as Map?) ?? {});
+    var enabled = cfg['setting_enabled'] == true;
+    final plans = ((cfg['plans'] as List<dynamic>?) ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final ctrls = {
+      for (final pl in plans)
+        (pl['days'] as num).toInt():
+            TextEditingController(text: '${pl['price_egp'] ?? 0}')
+    };
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('إعدادات المصور المميز'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(cfg['enabled'] == true
+                    ? 'مفعّلة وظاهرة للزوار'
+                    : 'غير مفعّلة — مش ظاهرة للزوار. التفعيل محتاج KADR_FEATURED_PHOTOGRAPHERS=1 على السيرفر وتشغيل الإعداد هنا وتسعير خطة.'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تشغيل إعداد المصور المميز'),
+                  value: enabled,
+                  onChanged: (v) => setLocal(() => enabled = v),
+                ),
+                for (final pl in plans) ...[
+                  TextField(
+                    controller: ctrls[(pl['days'] as num).toInt()],
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'سعر ${pl['days']} يوم (ج.م)',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  await widget.api.request('/api/admin/featured/config',
+                      method: 'PUT',
+                      body: {
+                        'enabled': enabled,
+                        'plans': [
+                          for (final e in ctrls.entries)
+                            {
+                              'days': e.key,
+                              'price_egp': int.tryParse(e.value.text.trim()) ?? 0
+                            }
+                        ],
+                      });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  await _load();
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(e.toString())));
+                  }
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _addMemberDialog() async {
     final emailCtrl = TextEditingController();
     var role = 'moderator';
@@ -2920,6 +3096,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
               icon: const Icon(Icons.add),
               label: const Text('إضافة باقة سعرية (تظهر فوراً على الموقع)'),
             ),
+            if (_featured?['enabled'] == true) ...[
+              const SizedBox(height: 8),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.star, color: Colors.amber),
+                  title: const Text('المصور المميز'),
+                  subtitle: Text(_featured?['is_featured'] == true
+                      ? 'مميز حاليًا حتى ${(_featured?['featured_until'] ?? '').toString().substring(0, 10)}'
+                      : 'اظهر في أول نتائج البحث مع شارة مصور مميز'),
+                  trailing: FilledButton(
+                    onPressed: _featuredOrderDialog,
+                    child: const Text('طلب التمييز'),
+                  ),
+                ),
+              ),
+              for (final raw in ((_featured?['orders'] as List<dynamic>?) ?? []))
+                Builder(builder: (_) {
+                  final o = Map<String, dynamic>.from(raw as Map);
+                  const labels = {
+                    'approved': 'معتمد',
+                    'rejected': 'مرفوض',
+                    'pending': 'قيد المراجعة'
+                  };
+                  return Card(
+                    child: ListTile(
+                      title: Text('${o['days']} يوم · ${widget.formatPrice((o['price_egp'] as num).toInt())}'),
+                      subtitle: Text(labels[o['status']] ?? '${o['status']}'),
+                    ),
+                  );
+                }),
+            ],
           ],
           const SizedBox(height: 14),
           if (_isStaff) ...[
@@ -2939,6 +3146,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 if (_can('support')) statCard('support', _support?['unread_total'] ?? stats['support_unread'] ?? 0, 'شات الدعم'),
                 if (_can('team'))
                   statCard('team', ((_team?['members'] as List<dynamic>?) ?? []).length + ((_team?['invites'] as List<dynamic>?) ?? []).length, 'فريق الإدارة'),
+                if (_can('featured'))
+                  statCard('featured', stats['featured_pending'] ?? 0,
+                      stats['featured_enabled'] == true ? 'المصور المميز' : 'المصور المميز (مقفولة)'),
               ],
             ),
             const SizedBox(height: 14),
@@ -3001,6 +3211,106 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       );
                       await _load();
                     },
+                  ),
+                );
+              }),
+            const SizedBox(height: 14),
+          ],
+          if (_isStaff && _adminSection == 'featured' && _can('featured')) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('المصور المميز (المدفوع)',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                FilledButton.icon(
+                  onPressed: _featuredConfigDialog,
+                  icon: const Icon(Icons.settings_outlined),
+                  label: const Text('الإعدادات'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                title: Text(
+                    ((_adminFeatured?['config'] as Map?)?['enabled'] == true)
+                        ? 'مفعّلة'
+                        : 'غير مفعّلة — مش ظاهرة للزوار'),
+                subtitle: const Text(
+                    'التفعيل محتاج KADR_FEATURED_PHOTOGRAPHERS=1 على السيرفر وتشغيل الإعداد وتسعير خطة.'),
+              ),
+            ),
+            if (((_adminFeatured?['orders'] as List<dynamic>?) ?? []).isEmpty)
+              const Card(
+                  child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('لا توجد طلبات تمييز بعد')))
+            else
+              ...((_adminFeatured?['orders'] as List<dynamic>?) ?? []).map((raw) {
+                final o = Map<String, dynamic>.from(raw as Map);
+                const labels = {
+                  'approved': 'معتمد',
+                  'rejected': 'مرفوض',
+                  'pending': 'قيد المراجعة — أكّد الدفع الأول'
+                };
+                return Card(
+                  child: ListTile(
+                    title: Text('${o['photographer_name']}'),
+                    subtitle: Text(
+                        '${o['days']} يوم · ${widget.formatPrice((o['price_egp'] as num).toInt())} · ${labels[o['status']] ?? o['status']}${(o['payment_note'] ?? '').toString().isEmpty ? '' : '\n${o['payment_note']}'}'),
+                    isThreeLine: true,
+                    trailing: o['status'] == 'pending'
+                        ? PopupMenuButton<String>(
+                            onSelected: (value) async {
+                              if (value == 'approve' &&
+                                  !await _confirmDialog('اعتماد التمييز',
+                                      'أكّدت استلام الدفع؟ الاعتماد هيبدأ التمييز فورًا.',
+                                      'اعتماد')) {
+                                return;
+                              }
+                              try {
+                                await widget.api.request(
+                                    '/api/admin/featured/orders/${o['id']}/$value',
+                                    method: 'POST');
+                                await _load();
+                                await widget.onRefreshCatalog();
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(e.toString())));
+                                }
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                  value: 'approve',
+                                  child: Text('اعتماد بعد تأكيد الدفع')),
+                              PopupMenuItem(value: 'reject', child: Text('رفض')),
+                            ],
+                          )
+                        : null,
+                  ),
+                );
+              }),
+            for (final raw in ((_adminFeatured?['active'] as List<dynamic>?) ?? []))
+              Builder(builder: (_) {
+                final a = Map<String, dynamic>.from(raw as Map);
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.star, color: Colors.amber),
+                    title: Text('${a['name']}'),
+                    subtitle: Text(
+                        'مميز حتى ${(a['featured_until'] ?? '').toString().substring(0, 10)}'),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        await widget.api.request(
+                            '/api/admin/featured/revoke/${a['id']}',
+                            method: 'POST');
+                        await _load();
+                        await widget.onRefreshCatalog();
+                      },
+                      child: const Text('إلغاء التمييز'),
+                    ),
                   ),
                 );
               }),
