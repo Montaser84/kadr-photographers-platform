@@ -6,9 +6,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.36';
+const String kAppVersion = '1.0.39';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -529,6 +530,68 @@ class ApiClient {
     } finally {
       client.close();
     }
+  }
+
+  /// Uploads one image file to /api/upload (multipart) and returns its URL.
+  Future<String> uploadImage(List<int> bytes, String filename) async {
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 20);
+    try {
+      final boundary = 'kadr${DateTime.now().microsecondsSinceEpoch}';
+      final req = await client.postUrl(Uri.parse('$baseUrl/api/upload'));
+      req.headers.set('Content-Type', 'multipart/form-data; boundary=$boundary');
+      if (token != null && token!.isNotEmpty) {
+        req.headers.set('Authorization', 'Bearer $token');
+      }
+      final head = '--$boundary\r\n'
+          'Content-Disposition: form-data; name="file"; filename="$filename"\r\n'
+          'Content-Type: application/octet-stream\r\n\r\n';
+      req.add(utf8.encode(head));
+      req.add(bytes);
+      req.add(utf8.encode('\r\n--$boundary--\r\n'));
+      final resp = await req.close();
+      final text = await resp.transform(utf8.decoder).join();
+      final data = text.isNotEmpty ? jsonDecode(text) as Map<String, dynamic> : <String, dynamic>{};
+      if (resp.statusCode >= 400) {
+        throw ApiException(resp.statusCode, data['detail']?.toString() ?? 'تعذر رفع الصورة');
+      }
+      return data['url']?.toString() ?? '';
+    } finally {
+      client.close();
+    }
+  }
+}
+
+/// Small round photographer profile photo beside the name; falls back to
+/// the first letter of the name when no photo is set.
+class PhotographerAvatar extends StatelessWidget {
+  final ApiClient api;
+  final String name;
+  final String? avatarUrl;
+  final double radius;
+  const PhotographerAvatar({
+    super.key,
+    required this.api,
+    required this.name,
+    this.avatarUrl,
+    this.radius = 22,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final url = api.resolveMediaUrl(avatarUrl);
+    final initial = name.trim().isEmpty ? '؟' : String.fromCharCode(name.trim().runes.first);
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFFB87C32).withValues(alpha: 0.18),
+      foregroundImage: url.isEmpty ? null : NetworkImage(url),
+      onForegroundImageError: url.isEmpty ? null : (_, _) {},
+      child: Text(initial,
+          style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: radius * 0.8,
+              color: const Color(0xFFB87C32))),
+    );
   }
 }
 
@@ -1248,6 +1311,12 @@ class _HomeShellState extends State<HomeShell> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
+                                        PhotographerAvatar(
+                                          api: widget.api,
+                                          name: p['name'].toString(),
+                                          avatarUrl: p['avatar_url']?.toString(),
+                                        ),
+                                        const SizedBox(width: 10),
                                         Expanded(
                                           child: Row(
                                             children: [
@@ -1976,6 +2045,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       final unread = (c['unread'] as num?)?.toInt() ?? 0;
                       return Card(
                         child: ListTile(
+                          leading: PhotographerAvatar(
+                            api: widget.api,
+                            name: c['other_name']?.toString() ?? '',
+                            avatarUrl: c['photographer_avatar']?.toString(),
+                          ),
                           title: Text(c['other_name']?.toString() ?? '',
                               style: const TextStyle(fontWeight: FontWeight.w800)),
                           subtitle: Text(
@@ -2800,6 +2874,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Row(
                   children: [
+                    PhotographerAvatar(
+                      api: widget.api,
+                      name: _data['name'].toString(),
+                      avatarUrl: _data['avatar_url']?.toString(),
+                      radius: 30,
+                    ),
+                    const SizedBox(width: 12),
                     Flexible(
                       child: Text(
                         _data['name'].toString(),
@@ -3372,6 +3453,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _changeAvatar() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final name = picked.name.isEmpty ? 'avatar.jpg' : picked.name;
+      final url = await widget.api.uploadImage(bytes, name);
+      await widget.api.request('/api/me/photographer',
+          method: 'PUT', body: {'avatar_url': url});
+      await _load();
+      await widget.onRefreshCatalog();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('تم تحديث صورة البروفايل!')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  Future<void> _removeAvatar() async {
+    if (!await _confirmDialog('حذف الصورة', 'تحذف صورة البروفايل؟', 'حذف')) return;
+    try {
+      await widget.api.request('/api/me/photographer',
+          method: 'PUT', body: {'avatar_url': ''});
+      await _load();
+      await widget.onRefreshCatalog();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('تم حذف صورة البروفايل')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
   Future<void> _addPackageDialog([Map<String, dynamic>? existing]) async {
     final nameCtrl = TextEditingController(text: existing?['name']?.toString() ?? '');
     final priceCtrl = TextEditingController(
@@ -3859,6 +3985,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       () => scrollToKey(_myBookingsKey)),
                 ],
               );
+            }),
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
+              final hasAvatar = (me['avatar_url']?.toString() ?? '').isNotEmpty;
+              return Row(children: [
+                PhotographerAvatar(
+                  api: widget.api,
+                  name: me['name']?.toString() ?? widget.user['name']?.toString() ?? '',
+                  avatarUrl: me['avatar_url']?.toString(),
+                  radius: 30,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('صورة البروفايل',
+                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      const Text('بتظهر صغيرة ودائرية جنب اسمك في الكارت والبروفايل والمحادثات.',
+                          style: TextStyle(fontSize: 12)),
+                      const SizedBox(height: 6),
+                      Wrap(spacing: 8, children: [
+                        OutlinedButton.icon(
+                          onPressed: _changeAvatar,
+                          icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                          label: Text(hasAvatar ? 'تغيير الصورة' : 'رفع صورة'),
+                        ),
+                        if (hasAvatar)
+                          TextButton.icon(
+                            onPressed: _removeAvatar,
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            label: const Text('حذف الصورة'),
+                          ),
+                      ]),
+                    ],
+                  ),
+                ),
+              ]);
             }),
             const SizedBox(height: 8),
             OutlinedButton.icon(

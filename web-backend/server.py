@@ -764,6 +764,7 @@ def init_db():
                 bio TEXT DEFAULT '',
                 gear TEXT DEFAULT '',
                 cover_url TEXT NOT NULL,
+                avatar_url TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 archived_at TEXT,
                 archived_with_account INTEGER DEFAULT 0,
@@ -965,6 +966,10 @@ def init_db():
             conn.execute("ALTER TABLE photographers ADD COLUMN is_showcase INTEGER DEFAULT 0")
         if "featured_until" not in cols:
             conn.execute("ALTER TABLE photographers ADD COLUMN featured_until TEXT")
+        if "avatar_url" not in cols:
+            # Small round profile photo shown beside the photographer's
+            # name on cards, the profile and chats; empty = initial letter.
+            conn.execute("ALTER TABLE photographers ADD COLUMN avatar_url TEXT DEFAULT ''")
         if "country" not in cols:
             # Existing/live photographers (incl. the six showcase profiles)
             # are Egyptian; new registrations choose their own country.
@@ -1480,6 +1485,7 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "bio": row["bio"],
         "gear": [g.strip() for g in (row["gear"] or "").split(",") if g.strip()],
         "cover": row["cover_url"],
+        "avatar_url": (row["avatar_url"] or "") if "avatar_url" in row.keys() else "",
         # No reviews yet (e.g. showcase profiles) must not read as 5.0.
         "rating": round(float(rev_stats["avg_r"]), 1) if rev_stats["cnt"] else 0,
         "review_count": int(rev_stats["cnt"]),
@@ -1648,6 +1654,7 @@ class ProfileUpdateReq(BaseModel):
     bio: Optional[str] = None
     gear: Optional[List[str]] = None
     cover_url: Optional[str] = None
+    avatar_url: Optional[str] = None
 
 
 class PackageReq(BaseModel):
@@ -2621,15 +2628,18 @@ def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends
         bio = req.bio if req.bio is not None else row["bio"]
         gear = ", ".join(req.gear) if req.gear is not None else row["gear"]
         cover = req.cover_url or row["cover_url"]
+        # avatar_url=None keeps the current photo; "" removes it.
+        avatar = req.avatar_url.strip() if req.avatar_url is not None else (
+            (row["avatar_url"] or "") if "avatar_url" in row.keys() else "")
 
         conn.execute(
             """
             UPDATE photographers
             SET name=?, specialty=?, specialty_label=?, specialties_json=?, country=?, city=?, area=?, phone_display=?, phone_raw=?,
-                years_exp=?, response_time=?, bio=?, gear=?, cover_url=?
+                years_exp=?, response_time=?, bio=?, gear=?, cover_url=?, avatar_url=?
             WHERE id=?
             """,
-            (name, spec, "، ".join(specialty_labels(specs)), __import__('json').dumps(specs), country, city, area, phone_display, phone_raw, years, resp_time, bio, gear, cover, pid),
+            (name, spec, "، ".join(specialty_labels(specs)), __import__('json').dumps(specs), country, city, area, phone_display, phone_raw, years, resp_time, bio, gear, cover, avatar, pid),
         )
         conn.execute("UPDATE users SET name=? WHERE id=?", (name, user["id"]))
         updated = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
@@ -2798,7 +2808,7 @@ def _chat_serialize(conn, conv, user, include_messages=False):
         (conv["photographer_user_id"] if role == "client" else conv["client_user_id"],),
     ).fetchone()
     prow = conn.execute(
-        "SELECT name, cover_url FROM photographers WHERE id = ?", (conv["photographer_id"],)
+        "SELECT name, cover_url, avatar_url FROM photographers WHERE id = ?", (conv["photographer_id"],)
     ).fetchone()
     last = conn.execute(
         "SELECT body FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1",
@@ -2808,6 +2818,7 @@ def _chat_serialize(conn, conv, user, include_messages=False):
         "id": conv["id"],
         "photographer_id": conv["photographer_id"],
         "photographer_name": prow["name"] if prow else "",
+        "photographer_avatar": (prow["avatar_url"] or "") if prow and "avatar_url" in prow.keys() else "",
         "other_name": (prow["name"] if role == "client" and prow else (other["name"] if other else "")),
         "my_role": role,
         "unread": int(conv["unread_client"] if role == "client" else conv["unread_photographer"]),
@@ -4135,6 +4146,12 @@ def serve_photographer_page(photographer_id: str):
         "وتواصل أو احجز معاه مباشرة من غير رسوم.")
     url = _photographer_url(data["id"])
     cover = data["cover"] or ""
+    avatar = data.get("avatar_url") or ""
+    avatar_src = avatar if avatar.startswith("http") else (
+        f"{SITE_URL}{avatar if avatar.startswith('/') else '/' + avatar[2:] if avatar.startswith('./') else '/' + avatar}" if avatar else "")
+    avatar_html = (f'<img src="{e(avatar_src)}" alt="{e(name)}" '
+                   'style="width:64px;height:64px;border-radius:50%;object-fit:cover;'
+                   'border:2px solid #b87c32;vertical-align:middle;margin-inline-end:12px" />') if avatar_src else ""
     image = cover if cover.startswith("http") else f"{SITE_URL}{cover if cover.startswith('/') else '/' + cover}"
     ld = {
         "@context": "https://schema.org",
@@ -4192,7 +4209,7 @@ a{{color:#e0aa5e}}</style>
 <body>
 <main>
 <p><a href="/">كادر — منصة المصورين</a></p>
-<h1>{e(name)}</h1>
+<h1>{avatar_html}{e(name)}</h1>
 <p>مصور {e(spec)} في {e(place)}</p>
 <img class="cover" src="{e(image)}" alt="{e(name)} — مصور {e(spec)}" />
 {rating_html}

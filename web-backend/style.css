@@ -496,3 +496,9 @@ html.session-restoring #boot-overlay {
 .filters-advanced { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .filters-advanced .input, .filters-advanced .select { flex: 1 1 130px; min-width: 0; }
 .filters-advanced label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem; }
+
+/* Small round photographer profile photo beside the name */
+.ph-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; border: 2px solid rgba(184,124,50,.55); background: rgba(184,124,50,.15); }
+.ph-avatar-lg { width: 64px; height: 64px; }
+.ph-avatar-fallback { display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.05rem; color: #b87c32; }
+.ph-avatar-lg.ph-avatar-fallback { font-size: 1.5rem; }

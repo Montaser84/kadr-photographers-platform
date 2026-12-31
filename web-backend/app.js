@@ -1045,7 +1045,7 @@
     const items = state.chatData?.conversations || [];
     box.innerHTML = items.length ? items.map((c) => `
       <button type="button" class="chat-list-item" data-open-chat="${c.id}">
-        <span><strong>${esc(c.other_name)}</strong><small>${esc(c.last_body || "ابدأ المحادثة")}</small></span>
+        <span style="display:inline-flex; align-items:center; gap:10px;">${avatarHtml(c.other_name, c.photographer_avatar)}<span><strong>${esc(c.other_name)}</strong><small>${esc(c.last_body || "ابدأ المحادثة")}</small></span></span>
         ${c.unread ? `<span class="support-unread-badge">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}
       </button>`).join("")
       : `<div class="empty-state"><p>لسه مفيش محادثات. افتح بروفايل أي مصور ودوس «مراسلة».</p></div>`;
@@ -1317,6 +1317,15 @@
     }
   }
 
+  // Small round profile photo beside the photographer's name; falls
+  // back to the first letter of the name when no photo is set.
+  function avatarHtml(name, url, cls = "") {
+    const initial = esc((name || "؟").trim().charAt(0) || "؟");
+    return url
+      ? `<img class="ph-avatar ${cls}" src="${esc(url)}" alt="${esc(name || "")}" loading="lazy" onerror="this.outerHTML='<span class=\'ph-avatar ph-avatar-fallback ${cls}\'>${initial}</span>'" />`
+      : `<span class="ph-avatar ph-avatar-fallback ${cls}">${initial}</span>`;
+  }
+
   function renderCard(p) {
     const faved = state.favorites.has(p.id);
     // Showcase profiles show contact buttons only when a real number is
@@ -1334,7 +1343,8 @@
         </div>
         <div class="card-body">
           <div class="card-head">
-            <div>
+            ${avatarHtml(p.name, p.avatar_url)}
+            <div style="flex:1; min-width:0;">
               <h2 class="card-name" data-open-profile="${esc(p.id)}">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h2>
               <div class="card-location">${ICONS.pin}<span>${esc(locationLabel(p))}</span></div>
             </div>
@@ -1580,7 +1590,7 @@
             <div class="profile-cover"><img src="${esc(p.cover)}" alt="${esc(p.name)}" /></div>
             <div class="profile-info">
               <div class="profile-title-row">
-                <h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h1>
+                <span style="display:inline-flex; align-items:center; gap:12px;">${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}<h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h1></span>
                 <span class="profile-specialty">${p.is_featured ? "⭐ مصور مميز · " : ""}${esc(specialtiesLabel(p))}${p.is_showcase ? " · بروفايل عرض مبدئي مؤقت" : ""}</span>
               </div>
               <div class="profile-meta-list">
@@ -1893,6 +1903,17 @@
     const profilePane = managePane + `
       <form id="dash-profile-form" class="panel-card">
         <h2 class="panel-title">بيانات البروفايل الأساسية</h2>
+        <div style="display:flex; align-items:center; gap:14px; margin-bottom:14px;">
+          ${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}
+          <span>
+            <strong style="display:block;">صورة البروفايل</strong>
+            <small style="opacity:.75;">بتظهر صغيرة ودائرية جنب اسمك في الكارت والبروفايل والمحادثات.</small>
+            <span style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">${p.avatar_url ? "تغيير الصورة" : "رفع صورة"}<input id="dp-avatar-file" type="file" accept="image/*" hidden /></label>
+              ${p.avatar_url ? `<button type="button" class="btn btn-danger btn-sm" id="dp-avatar-remove">حذف الصورة</button>` : ""}
+            </span>
+          </span>
+        </div>
         <div class="form-grid">
           <div class="form-field"><label>الاسم / الاستوديو</label><input id="dp-name" class="input" value="${esc(p.name)}" required /></div>
           <div class="form-field"><label>رقم الموبايل</label><input id="dp-phone" class="input ltr-num" value="${esc(p.phone_display)}" required /></div>
@@ -2123,6 +2144,30 @@
     document.getElementById("dp-city")?.addEventListener("change", (e) => {
       document.getElementById("dp-city-other").hidden = e.target.value !== "__other__";
       fillAreaSelect("dp-area", "dp-area-other", document.getElementById("dp-country").value, e.target.value);
+    });
+    document.getElementById("dp-avatar-file")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const up = await api("/api/upload", { method: "POST", body: fd });
+        const res = await api("/api/me/photographer", { method: "PUT", body: { avatar_url: up.url } });
+        state.dashData.photographer = res.photographer;
+        await loadPhotographers();
+        toast("تم تحديث صورة البروفايل!");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    });
+    document.getElementById("dp-avatar-remove")?.addEventListener("click", async () => {
+      if (!window.confirm("تحذف صورة البروفايل؟")) return;
+      try {
+        const res = await api("/api/me/photographer", { method: "PUT", body: { avatar_url: "" } });
+        state.dashData.photographer = res.photographer;
+        await loadPhotographers();
+        toast("تم حذف صورة البروفايل");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
     });
     document.getElementById("dash-profile-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();

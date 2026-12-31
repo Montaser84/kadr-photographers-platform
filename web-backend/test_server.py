@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=16"' in index
-    assert 'src="./app.js?v=16"' in index
+    assert 'href="./style.css?v=17"' in index
+    assert 'src="./app.js?v=17"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v16"' in sw
-    assert '"./style.css?v=16"' in sw
-    assert '"./app.js?v=16"' in sw
+    assert 'CACHE_NAME = "kadr-v17"' in sw
+    assert '"./style.css?v=17"' in sw
+    assert '"./app.js?v=17"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2106,3 +2106,65 @@ def test_featured_photographer_built_but_disabled_by_default():
     assert "'/api/me/featured/orders'" in dart
     assert "statCard('featured'" in dart
     assert "'/api/admin/featured/config'" in dart
+
+
+def test_photographer_avatar_beside_name_card_profile_and_chat():
+    photog_token = login("youssef@kadr.demo", "123456")
+    # Default: no avatar yet, field present and empty everywhere.
+    profile = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    assert profile["avatar_url"] == ""
+    # Upload a photo through the existing upload endpoint, then set it.
+    up = client.post(
+        "/api/upload",
+        files={"file": ("me.jpg", b"\xff\xd8\xff\xe0fake-jpeg", "image/jpeg")},
+        headers=auth(photog_token),
+    )
+    assert up.status_code == 200, up.text
+    avatar_url = up.json()["url"]
+    res = client.put("/api/me/photographer", json={"avatar_url": avatar_url},
+                     headers=auth(photog_token))
+    assert res.status_code == 200, res.text
+    assert res.json()["photographer"]["avatar_url"] == avatar_url
+    # Card list + public profile carry the avatar beside the name.
+    cards = client.get("/api/photographers").json()["photographers"]
+    mine = [p for p in cards if p["id"] == "youssef-mansoury"][0]
+    assert mine["avatar_url"] == avatar_url
+    profile = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    assert profile["avatar_url"] == avatar_url
+    # A profile update that omits avatar_url keeps the photo.
+    res = client.put("/api/me/photographer", json={"bio": profile["bio"]},
+                     headers=auth(photog_token))
+    assert res.json()["photographer"]["avatar_url"] == avatar_url
+    # Chat conversation carries the photographer's avatar for the list.
+    client_token = login("client@kadr.demo", "123456")
+    conv = client.post("/api/chat/start", json={"photographer_id": "youssef-mansoury"},
+                       headers=auth(client_token)).json()["conversation"]
+    assert conv["photographer_avatar"] == avatar_url
+    convs = client.get("/api/chat/conversations", headers=auth(client_token)).json()["conversations"]
+    assert [c for c in convs if c["id"] == conv["id"]][0]["photographer_avatar"] == avatar_url
+    # Clearing with "" removes it again.
+    res = client.put("/api/me/photographer", json={"avatar_url": ""},
+                     headers=auth(photog_token))
+    assert res.json()["photographer"]["avatar_url"] == ""
+
+    # Surfaces: small round avatar beside the name in web + app, with
+    # upload/change/remove in «أعمالي».
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert "function avatarHtml" in app_js and "ph-avatar" in app_js
+    assert "avatarHtml(p.name, p.avatar_url)" in app_js
+    assert "ph-avatar-lg" in app_js
+    assert "c.photographer_avatar" in app_js
+    assert 'id="dp-avatar-file"' in app_js and "dp-avatar-remove" in app_js
+    assert "صورة البروفايل" in app_js
+    css = (root / "style.css").read_text(encoding="utf-8")
+    assert ".ph-avatar" in css and "border-radius: 50%" in css
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "class PhotographerAvatar" in dart and "CircleAvatar" in dart
+    assert "p['avatar_url']" in dart and "_data['avatar_url']" in dart
+    assert "c['photographer_avatar']" in dart
+    assert "_changeAvatar" in dart and "_removeAvatar" in dart
+    assert "uploadImage" in dart and "ImagePicker" in dart
+    pubspec = (root.parent / "mobile-flutter" / "pubspec.yaml").read_text(encoding="utf-8")
+    assert "image_picker" in pubspec
