@@ -33,9 +33,9 @@ jobs:
         run: |
           set -euo pipefail
           success=0
-          for attempt in $(seq 1 40); do
+          for attempt in $(seq 1 500); do
             echo "Attempt $attempt: checking build run $BUILD_RUN_ID"
-            for i in $(seq 1 120); do
+            for i in $(seq 1 240); do
               json=$(gh api "repos/$REPO/actions/runs/$BUILD_RUN_ID")
               status=$(echo "$json" | jq -r '.status')
               conclusion=$(echo "$json" | jq -r '.conclusion // ""')
@@ -53,16 +53,18 @@ jobs:
                 echo "Build finished with conclusion: $conclusion"
                 exit 1
               fi
-              sleep 30
+              sleep 15
             done
             if [ "$success" = "1" ]; then
               break
             fi
             conclusion=$(gh api "repos/$REPO/actions/runs/$BUILD_RUN_ID" --jq '.conclusion // ""')
             if [ "$conclusion" = "cancelled" ]; then
-              echo "Build was cancelled; rerunning the same run on the same commit."
+              jitter=$((RANDOM % 45))
+              echo "Build was cancelled; waiting ${jitter}s then rerunning the same run on the same commit."
+              sleep "$jitter"
               gh api -X POST "repos/$REPO/actions/runs/$BUILD_RUN_ID/rerun" || true
-              sleep 20
+              sleep 10
             else
               echo "Still waiting for build to finish..."
             fi
