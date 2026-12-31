@@ -1,0 +1,110 @@
+name: Publish Kadr 1.0.33 release (temporary)
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-1.0.33-temp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN_ID: "52960592386"
+      TARGET_SHA: "a4624b374dfb44f79b1110da0198a11684c8b43f"
+      TAG: "v1.0.33"
+    steps:
+      - name: Wait for Build Kadr APK, download APK and create release
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Waiting for Build Kadr APK run $BUILD_RUN_ID (commit a4624b3, app 1.0.33)"
+          ok=0
+          for attempt in $(seq 1 80); do
+            state=$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.status + " " + (.conclusion // "")')
+            echo "attempt $attempt: $state"
+            case "$state" in
+              "completed success")
+                ok=1
+                break
+                ;;
+              "completed cancelled"|"completed failure")
+                active=0
+                for st in in_progress queued pending waiting requested; do
+                  n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-apk.yml --status "$st" --limit 20 --json databaseId --jq 'length' || echo 0)
+                  active=$((active + n))
+                done
+                echo "other active Build Kadr APK runs: $active"
+                if [ "$active" -gt 0 ]; then
+                  sleep $((25 + RANDOM % 40))
+                else
+                  echo "Re-running cancelled/failed build run $BUILD_RUN_ID on the same commit"
+                  gh run rerun "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" || true
+                  sleep 30
+                fi
+                ;;
+              completed*)
+                echo "Build finished with unexpected state: $state"
+                exit 1
+                ;;
+              *)
+                sleep 30
+                ;;
+            esac
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Build did not succeed in time"
+            exit 1
+          fi
+          rm -rf artifact kadr-app-release.apk
+          mkdir -p artifact
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name kadr-app-release-apk --dir artifact
+          apk=$(find artifact -name '*.apk' -type f | head -n 1)
+          test -n "$apk"
+          cp "$apk" kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+          sha256sum kadr-app-release.apk
+          cat > notes.md <<'NOTES'
+          ## ما الجديد في كادر 1.0.33
+
+          - نقطة حمرا على زر الدعم بتظهر لما توصلك ردود دعم جديدة غير مقروءة، عشان تلاحظها على طول من غير ما تفتح شات الدعم.
+
+          ## التثبيت
+
+          نزّل ملف `kadr-app-release.apk` المرفق وثبّته على جهاز Android.
+
+          كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
+          NOTES
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; updating asset, notes and Latest"
+            gh release upload "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.33" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "كادر 1.0.33" --notes-file notes.md --latest
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
+          echo "Keeping $TAG as Latest against older backfill releases for a while"
+          for i in $(seq 1 40); do
+            sleep 30
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' || echo "")
+            echo "latest check $i: $latest"
+            if [ "$latest" = "$TAG" ]; then
+              continue
+            fi
+            case "$latest" in
+              v1.0.3[4-9]|v1.0.[4-9]*|v1.[1-9]*|v[2-9]*)
+                echo "A newer release ($latest) is Latest; stopping"
+                break
+                ;;
+              *)
+                echo "Re-asserting $TAG as Latest"
+                gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest || true
+                ;;
+            esac
+          done
