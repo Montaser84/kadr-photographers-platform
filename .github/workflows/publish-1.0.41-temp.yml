@@ -19,7 +19,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v1.0.41
       TARGET_SHA: 0873b309024cc2566277ede1c2cd5bf3a838c579
-      BUILD_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c temp-build-kadr-1.0.41-0873b30-d temp-build-kadr-1.0.41-0873b30-e temp-build-kadr-1.0.41-0873b30-f"
+      ALL_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c temp-build-kadr-1.0.41-0873b30-d temp-build-kadr-1.0.41-0873b30-e temp-build-kadr-1.0.41-0873b30-f temp-build-kadr-1.0.41-0873b30-g temp-build-kadr-1.0.41-0873b30-h temp-build-kadr-1.0.41-0873b30-i temp-build-kadr-1.0.41-0873b30-j temp-build-kadr-1.0.41-0873b30-k temp-build-kadr-1.0.41-0873b30-l"
     steps:
       - name: Build same commit, wait earlier publishes, create release
         shell: bash
@@ -35,11 +35,18 @@ jobs:
               END {print c+0}'
           }
           echo "Original Build Kadr APK run 52964624933 for $TARGET_SHA was cancelled; rerunning on same commit via parallel temp branches"
-          for br in $BUILD_BRANCHES; do
+          rm -rf /tmp/repo; git init -q /tmp/repo
+          git -C /tmp/repo remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" || true
+          git -C /tmp/repo fetch -q --depth=1 origin "$TARGET_SHA" || true
+          for br in $ALL_BRANCHES; do git -C /tmp/repo push -q origin "$TARGET_SHA:refs/heads/$br" 2>/dev/null || true; done
+          BUILD_BRANCHES=""
+          for br in $ALL_BRANCHES; do
             sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$br" --jq .commit.sha 2>/dev/null | grep -E '^[0-9a-f]{40}$' || echo unknown)
             echo "$br at $sha"
-            if [ "$sha" != unknown ] && [ "$sha" != "$TARGET_SHA" ]; then exit 1; fi
+            if [ "$sha" = "$TARGET_SHA" ]; then BUILD_BRANCHES="$BUILD_BRANCHES $br"; fi
           done
+          echo "using branches:$BUILD_BRANCHES"
+          test -n "$BUILD_BRANCHES" || exit 1
           BUILD_ID=""
           for i in $(seq 1 240); do
             for br in $BUILD_BRANCHES; do
@@ -104,5 +111,5 @@ jobs:
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null | grep -E '^v[0-9.]+$' || echo none)
           echo "final latest: $latest"
           test "$latest" = "$TAG" || exit 1
-          for br in $BUILD_BRANCHES; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$br" >/dev/null 2>&1 || true; done
+          for br in $ALL_BRANCHES; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$br" >/dev/null 2>&1 || true; done
           gh release view "$TAG" --json tagName,name,isLatest,isDraft,isPrerelease,url,assets,targetCommitish
