@@ -699,8 +699,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=30"' in index
-    assert 'src="./app.js?v=30"' in index
+    assert 'href="./style.css?v=31"' in index
+    assert 'src="./app.js?v=31"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1075,9 +1075,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v30"' in sw
-    assert '"./style.css?v=30"' in sw
-    assert '"./app.js?v=30"' in sw
+    assert 'CACHE_NAME = "kadr-v31"' in sw
+    assert '"./style.css?v=31"' in sw
+    assert '"./app.js?v=31"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2547,7 +2547,7 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
     assert "welcome-channel-modal" in app_js
     assert "body: { channel }" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v30"' in sw
+    assert 'CACHE_NAME = "kadr-v31"' in sw
 
 
 
@@ -2583,8 +2583,8 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v30"' in sw
-    assert '"./app.js?v=30"' in sw
+    assert 'CACHE_NAME = "kadr-v31"' in sw
+    assert '"./app.js?v=31"' in sw
 
 
 def test_new_photographer_alert_saved_on_total_accounts_square():
@@ -2615,8 +2615,8 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v30"' in sw
-    assert '"./app.js?v=30"' in sw
+    assert 'CACHE_NAME = "kadr-v31"' in sw
+    assert '"./app.js?v=31"' in sw
 
 
 def test_support_compose_text_clear_in_light_and_dark():
@@ -2638,8 +2638,8 @@ def test_support_compose_text_clear_in_light_and_dark():
     assert css.count("--text:") == 2
     # Cache bumped so returning visitors get the clearer box.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v30"' in sw
-    assert '"./style.css?v=30"' in sw
+    assert 'CACHE_NAME = "kadr-v31"' in sw
+    assert '"./style.css?v=31"' in sw
 
 
 def test_photographer_qr_code_auto_generated_and_profile_button():
@@ -2685,8 +2685,8 @@ def test_photographer_qr_code_auto_generated_and_profile_button():
     assert 'id="qr-modal"' in index and 'id="qr-profile-img"' in index
     assert "تنزيل الباركود" in index
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v30"' in sw
-    assert '"./app.js?v=30"' in sw
+    assert 'CACHE_NAME = "kadr-v31"' in sw
+    assert '"./app.js?v=31"' in sw
 
 
 def test_five_colour_strength_badge_levels():
@@ -2759,7 +2759,7 @@ def test_five_colour_strength_badge_levels():
     assert "other_cooperative_color" in app_js
     assert "author_cooperative_color" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v30"' in sw
+    assert 'CACHE_NAME = "kadr-v31"' in sw
 
 
 def test_photographer_portfolio_video_beside_photos():
@@ -2802,7 +2802,7 @@ def test_photographer_portfolio_video_beside_photos():
     # Oversized video and unsupported types are refused.
     big = client.post(
         "/api/upload", headers=auth(token),
-        files={"file": ("big.mp4", b"0" * (25 * 1024 * 1024 + 1), "video/mp4")},
+        files={"file": ("big.mp4", b"0" * (50 * 1024 * 1024 + 1), "video/mp4")},
     )
     assert big.status_code == 400
     bad = client.post(
@@ -2820,7 +2820,7 @@ def test_photographer_portfolio_video_beside_photos():
     assert "video/mp4" in app_js and "isVideoItem" in app_js
     assert "lightbox-video" in app_js and "lightbox-video" in index
     assert "رفع صورة أو فيديو إلى معرض أعمالك" in app_js
-    assert 'CACHE_NAME = "kadr-v30"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v31"' in (root / "sw.js").read_text(encoding="utf-8")
 
     # Clean up so later tests see the seeded gallery unchanged.
     client.delete(f"/api/me/portfolio/{video['id']}", headers=auth(token))

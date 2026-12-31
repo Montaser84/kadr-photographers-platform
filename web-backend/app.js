@@ -260,7 +260,7 @@
     "رفع صورة أو فيديو إلى معرض أعمالك": "Upload a photo or video to your portfolio",
     "اختر صورة أو فيديو (JPG / PNG / WebP / MP4)": "Choose a photo or video (JPG / PNG / WebP / MP4)",
     "عنوان الصورة أو الفيديو": "Photo or video title",
-    "الفيديو لحد 25 ميجابايت، والصورة لحد 8 ميجابايت": "Videos up to 25 MB, photos up to 8 MB",
+    "الفيديو لحد 50 ميجابايت، والصورة لحد 8 ميجابايت": "Videos up to 50 MB, photos up to 8 MB",
     "فيديو": "Video",
     "أعمال المعرض": "Portfolio items",
     "رفع وإدارة الصور والفيديو": "Upload & manage photos & videos",
@@ -2017,7 +2017,7 @@
       <div class="panel-card">
         <h2 class="panel-title">رفع صورة أو فيديو إلى معرض أعمالك</h2>
         <form id="dash-upload-form" class="form-grid" style="align-items:end;">
-          <div class="form-field" style="margin:0;"><label>اختر صورة أو فيديو (JPG / PNG / WebP / MP4)</label><input id="up-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" class="input" required /><small>الفيديو لحد 25 ميجابايت، والصورة لحد 8 ميجابايت</small></div>
+          <div class="form-field" style="margin:0;"><label>اختر صورة أو فيديو (JPG / PNG / WebP / MP4)</label><input id="up-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" class="input" required /><small>الفيديو لحد 50 ميجابايت، والصورة لحد 8 ميجابايت</small></div>
           <div class="form-field" style="margin:0;"><label>عنوان الصورة أو الفيديو</label><input id="up-title" class="input" placeholder="مثال: جلسة تصوير في القاهرة" /></div>
           <button type="submit" class="btn btn-accent">رفع للسيرفر</button>
         </form>

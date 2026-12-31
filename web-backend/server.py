@@ -338,7 +338,7 @@ def user_permissions(admin_role):
     return sorted(ROLE_PERMISSIONS.get(admin_role or "", set()))
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB photos
-MAX_VIDEO_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB portfolio videos
+MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB portfolio videos
 
 
 @contextmanager
@@ -2455,7 +2455,7 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
         raise HTTPException(status_code=400, detail="يُسمح فقط بصور JPG أو PNG أو WebP أو فيديو MP4 أو WebM أو MOV")
     content = await file.read()
     if is_video and len(content) > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(status_code=400, detail="حجم الفيديو يجب ألا يتجاوز 25 ميجابايت")
+        raise HTTPException(status_code=400, detail="حجم الفيديو يجب ألا يتجاوز 50 ميجابايت")
     if not is_video and len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=400, detail="حجم الصورة يجب ألا يتجاوز 8 ميجابايت")
     filename = f"{secrets.token_hex(12)}{ext}"
