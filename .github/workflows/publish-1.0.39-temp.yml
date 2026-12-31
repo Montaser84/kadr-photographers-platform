@@ -17,7 +17,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_RUN_ID: "52963188248"
@@ -39,8 +39,8 @@ jobs:
           earlier_active() {
             active_runs | jq -s '[.[] | select(.name | test("^Publish Kadr 1\\.0\\.(2[0-9]|3[0-8])\\b"))] | length'
           }
-          other_builds() {
-            active_runs | jq -s --arg id "$BUILD_RUN_ID" '[.[] | select(.name == "Build Kadr APK" and (.id | tostring) != $id)] | length'
+          other_main_builds() {
+            active_runs | jq -s --arg id "$BUILD_RUN_ID" '[.[] | select(.name == "Build Kadr APK" and .head_branch == "main" and (.id | tostring) != $id)] | length'
           }
 
           for i in $(seq 1 540); do
@@ -51,10 +51,9 @@ jobs:
               break
             fi
             if [ "$status" = "completed" ]; then
-              others="$(other_builds)"
-              earlier="$(earlier_active)"
-              echo "completed-not-success other_builds=$others earlier_publish=$earlier"
-              if [ "$others" -eq 0 ] && [ "$earlier" -eq 0 ]; then
+              others="$(other_main_builds)"
+              echo "completed-not-success other_main_builds=$others"
+              if [ "$others" -eq 0 ]; then
                 echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA"
                 gh run rerun "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" || true
                 sleep 30
@@ -66,19 +65,6 @@ jobs:
             fi
             if [ "$i" -eq 540 ]; then
               echo "Build did not succeed in time"
-              exit 1
-            fi
-          done
-
-          for i in $(seq 1 180); do
-            earlier="$(earlier_active)"
-            echo "wait-earlier-publish $i earlier_publish=$earlier"
-            if [ "$earlier" -eq 0 ]; then
-              break
-            fi
-            sleep 20
-            if [ "$i" -eq 180 ]; then
-              echo "Earlier publish workflows still active"
               exit 1
             fi
           done
@@ -111,12 +97,12 @@ jobs:
 
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,name,url,assets
 
-          for i in $(seq 1 100); do
+          for i in $(seq 1 60); do
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest >/dev/null
             latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
             earlier="$(earlier_active)"
             echo "latest-guard $i latest=$latest earlier_publish=$earlier"
-            if [ "$i" -ge 24 ] && [ "$earlier" -eq 0 ]; then
+            if [ "$i" -ge 40 ] && [ "$earlier" -eq 0 ]; then
               break
             fi
             sleep 15
