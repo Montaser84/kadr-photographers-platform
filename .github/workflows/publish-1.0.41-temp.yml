@@ -19,7 +19,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v1.0.41
       TARGET_SHA: 0873b309024cc2566277ede1c2cd5bf3a838c579
-      BUILD_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c"
+      BUILD_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c temp-build-kadr-1.0.41-0873b30-d temp-build-kadr-1.0.41-0873b30-e temp-build-kadr-1.0.41-0873b30-f"
     steps:
       - name: Build same commit, wait earlier publishes, create release
         shell: bash
