@@ -46,7 +46,7 @@ BASE_DIR = Path(__file__).resolve().parent
 # Single source of truth for the current published Android app version:
 # the download redirect and the version label next to the download button
 # on the website both derive from this. Bump it with each new release.
-APP_VERSION = "1.0.46"
+APP_VERSION = "1.0.47"
 DB_PATH = Path(os.environ.get("KADR_DB_PATH", str(BASE_DIR / "kadr.db")))
 UPLOAD_DIR = Path(os.environ.get("KADR_UPLOAD_DIR", str(BASE_DIR / "uploads")))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)

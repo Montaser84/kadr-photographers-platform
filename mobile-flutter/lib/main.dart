@@ -4561,6 +4561,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
+    void scrollToKey(GlobalKey key) {
+      final ctx = key.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx,
+            duration: const Duration(milliseconds: 400), alignment: 0.05);
+      }
+    }
+
     // Photographer («أعمالي») stat squares are clickable too: each
     // square opens its own section, same as the website.
     Widget myStatCard(String section, String count, String label, VoidCallback onTap) {
@@ -4622,14 +4630,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       );
-    }
-
-    void scrollToKey(GlobalKey key) {
-      final ctx = key.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(ctx,
-            duration: const Duration(milliseconds: 400), alignment: 0.05);
-      }
     }
 
     return RefreshIndicator(

@@ -1,4 +1,5 @@
 import java.io.File
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -66,7 +67,7 @@ if (!hasReleaseSigning && !fixedStoreFile.exists()) {
     val encoded = File(rootProject.projectDir, "kadr-release.p12.b64")
     if (encoded.exists()) {
         fixedStoreFile.writeBytes(
-            java.util.Base64.getMimeDecoder().decode(encoded.readText())
+            Base64.getMimeDecoder().decode(encoded.readText())
         )
     }
 }
