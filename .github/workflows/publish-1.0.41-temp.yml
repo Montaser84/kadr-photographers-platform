@@ -29,7 +29,7 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | [.id,.name,.head_branch,.display_title] | @tsv' || true
             done | awk -F '\t' -v self="$GITHUB_RUN_ID" '
               $1==self {next}
-              $2 ~ /^Publish Kadr 1\.0\.([0-9]|[123][0-9]|40)([^0-9]|$)/ {c++; next}
+              $2 ~ /[Pp]ublish|[Rr]elease/ && $2 ~ /1\.0\.([0-9]|[123][0-9]|40)([^0-9]|$)/ {c++; next}
               $2=="Build Kadr APK" && ($3 ~ /^(temp-build-kadr-1\.0\.([0-9]|[123][0-9]|40)-|v1\.0\.([0-9]|[123][0-9]|40)$)/ || $4 ~ /\(app 1\.0\.([0-9]|[123][0-9]|40)\)/) {c++}
               END {print c+0}'
           }
@@ -38,7 +38,9 @@ jobs:
             echo "temp branch exists at $(cat /tmp/branch_sha)"
             test "$(cat /tmp/branch_sha)" = "$TARGET_SHA"
           else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BUILD_BRANCH" -f sha="$TARGET_SHA" --jq .ref
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BUILD_BRANCH" -f sha="$TARGET_SHA" --jq .ref || true
+            gh api "repos/$GITHUB_REPOSITORY/branches/$BUILD_BRANCH" --jq .commit.sha > /tmp/branch_sha
+            test "$(cat /tmp/branch_sha)" = "$TARGET_SHA"
           fi
           BUILD_ID=""
           for i in $(seq 1 300); do
