@@ -61,6 +61,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
       - name: Generate launcher icons
         if: steps.artifact.outputs.have_apk != 'true'
+        continue-on-error: true
         working-directory: mobile-flutter
         run: flutter pub run flutter_launcher_icons
       - name: Build release APK
