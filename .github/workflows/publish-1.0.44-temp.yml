@@ -17,206 +17,111 @@ concurrency:
 
 jobs:
   publish:
+    name: Build same commit and publish Kadr 1.0.44
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 60
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
       TARGET_SHA: 2b36a939c0ee4acafa5f20459dbe1a04297db3b2
-      TAG: v1.0.44
-      BUILD_BRANCHES: "temp-build-kadr-1.0.44-2b36a93 temp-build-kadr-1.0.44-2b36a93-b temp-build-kadr-1.0.44-2b36a93-c temp-build-kadr-1.0.44-2b36a93-d"
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout target commit 2b36a93
+      - name: Check out target commit
         uses: actions/checkout@v4
         with:
           ref: 2b36a939c0ee4acafa5f20459dbe1a04297db3b2
-      - name: Build same commit, publish release, guard Latest
-        shell: bash
+          fetch-depth: 1
+
+      - name: Verify target commit and app version
         run: |
-          set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          grep -q '^version: 1.0.44' mobile-flutter/pubspec.yaml
-          echo "repo=$GH_REPO target=$TARGET_SHA tag=$TAG branches=$BUILD_BRANCHES"
-          echo "Original main Build Kadr APK run 52965419278 was cancelled; rerunning Build Kadr APK on the same commit via isolated temporary branches in parallel (lint crash is intermittent). Polling slowly and tolerating API rate limits."
-          find_build_run() {
-            local branch="$1"
-            gh api "repos/$GH_REPO/actions/workflows/build-apk.yml/runs?branch=$branch&per_page=20" --jq "[.workflow_runs[] | select(.head_sha == \"$TARGET_SHA\")] | sort_by(.created_at) | last | .id // empty" 2>/dev/null || true
-          }
-          declare -A RUN_IDS
-          declare -A RERUNS
-          for branch in $BUILD_BRANCHES; do
-            branch_sha=""
-            for attempt in $(seq 1 30); do
-              branch_sha=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2>/dev/null || true)
-              if [ -n "$branch_sha" ]; then break; fi
-              echo "waiting for API to verify branch $branch attempt $attempt"
-              sleep 60
-            done
-            echo "build branch $branch sha=$branch_sha"
-            test "$branch_sha" = "$TARGET_SHA"
-            RERUNS[$branch]=0
-            RUN_IDS[$branch]="$(find_build_run "$branch")"
-            if [ -z "${RUN_IDS[$branch]}" ]; then
-              echo "Dispatching Build Kadr APK on $branch ($TARGET_SHA)"
-              gh workflow run build-apk.yml --ref "$branch" || true
-            else
-              echo "Existing build run for $branch: ${RUN_IDS[$branch]}"
-            fi
-          done
-          start=$(date +%s)
-          BUILD_RUN_ID=""
-          while true; do
-            elapsed=$(( $(date +%s) - start ))
-            for branch in $BUILD_BRANCHES; do
-              if [ -z "${RUN_IDS[$branch]:-}" ]; then
-                RUN_IDS[$branch]="$(find_build_run "$branch")"
-                if [ -z "${RUN_IDS[$branch]}" ]; then
-                  echo "build branch=$branch run=none elapsed=${elapsed}s; dispatching"
-                  gh workflow run build-apk.yml --ref "$branch" || true
-                  continue
-                fi
-              fi
-              run_id="${RUN_IDS[$branch]}"
-              status_line=$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq '[.status, (if (.conclusion // "") == "" then "-" else .conclusion end), .head_sha, .name] | @tsv' 2>/dev/null || true)
-              if [ -z "$status_line" ]; then
-                echo "build branch=$branch run=$run_id API transient/rate-limit elapsed=${elapsed}s; waiting"
-                sleep 60
-                continue
-              fi
-              IFS=$'\t' read -r status conclusion head_sha workflow_name <<< "$status_line"
-              echo "build branch=$branch run=$run_id status=$status conclusion=$conclusion head=$head_sha workflow=$workflow_name elapsed=${elapsed}s reruns=${RERUNS[$branch]}"
-              test "$workflow_name" = "Build Kadr APK"
-              test "$head_sha" = "$TARGET_SHA"
-              if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
-                BUILD_RUN_ID="$run_id"
-                break
-              fi
-              if [ "$status" = "completed" ]; then
-                RERUNS[$branch]=$(( ${RERUNS[$branch]} + 1 ))
-                if [ "${RERUNS[$branch]}" -le 40 ]; then
-                  echo "Re-running Build Kadr APK run $run_id on same commit $TARGET_SHA (branch $branch rerun ${RERUNS[$branch]})"
-                  gh run rerun "$run_id" || true
-                  sleep 10
-                fi
-              fi
-            done
-            if [ -n "$BUILD_RUN_ID" ]; then break; fi
-            if [ "$elapsed" -gt 14400 ]; then echo "Timed out waiting for a successful build"; exit 1; fi
-            sleep 60
-          done
-          echo "BUILD_RUN_ID=$BUILD_RUN_ID"
-          echo "Build run URL: https://github.com/$GH_REPO/actions/runs/$BUILD_RUN_ID"
-          for branch in $BUILD_BRANCHES; do
-            other_id="${RUN_IDS[$branch]:-}"
-            if [ -n "$other_id" ] && [ "$other_id" != "$BUILD_RUN_ID" ]; then
-              gh run cancel "$other_id" || true
-            fi
-          done
-          rm -rf artifact
-          mkdir -p artifact
-          gh run download "$BUILD_RUN_ID" -n kadr-app-release-apk -D artifact
-          apk=$(find artifact -type f -name 'kadr-app-release.apk' | head -n 1)
-          if [ -z "$apk" ]; then apk=$(find artifact -type f -name '*.apk' | head -n 1); fi
-          test -n "$apk"
-          cp "$apk" kadr-app-release.apk
-          ls -lh kadr-app-release.apk
-          stat -c 'APK size bytes: %s' kadr-app-release.apk
-          sha256sum kadr-app-release.apk
+          grep -Eq '^version:[[:space:]]*1\.0\.44(\+|$)' mobile-flutter/pubspec.yaml
+          git log -1 --oneline
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show tool versions
+        run: |
+          java -version
+          flutter --version
+
+      - name: Install dependencies
+        working-directory: mobile-flutter
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: mobile-flutter
+        run: flutter analyze --no-fatal-infos
+
+      - name: Generate brand icons
+        run: |
+          pip install Pillow
+          python3 tools/generate_brand_icons.py
+
+      - name: Build release APK
+        working-directory: mobile-flutter
+        run: flutter build apk --release
+
+      - name: Stage and verify APK
+        run: |
+          cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
           test "$(stat -c%s kadr-app-release.apk)" -gt 1000000
-          unzip -l kadr-app-release.apk | grep -E 'AndroidManifest\.xml|classes[0-9]*\.dex' | head -n 5
-          cat > notes.md <<'EOF'
-          ## ما الجديد في كادر 1.0.44
+          python3 -c "import zipfile; z=zipfile.ZipFile('kadr-app-release.apk'); names=z.namelist(); assert 'AndroidManifest.xml' in names; assert any(n.startswith('classes') and n.endswith('.dex') for n in names); print('APK entries:', len(names))"
+          ls -lh kadr-app-release.apk
+          sha256sum kadr-app-release.apk
 
-          - إضافة إيميل ترحيب يُرسل عند إنشاء حساب جديد في كادر، لاستقبال المستخدمين الجدد والتعريف بالمنصة.
-          - تجهيز إيميل الترحيب للتفعيل عبر SMTP.
-          - كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadr-app-release-apk
+          path: kadr-app-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
-          ## التثبيت
-
-          نزّل ملف `kadr-app-release.apk` المرفق وثبّته على جهاز Android.
-          EOF
-          cat notes.md
-          newer_count() {
-            gh api "repos/$GH_REPO/releases?per_page=100" --jq '[.[] | select((.tag_name | test("^v1\\.0\\.(4[5-9]|[5-9][0-9])$")) or (.tag_name | test("^v1\\.[1-9][0-9]*\\.")))] | length' 2>/dev/null || echo 0
-          }
-          verify_tag_sha() {
-            tag_json=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG")
-            tag_type=$(echo "$tag_json" | jq -r .object.type)
-            tag_sha=$(echo "$tag_json" | jq -r .object.sha)
+      - name: Publish GitHub Release v1.0.44 as Latest
+        run: |
+          printf '%s\n' '## ما الجديد في كادر 1.0.44' '' '- إضافة إيميل ترحيب يُرسل عند إنشاء حساب جديد في كادر، لاستقبال المستخدمين الجدد والتعريف بالمنصة.' '- تجهيز إيميل الترحيب للتفعيل عبر SMTP.' '- كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.' '' '## التثبيت' '' 'نزّل ملف `kadr-app-release.apk` المرفق وثبّته على جهاز Android.' > /tmp/kadr-1.0.44-notes.md
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.44" > /tmp/kadr-tag.json 2>/dev/null; then
+            tag_type="$(jq -r '.object.type' /tmp/kadr-tag.json)"
+            tag_sha="$(jq -r '.object.sha' /tmp/kadr-tag.json)"
             if [ "$tag_type" = "tag" ]; then
-              tag_sha=$(gh api "repos/$GH_REPO/git/tags/$tag_sha" --jq .object.sha)
+              tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_sha" --jq '.object.sha')"
             fi
-            echo "tag $TAG type=$tag_type sha=$tag_sha"
+            echo "Existing v1.0.44 tag target: $tag_sha"
             test "$tag_sha" = "$TARGET_SHA"
-          }
-          NEWER="$(newer_count)"
-          echo "newer releases=$NEWER"
-          if [ "$NEWER" -gt 0 ]; then LATEST_FLAG="--latest=false"; else LATEST_FLAG="--latest"; fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            verify_tag_sha
-            gh release upload "$TAG" kadr-app-release.apk --clobber
-            gh release edit "$TAG" --title 'كادر 1.0.44' --notes-file notes.md $LATEST_FLAG --draft=false --prerelease=false
-          elif gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            verify_tag_sha
-            gh release create "$TAG" kadr-app-release.apk --verify-tag --title 'كادر 1.0.44' --notes-file notes.md $LATEST_FLAG
-          else
-            gh release create "$TAG" kadr-app-release.apk --target "$TARGET_SHA" --title 'كادر 1.0.44' --notes-file notes.md $LATEST_FLAG
           fi
-          verify_tag_sha
-          gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '{tag_name, name, html_url, target_commitish, draft, prerelease, assets: [.assets[] | {name, size, browser_download_url, digest}]}'
-          asset_size=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '[.assets[] | select(.name == "kadr-app-release.apk") | .size] | first // 0')
-          echo "release asset size=$asset_size"
-          test "$asset_size" -gt 1000000
-          if [ "$NEWER" -gt 0 ]; then
-            echo "A newer release already exists; leaving Latest to it."
+          if gh release view v1.0.44 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload v1.0.44 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit v1.0.44 --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.44" --notes-file /tmp/kadr-1.0.44-notes.md --draft=false --prerelease=false --latest
           else
-            quiet=0
-            for i in $(seq 1 180); do
-              releases_json=$(gh api "repos/$GH_REPO/releases?per_page=100" 2>/dev/null || true)
-              if [ -z "$releases_json" ]; then
-                echo "latest-guard $i API transient/rate-limit; waiting"
-                sleep 60
-                continue
-              fi
-              newer=$(echo "$releases_json" | jq '[.[] | select((.tag_name | test("^v1\\.0\\.(4[5-9]|[5-9][0-9])$")) or (.tag_name | test("^v1\\.[1-9][0-9]*\\.")))] | length')
-              if [ "$newer" -gt 0 ]; then
-                echo "Newer release exists; leaving Latest to it."
-                break
-              fi
-              latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || echo none)
-              if [ "$latest" != "$TAG" ]; then
-                gh release edit "$TAG" --latest >/dev/null 2>&1 || true
-                latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || echo none)
-              fi
-              missing=$(echo "$releases_json" | jq '([.[].tag_name]) as $tags | [range(36;44) | "v1.0.\(.)" | select(. as $t | ($tags | index($t)) == null)] | length')
-              earlier_active=$(gh api "repos/$GH_REPO/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed") | select(((.name // "") | test("1\\.0\\.(2[0-9]|3[0-9]|4[0-3])([^0-9]|$)")) or ((.head_branch // "") | test("1\\.0\\.(2[0-9]|3[0-9]|4[0-3])([^0-9]|$)")))] | length' 2>/dev/null || echo 1)
-              echo "latest-guard $i latest=$latest missing_earlier_36_43=$missing earlier_active=$earlier_active quiet=$quiet"
-              if [ "$missing" -eq 0 ] && [ "$earlier_active" -eq 0 ] && [ "$latest" = "$TAG" ]; then
-                quiet=$((quiet + 1))
-              else
-                quiet=0
-              fi
-              if [ "$quiet" -ge 10 ]; then break; fi
-              sleep 60
+            gh release create v1.0.44 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "كادر 1.0.44" --notes-file /tmp/kadr-1.0.44-notes.md --latest
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')" = "v1.0.44"
+          local_size="$(stat -c%s kadr-app-release.apk)"
+          remote_size="$(gh release view v1.0.44 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "kadr-app-release.apk") | .size')"
+          echo "Local APK size: $local_size bytes"
+          echo "Release APK size: $remote_size bytes"
+          test "$local_size" = "$remote_size"
+          gh release view v1.0.44 --repo "$GITHUB_REPOSITORY" --json tagName,name,isDraft,isPrerelease,url,assets
+
+      - name: Clean temporary branches and workflow
+        if: success()
+        run: |
+          for branch in temp-build-kadr-1.0.44-2b36a93 temp-build-kadr-1.0.44-2b36a93-b temp-build-kadr-1.0.44-2b36a93-c temp-build-kadr-1.0.44-2b36a93-d; do
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow build-apk.yml --branch "$branch" --limit 20 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null | while read -r run_id; do
+              [ -n "$run_id" ] && gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY" || true
             done
-            newer="$(newer_count)"
-            if [ "$newer" -eq 0 ]; then
-              latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
-              if [ "$latest" != "$TAG" ]; then
-                gh release edit "$TAG" --latest
-                latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
-              fi
-              echo "final latest=$latest"
-              test "$latest" = "$TAG"
-            else
-              echo "Newer release exists at final check; leaving Latest to it."
-            fi
-          fi
-          gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '{tag_name, name, html_url, target_commitish, draft, prerelease, assets: [.assets[] | {name, size, browser_download_url, digest}]}'
-          for branch in $BUILD_BRANCHES; do
-            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" || true
-            echo "Temporary build branch deletion attempted: $branch"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" >/dev/null 2>&1 || true
           done
-          workflow_sha=$(gh api "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml?ref=main" --jq .sha) || true
-          gh api -X DELETE "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml" -f message='Remove temporary Kadr 1.0.44 release workflow' -f sha="$workflow_sha" -f branch=main --jq .commit.sha || true
-          echo "Temporary workflow file deletion attempted. Published $TAG from $TARGET_SHA via build run $BUILD_RUN_ID"
+          workflow_sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/publish-1.0.44-temp.yml?ref=main" --jq '.sha' 2>/dev/null || true)"
+          if [ -n "$workflow_sha" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/contents/.github/workflows/publish-1.0.44-temp.yml" -f message="ci: remove temporary Kadr 1.0.44 publish workflow" -f sha="$workflow_sha" -f branch="main" >/dev/null || true
+          fi
