@@ -26,9 +26,9 @@ jobs:
         run: |
           set -uo pipefail
           earlier_active() {
-            for st in in_progress queued; do
-              gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | [.id,.name,.head_branch,.display_title] | @tsv' 2>/dev/null || true
-            done | awk -F '\t' -v self="$GITHUB_RUN_ID" '
+            out=$(for st in in_progress queued; do gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | [.id,.name,.head_branch,.display_title] | @tsv' 2>/dev/null || true; done)
+            if [ -z "$out" ]; then echo 999; return; fi
+            printf '%s\n' "$out" | awk -F '\t' -v self="$GITHUB_RUN_ID" '
               $1==self {next}
               $2 ~ /[Pp]ublish|[Rr]elease/ && $2 ~ /1\.0\.([0-9]|[123][0-9]|40)([^0-9]|$)/ {c++; next}
               $2=="Build Kadr APK" && ($3 ~ /^(temp-build-kadr-1\.0\.([0-9]|[123][0-9]|40)-|v1\.0\.([0-9]|[123][0-9]|40)$)/ || $4 ~ /\(app 1\.0\.([0-9]|[123][0-9]|40)\)/) {c++}
@@ -36,7 +36,7 @@ jobs:
           }
           echo "Original Build Kadr APK run 52964624933 for $TARGET_SHA was cancelled; rerunning on same commit via parallel temp branches"
           for br in $BUILD_BRANCHES; do
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$br" --jq .commit.sha 2>/dev/null || echo unknown)
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$br" --jq .commit.sha 2>/dev/null | grep -E '^[0-9a-f]{40}$' || echo unknown)
             echo "$br at $sha"
             if [ "$sha" != unknown ] && [ "$sha" != "$TARGET_SHA" ]; then exit 1; fi
           done
@@ -44,13 +44,14 @@ jobs:
           for i in $(seq 1 240); do
             for br in $BUILD_BRANCHES; do
               row=$(gh run list --workflow build-apk.yml --branch "$br" --limit 30 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha==\"$TARGET_SHA\")] | if length==0 then \"\" else ((map(select(.conclusion==\"success\")) | first) // first | [.databaseId,.status,(.conclusion // \"\")] | @tsv) end" 2>/dev/null || true)
+              case "$row" in *$'\t'*) ;; *) row="" ;; esac
               id=""; st=""; concl=""
               if [ -n "$row" ]; then IFS=$(printf '\t') read -r id st concl <<< "$row"; fi
               echo "check $i $br run=${id:-none} status=${st:-none} conclusion=${concl:-none}"
               if [ "$st" = completed ] && [ "$concl" = success ]; then BUILD_ID="$id"; break; fi
               if [ -z "$id" ] || [ "$st" = completed ]; then
                 echo "dispatching Build Kadr APK on $br ($TARGET_SHA)"
-                gh workflow run build-apk.yml --ref "$br" 2>/dev/null || echo "dispatch deferred (rate limit?)"
+                gh workflow run build-apk.yml --ref "$br" >/dev/null 2>&1 || echo "dispatch deferred (rate limit?)"
               fi
             done
             if [ -n "$BUILD_ID" ]; then break; fi
@@ -94,14 +95,14 @@ jobs:
           done
           for i in $(seq 1 60); do
             gh release edit "$TAG" --latest >/dev/null 2>&1 || true
-            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || echo none)
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null | grep -E '^v[0-9.]+$' || echo none)
             n=$(earlier_active)
             echo "latest guard $i: latest=$latest earlier_active=$n"
             if [ "$latest" = "$TAG" ] && [ "$n" = 0 ] && [ "$i" -ge 12 ]; then break; fi
             sleep 30
           done
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null | grep -E '^v[0-9.]+$' || echo none)
           echo "final latest: $latest"
           test "$latest" = "$TAG" || exit 1
-          for br in $BUILD_BRANCHES; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$br" 2>/dev/null || true; done
+          for br in $BUILD_BRANCHES; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$br" >/dev/null 2>&1 || true; done
           gh release view "$TAG" --json tagName,name,isLatest,isDraft,isPrerelease,url,assets,targetCommitish
