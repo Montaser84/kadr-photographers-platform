@@ -18,7 +18,11 @@ import hmac
 import os
 import re
 import secrets
+import smtplib
 import sqlite3
+import threading
+from email.message import EmailMessage
+from email.utils import formataddr
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 try:
@@ -1886,6 +1890,104 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
     return data
 
 
+
+# ---------------------------------------------------------------------------
+# Welcome email on registration.
+# Sending is ready but stays OFF until SMTP settings are provided through
+# server-only environment variables (never in code/chat):
+#   KADR_SMTP_HOST, KADR_SMTP_PORT (default 587), KADR_SMTP_USER,
+#   KADR_SMTP_PASSWORD, KADR_SMTP_FROM (default: KADR_SMTP_USER),
+#   KADR_SMTP_FROM_NAME (default: كادر), KADR_SMTP_TLS (default 1;
+#   set 0 only for a plain local relay), KADR_WELCOME_EMAIL (set 0 to
+#   disable even when SMTP is configured).
+# Registration never fails because of email: sending runs in a background
+# thread and every error is swallowed after logging to stderr.
+# ---------------------------------------------------------------------------
+def welcome_email_configured() -> bool:
+    if os.environ.get("KADR_WELCOME_EMAIL", "1").strip() == "0":
+        return False
+    return bool(
+        os.environ.get("KADR_SMTP_HOST", "").strip()
+        and os.environ.get("KADR_SMTP_USER", "").strip()
+        and os.environ.get("KADR_SMTP_PASSWORD", "")
+    )
+
+
+def build_welcome_email(name: str, email: str, role: str) -> EmailMessage:
+    site_url = os.environ.get("KADR_SITE_URL", "https://kadrplatform.pythonanywhere.com").rstrip("/")
+    from_addr = os.environ.get("KADR_SMTP_FROM", "").strip() or os.environ.get("KADR_SMTP_USER", "").strip()
+    from_name = os.environ.get("KADR_SMTP_FROM_NAME", "").strip() or "كادر"
+    safe_name = (name or "").strip() or "صديقنا"
+    if role == "photographer":
+        intro = "حسابك كمصور بقى جاهز على كادر. كمّل بروفايلك: صورة شخصية، تخصصاتك، منطقتك، باقاتك وأسعارك، وصور من شغلك، عشان العملاء يلاقوك ويحجزوا معاك من غير أي رسوم."
+        cta = "افتح «أعمالي» وكمّل بروفايلك من هنا:"
+    else:
+        intro = "حسابك بقى جاهز على كادر. تقدر تدوّر على مصورين قريبين منك، تقارن الأسعار والباقات والتقييمات، وتحجز موعدك أونلاين من غير أي رسوم."
+        cta = "ابدأ واكتشف مصورك من هنا:"
+    msg = EmailMessage()
+    msg["Subject"] = "أهلًا بيك في كادر 🎉"
+    msg["From"] = formataddr((from_name, from_addr))
+    msg["To"] = email
+    text = (
+        f"أهلًا {safe_name}،\n\n"
+        f"نورت كادر! {intro}\n\n"
+        f"{cta}\n{site_url}/\n\n"
+        "لو احتجت أي مساعدة، فريق الدعم الفني موجود جوه الموقع والتطبيق.\n\n"
+        "— فريق كادر\n"
+        "كادر — منصة المصورين، من غير رسوم.\n"
+    )
+    msg.set_content(text)
+    esc_name = html_lib.escape(safe_name)
+    esc_intro = html_lib.escape(intro)
+    esc_cta = html_lib.escape(cta)
+    html = f"""<!doctype html>
+<html lang="ar" dir="rtl"><body style="margin:0;background:#141312;font-family:Tahoma,Arial,sans-serif;color:#f3ead9">
+<div style="max-width:560px;margin:0 auto;padding:32px 20px">
+<div style="background:#1d1b18;border:1px solid #3a332a;border-radius:18px;padding:28px">
+<h1 style="margin:0 0 6px;font-size:26px;color:#e8b25c">أهلًا بيك في كادر 🎉</h1>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.9">أهلًا {esc_name}، نورت كادر!</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.9;color:#d8cbb2">{esc_intro}</p>
+<p style="margin:0 0 18px;font-size:15px">{esc_cta}</p>
+<a href="{site_url}/" style="display:inline-block;background:#c98a2d;color:#141312;font-weight:bold;text-decoration:none;padding:12px 26px;border-radius:999px">افتح كادر</a>
+<p style="margin:22px 0 0;font-size:13px;line-height:1.8;color:#a99c84">لو احتجت أي مساعدة، فريق الدعم الفني موجود جوه الموقع والتطبيق.<br>— فريق كادر، منصة المصورين من غير رسوم.</p>
+</div></div></body></html>"""
+    msg.add_alternative(html, subtype="html")
+    return msg
+
+
+def send_welcome_email(name: str, email: str, role: str) -> bool:
+    """Send the welcome email; returns True only when actually sent."""
+    if not welcome_email_configured():
+        return False
+    host = os.environ.get("KADR_SMTP_HOST", "").strip()
+    try:
+        port = int(os.environ.get("KADR_SMTP_PORT", "587").strip() or "587")
+    except ValueError:
+        port = 587
+    user = os.environ.get("KADR_SMTP_USER", "").strip()
+    password = os.environ.get("KADR_SMTP_PASSWORD", "")
+    use_tls = os.environ.get("KADR_SMTP_TLS", "1").strip() != "0"
+    try:
+        msg = build_welcome_email(name, email, role)
+        with smtplib.SMTP(host, port, timeout=20) as smtp:
+            if use_tls:
+                smtp.starttls()
+            smtp.login(user, password)
+            smtp.send_message(msg)
+        return True
+    except Exception as exc:  # never break registration because of email
+        print(f"[kadr] welcome email to {email} failed: {exc}", flush=True)
+        return False
+
+
+def queue_welcome_email(name: str, email: str, role: str) -> None:
+    if not welcome_email_configured():
+        return
+    threading.Thread(
+        target=send_welcome_email, args=(name, email, role), daemon=True
+    ).start()
+
+
 @app.post("/api/auth/register")
 def register(req: RegisterReq):
     email = req.email.strip().lower()
@@ -2001,6 +2103,7 @@ def register(req: RegisterReq):
 
         if photographer_id:
             notify_saved_alerts(conn, photographer_id)
+        queue_welcome_email(req.name.strip(), email, role)
         token = create_session(conn, user_id)
         return {
             "token": token,

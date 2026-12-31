@@ -2294,3 +2294,45 @@ def test_visitors_square_updates_live_without_refresh():
     assert "_refreshVisitorsLive" in dart
     assert "Timer.periodic(const Duration(seconds: 10)" in dart
     assert "/api/admin/visitors" in dart
+
+
+def test_welcome_email_on_registration(monkeypatch):
+    # Not configured by default: registration works and nothing is sent.
+    for var in ("KADR_SMTP_HOST", "KADR_SMTP_USER", "KADR_SMTP_PASSWORD"):
+        monkeypatch.delenv(var, raising=False)
+    assert server.welcome_email_configured() is False
+    assert server.send_welcome_email("زائر", "nobody@example.com", "client") is False
+
+    # Message content: Arabic welcome, name, role-specific text, site link.
+    monkeypatch.setenv("KADR_SMTP_USER", "hello@kadr.example")
+    msg = server.build_welcome_email("سارة", "sara@example.com", "photographer")
+    assert msg["To"] == "sara@example.com"
+    assert "كادر" in msg["Subject"]
+    body = msg.get_body(("plain",)).get_content()
+    assert "سارة" in body and "مصور" in body
+    assert "kadrplatform.pythonanywhere.com" in body
+    html = msg.get_body(("html",)).get_content()
+    assert 'dir="rtl"' in html and "أهلًا بيك في كادر" in html
+
+    # Registration queues exactly one welcome email for the new account.
+    queued = []
+    monkeypatch.setattr(
+        server, "queue_welcome_email",
+        lambda name, email, role: queued.append((name, email, role)),
+    )
+    res = client.post("/api/auth/register", json={
+        "name": "عميل ترحيب", "email": "welcome-client@example.com",
+        "password": "secret123", "role": "client", "phone": "01001234567",
+        "country": "EG",
+    })
+    assert res.status_code == 200, res.text
+    assert queued == [("عميل ترحيب", "welcome-client@example.com", "client")]
+
+    # SMTP failure never breaks sending/registration flow.
+    monkeypatch.setenv("KADR_SMTP_HOST", "127.0.0.1")
+    monkeypatch.setenv("KADR_SMTP_PORT", "9")
+    monkeypatch.setenv("KADR_SMTP_PASSWORD", "x")
+    assert server.welcome_email_configured() is True
+    assert server.send_welcome_email("سارة", "sara@example.com", "client") is False
+    monkeypatch.setenv("KADR_WELCOME_EMAIL", "0")
+    assert server.welcome_email_configured() is False
