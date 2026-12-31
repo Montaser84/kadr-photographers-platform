@@ -181,6 +181,10 @@
     "عرض مبدئي": "Showcase profile",
     "حفظ": "Save",
     "مشاركة": "Share",
+    "الباركود": "QR code",
+    "باركود البروفايل": "Profile QR code",
+    "امسح الباركود بكاميرا الموبايل وهيفتح بروفايل المصور على كادر على طول.": "Scan the QR code with your phone camera and it opens the photographer's Kadr profile right away.",
+    "تنزيل الباركود": "Download QR code",
     "تم نسخ رابط البروفايل": "Profile link copied",
     "محفوظ": "Saved",
     "الأسعار تبدأ من": "Prices start from",
@@ -741,6 +745,7 @@
     clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
     camera: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
     share: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>`,
+    qr: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h3v3h-3z"/></svg>`,
     cooperative: `<svg class="cooperative-icon" width="16" height="16" viewBox="0 0 24 24" fill="#f5c518" aria-label="علامة صفرا"><path d="M12 2 14.8 4.2l3.5-.1 1 3.4 2.9 2-1.1 3.3 1.1 3.3-2.9 2-1 3.4-3.5-.1L12 22l-2.8-2.2-3.5.1-1-3.4-2.9-2L2.9 11.2 1.8 7.9l2.9-2 1-3.4 3.5.1L12 2Zm-1.1 13.7 5.2-5.2-1.4-1.4-3.8 3.8-1.9-1.9-1.4 1.4 3.3 3.3Z"/></svg>`
   };
   // Yellow cooperative badge: visitors and photographers alike earn it
@@ -1609,6 +1614,7 @@
           <button type="button" class="btn btn-outline btn-sm" id="back-btn">${ICONS.back}<span>رجوع للمصورين</span></button>
           <span style="display:inline-flex; gap:8px;">
             <button type="button" class="btn btn-outline btn-sm" data-share-profile="${esc(p.id)}" data-share-name="${esc(p.name)}" aria-label="مشاركة">${ICONS.share}<span>مشاركة</span></button>
+            <button type="button" class="btn btn-outline btn-sm" data-qr-profile="${esc(p.id)}" data-qr-name="${esc(p.name)}" aria-label="الباركود">${ICONS.qr}<span>الباركود</span></button>
             <button type="button" class="btn btn-outline btn-sm" data-toggle-fav="${esc(p.id)}">${ICONS.heart(faved)}<span>${faved ? "محفوظ" : "حفظ"}</span></button>
           </span>
         </div>
@@ -2904,6 +2910,18 @@
         try { await navigator.clipboard.writeText(url); toast("تم نسخ رابط البروفايل"); }
         catch { toast(url); }
       }
+    }));
+    document.querySelectorAll("[data-qr-profile]").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const qrUrl = `/api/photographers/${encodeURIComponent(btn.dataset.qrProfile)}/qr.svg`;
+      document.getElementById("qr-profile-name").textContent = btn.dataset.qrName || "";
+      const img = document.getElementById("qr-profile-img");
+      img.src = qrUrl;
+      img.alt = currentLang() === "en" ? `QR code for ${btn.dataset.qrName}` : `باركود بروفايل ${btn.dataset.qrName}`;
+      const dl = document.getElementById("qr-download-btn");
+      dl.href = qrUrl;
+      dl.setAttribute("download", `kadr-qr-${btn.dataset.qrProfile}.svg`);
+      openModal("qr-modal");
     }));
     document.querySelectorAll("[data-chat-profile]").forEach((btn) => btn.addEventListener("click", (e) => {
       e.stopPropagation();

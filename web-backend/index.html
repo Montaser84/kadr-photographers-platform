@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=27" />
+  <link rel="stylesheet" href="./style.css?v=28" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -445,6 +445,20 @@
     </div>
   </div>
 
+  <!-- Photographer QR Code Modal -->
+  <div class="modal-backdrop" id="qr-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" style="text-align:center;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="qr-modal-title">باركود البروفايل</h2>
+        <button type="button" class="icon-btn" data-close-modal="qr-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <p id="qr-profile-name" style="font-weight:800; margin:0 0 10px;"></p>
+      <img id="qr-profile-img" src="" alt="باركود البروفايل" width="260" height="260" style="background:#fff; border-radius:14px; padding:10px; max-width:100%; height:auto;" />
+      <p style="font-size:0.88rem; color:var(--text-secondary);">امسح الباركود بكاميرا الموبايل وهيفتح بروفايل المصور على كادر على طول.</p>
+      <a id="qr-download-btn" class="btn btn-accent" href="#" download="kadr-qr.svg">تنزيل الباركود</a>
+    </div>
+  </div>
+
   <!-- Lightbox -->
   <div class="lightbox" id="lightbox" hidden>
     <div class="lightbox-bar">
@@ -463,6 +477,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=27"></script>
+  <script src="./app.js?v=28"></script>
 </body>
 </html>

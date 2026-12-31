@@ -699,8 +699,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=26"' in index
-    assert 'src="./app.js?v=26"' in index
+    assert 'href="./style.css?v=28"' in index
+    assert 'src="./app.js?v=28"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1075,9 +1075,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v27"' in sw
-    assert '"./style.css?v=26"' in sw
-    assert '"./app.js?v=26"' in sw
+    assert 'CACHE_NAME = "kadr-v28"' in sw
+    assert '"./style.css?v=28"' in sw
+    assert '"./app.js?v=28"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2547,7 +2547,7 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
     assert "welcome-channel-modal" in app_js
     assert "body: { channel }" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v27"' in sw
+    assert 'CACHE_NAME = "kadr-v28"' in sw
 
 
 
@@ -2583,8 +2583,8 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v27"' in sw
-    assert '"./app.js?v=26"' in sw
+    assert 'CACHE_NAME = "kadr-v28"' in sw
+    assert '"./app.js?v=28"' in sw
 
 
 def test_new_photographer_alert_saved_on_total_accounts_square():
@@ -2615,8 +2615,8 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v27"' in sw
-    assert '"./app.js?v=26"' in sw
+    assert 'CACHE_NAME = "kadr-v28"' in sw
+    assert '"./app.js?v=28"' in sw
 
 
 def test_support_compose_text_clear_in_light_and_dark():
@@ -2638,5 +2638,52 @@ def test_support_compose_text_clear_in_light_and_dark():
     assert css.count("--text:") == 2
     # Cache bumped so returning visitors get the clearer box.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v27"' in sw
-    assert '"./style.css?v=26"' in sw
+    assert 'CACHE_NAME = "kadr-v28"' in sw
+    assert '"./style.css?v=28"' in sw
+
+
+def test_photographer_qr_code_auto_generated_and_profile_button():
+    # Owner 2026-12-31: every photographer gets a QR code (باركود) that
+    # scanning opens their profile; generated automatically when the
+    # account is created, shown from a button on the profile.
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "مصور الباركود",
+            "email": "qr-photographer@example.com",
+            "password": "secret123",
+            "role": "photographer",
+            "phone": "01098765432",
+            "national_id": "29001011234999",
+            "specialty": "weddings",
+            "city": "القاهرة",
+        },
+    )
+    assert res.status_code == 200, res.text
+    photographer_id = res.json()["user"]["photographer_id"]
+    assert photographer_id
+
+    # The QR exists immediately after account creation, no setup step.
+    profile = client.get(f"/api/photographers/{photographer_id}").json()["photographer"]
+    assert profile["qr_url"] == f"/api/photographers/{photographer_id}/qr.svg"
+    qr = client.get(profile["qr_url"])
+    assert qr.status_code == 200
+    assert qr.headers["content-type"].startswith("image/svg+xml")
+    assert b"<svg" in qr.content
+
+    # Existing photographers have one too; unknown ids 404.
+    assert client.get("/api/photographers/youssef-mansoury/qr.svg").status_code == 200
+    assert client.get("/api/photographers/no-such-id/qr.svg").status_code == 404
+
+    # Profile button + modal on the website; cache bumped.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert "data-qr-profile" in app_js and "الباركود" in app_js
+    assert "/qr.svg" in app_js and 'openModal("qr-modal")' in app_js
+    index = (root / "index.html").read_text(encoding="utf-8")
+    assert 'id="qr-modal"' in index and 'id="qr-profile-img"' in index
+    assert "تنزيل الباركود" in index
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v28"' in sw
+    assert '"./app.js?v=28"' in sw

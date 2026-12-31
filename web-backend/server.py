@@ -1525,6 +1525,9 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "gear": [g.strip() for g in (row["gear"] or "").split(",") if g.strip()],
         "cover": row["cover_url"],
         "avatar_url": (row["avatar_url"] or "") if "avatar_url" in row.keys() else "",
+        # QR code is generated automatically from the profile link, so
+        # every photographer (new or existing) has one from day one.
+        "qr_url": f"/api/photographers/{pid}/qr.svg",
         # No reviews yet (e.g. showcase profiles) must not read as 5.0.
         "rating": round(float(rev_stats["avg_r"]), 1) if rev_stats["cnt"] else 0,
         "review_count": int(rev_stats["cnt"]),
@@ -4452,6 +4455,33 @@ def _real_photographers(conn):
 
 def _photographer_url(pid: str) -> str:
     return f"{SITE_URL}/photographer/{pid}"
+
+
+@app.get("/api/photographers/{photographer_id}/qr.svg")
+def photographer_qr_code(photographer_id: str):
+    """QR code (باركود) for a photographer profile.
+
+    Generated automatically from the profile deep link, so it exists
+    the moment the account/profile is created — and for every existing
+    photographer too, with nothing stored. Scanning it opens the
+    photographer's profile on Kadr directly.
+    """
+    with get_db() as conn:
+        row = conn.execute(
+            f"SELECT id FROM photographers WHERE id = ? AND archived_at IS NULL "
+            f"AND COALESCE(is_published, 1) = 1 AND {STAFF_LINKED_PROFILE_SQL}",
+            (photographer_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="المصور غير موجود")
+    import io
+    import segno
+    profile_url = f"{SITE_URL}/?photographer={photographer_id}"
+    buf = io.BytesIO()
+    segno.make_qr(profile_url, error="m").save(
+        buf, kind="svg", scale=8, border=2, dark="#181816", light="#ffffff")
+    return Response(buf.getvalue(), media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/googlea9c2ce7afdb6e9ab.html")
