@@ -19,41 +19,68 @@ jobs:
       BUILD_RUN_ID: '52962334944'
       TARGET_SHA: '9c72f5161f47b3756a9f5257240b319cc6d88190'
       TAG: 'v1.0.37'
+      TEMP_BRANCH: 'temp-build-kadr-1.0.37-9c72f51'
     steps:
       - uses: actions/checkout@v4
-      - name: Wait for Build Kadr APK success and publish release
+      - name: Build Kadr APK on target commit and publish release
         shell: bash
         run: |
           set -euo pipefail
-          for i in $(seq 1 270); do
-            build_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // "none"), .head_sha, .name] | @tsv') || { echo "build api retry $i"; sleep 20; continue; }
-            read -r status conclusion head_sha workflow_name <<< "$build_info"
-            echo "attempt $i build status=$status conclusion=$conclusion sha=$head_sha name=$workflow_name"
-            test "$workflow_name" = "Build Kadr APK"
-            test "$head_sha" = "$TARGET_SHA"
-            if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
-              break
+          build_run_id=""
+          orig_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // "none"), .head_sha, .name] | @tsv' || echo "none none none none")
+          read -r orig_status orig_conclusion orig_sha orig_name <<< "$orig_info"
+          echo "original build run $BUILD_RUN_ID status=$orig_status conclusion=$orig_conclusion sha=$orig_sha name=$orig_name"
+          if [ "$orig_status" = "completed" ] && [ "$orig_conclusion" = "success" ] && [ "$orig_sha" = "$TARGET_SHA" ]; then
+            build_run_id="$BUILD_RUN_ID"
+          fi
+          if [ -z "$build_run_id" ]; then
+            existing=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.name == "Build Kadr APK" and .head_branch == env.TEMP_BRANCH and .head_sha == env.TARGET_SHA and .status == "completed" and .conclusion == "success")] | sort_by(.id) | last | .id // empty' || true)
+            if [ -n "$existing" ]; then
+              echo "existing successful temp-branch build run $existing"
+              build_run_id="$existing"
             fi
-            if [ "$status" = "completed" ]; then
-              delay=$((RANDOM % 25))
-              echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA after ${delay}s"
-              sleep "$delay"
-              gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/rerun" || true
+          fi
+          if [ -z "$build_run_id" ]; then
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${TEMP_BRANCH}" >/dev/null 2>&1; then
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/${TEMP_BRANCH}" -f sha="$TARGET_SHA" -F force=true >/dev/null
+            else
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${TEMP_BRANCH}" -f sha="$TARGET_SHA" >/dev/null
             fi
-            if [ "$i" -eq 270 ]; then
-              echo "Build did not succeed in time" >&2
-              exit 1
-            fi
-            sleep 20
-          done
+            branch_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${TEMP_BRANCH}" --jq '.object.sha')
+            echo "temp branch $TEMP_BRANCH sha=$branch_sha target=$TARGET_SHA"
+            test "$branch_sha" = "$TARGET_SHA"
+            for dispatch_attempt in $(seq 1 10); do
+              prev_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.name == "Build Kadr APK" and .head_branch == env.TEMP_BRANCH)] | sort_by(.id) | last | .id // 0')
+              echo "dispatch attempt $dispatch_attempt prev_build_run=$prev_id"
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/build-apk.yml/dispatches" -f ref="$TEMP_BRANCH"
+              for i in $(seq 1 90); do
+                info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.name == "Build Kadr APK" and .head_branch == env.TEMP_BRANCH and .head_sha == env.TARGET_SHA)] | sort_by(.id) | last | if . == null then [0, "none", "none"] else [.id, .status, (.conclusion // "none")] end | @tsv' || echo "0 none none")
+                read -r run_id status conclusion <<< "$info"
+                echo "dispatch $dispatch_attempt poll $i build run=$run_id status=$status conclusion=$conclusion"
+                if [ "$run_id" -gt "$prev_id" ] && [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
+                  build_run_id="$run_id"
+                  break 2
+                fi
+                if [ "$run_id" -gt "$prev_id" ] && [ "$status" = "completed" ]; then
+                  echo "temp-branch build ended conclusion=$conclusion, will dispatch again"
+                  break
+                fi
+                sleep 20
+              done
+              sleep 10
+            done
+          fi
+          test -n "$build_run_id"
+          echo "using successful Build Kadr APK run $build_run_id for $TARGET_SHA"
           rm -rf artifact
           mkdir -p artifact
-          gh run download "$BUILD_RUN_ID" --name kadr-app-release-apk --dir artifact
+          gh run download "$build_run_id" --name kadr-app-release-apk --dir artifact
           apk=$(find artifact -type f -name '*.apk' | head -n 1)
           test -n "$apk"
           cp "$apk" kadr-app-release.apk
           ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${TEMP_BRANCH}" || true
           cat > notes.md <<'EOF'
           ## ما الجديد في كادر 1.0.37
 
