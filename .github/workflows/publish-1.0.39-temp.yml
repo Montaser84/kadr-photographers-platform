@@ -34,7 +34,7 @@ jobs:
           read -r orig_status orig_conclusion orig_head <<<"$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ORIGINAL_BUILD_RUN_ID}" --jq '[.status, (.conclusion // "null"), .head_sha] | @tsv')"
           echo "original_build status=$orig_status conclusion=$orig_conclusion head=$orig_head"
           test "$orig_head" = "$TARGET_SHA"
-          echo "Original main build was cancelled by the shared main concurrency group, and the same-commit temporary-branch Build Kadr APK run failed in lintVitalAnalyzeRelease with NoSuchMethodError List.removeLast under JDK 17. Building the same commit below with JDK 21."
+          echo "Original main build was cancelled by the shared main concurrency group, and the same-commit temporary-branch Build Kadr APK run failed in lintVitalAnalyzeRelease with NoSuchMethodError List.removeLast under JDK 17. Building the same commit below with JDK 21 and the original brand-icon generation step."
 
       - name: Checkout target commit 86805f8
         uses: actions/checkout@v4
@@ -60,10 +60,12 @@ jobs:
           git rev-parse HEAD
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           grep -n '^version:' mobile-flutter/pubspec.yaml
+          pip install Pillow
+          python3 tools/generate_brand_icons.py
           cd mobile-flutter
           flutter --version
           flutter pub get
-          flutter analyze || true
+          flutter analyze --no-fatal-infos || true
           flutter build apk --release
           ls -lh build/app/outputs/flutter-apk/app-release.apk
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/kadr-app-release.apk"
