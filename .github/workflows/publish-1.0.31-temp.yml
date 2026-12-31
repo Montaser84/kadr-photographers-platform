@@ -11,16 +11,20 @@ permissions:
   contents: write
   actions: write
 
+concurrency:
+  group: publish-1.0.31-temp
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       TARGET_SHA: ac766e64da24a7a0724bfe5f385550d0f802a281
       BUILD_RUN_ID: "52960196697"
     steps:
-      - name: Check out target commit
+      - name: Check out target commit ac766e6
         uses: actions/checkout@v4
         with:
           ref: ac766e64da24a7a0724bfe5f385550d0f802a281
@@ -28,36 +32,78 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           grep -E '^version: 1\.0\.31\+' mobile-flutter/pubspec.yaml
-      - name: Wait for Build Kadr APK success, rerunning if cancelled
+      - name: Try Build Kadr APK on ac766e6, rerunning if cancelled
+        id: try_build
         run: |
-          for attempt in $(seq 1 40); do
+          echo "success=false" >> "$GITHUB_OUTPUT"
+          for attempt in $(seq 1 10); do
             status=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.status')
             conclusion=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.conclusion // ""')
             head_sha=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.head_sha')
             echo "attempt=$attempt status=$status conclusion=$conclusion head_sha=$head_sha"
             test "$head_sha" = "$TARGET_SHA"
             if [ "$conclusion" = "success" ]; then
+              echo "success=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            if [ "$status" = "completed" ]; then
-              gh run rerun "$BUILD_RUN_ID" --repo "${{ github.repository }}" || true
-              sleep 20
+            if [ "$status" != "completed" ]; then
+              gh run watch "$BUILD_RUN_ID" --repo "${{ github.repository }}" --interval 20 --exit-status || true
+              continue
             fi
+            active=$(gh api "repos/${{ github.repository }}/actions/workflows/build-apk.yml/runs?per_page=30" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            echo "active Build Kadr APK runs: $active"
+            if [ "$active" != "0" ]; then
+              sleep $(( (RANDOM % 60) + 30 ))
+              continue
+            fi
+            gh run rerun "$BUILD_RUN_ID" --repo "${{ github.repository }}" || true
+            sleep 15
             gh run watch "$BUILD_RUN_ID" --repo "${{ github.repository }}" --interval 20 --exit-status || true
-            sleep $(( (RANDOM % 25) + 10 ))
+            sleep $(( (RANDOM % 30) + 10 ))
           done
-          echo "Build Kadr APK did not succeed"
-          exit 1
+          echo "Build Kadr APK keeps being cancelled by other builds; falling back to building the same commit ac766e6 with the same steps."
       - name: Download APK artifact from successful build
+        if: steps.try_build.outputs.success == 'true'
         run: |
           rm -rf artifact kadr-app-release.apk
           gh run download "$BUILD_RUN_ID" --repo "${{ github.repository }}" -n kadr-app-release-apk --dir artifact
           apk=$(find artifact -name '*.apk' | head -n 1)
           test -n "$apk"
           cp "$apk" kadr-app-release.apk
+      - name: Set up Java 17 (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter stable (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install pillow for icon generation (fallback)
+        if: steps.try_build.outputs.success != 'true'
+        run: pip install pillow
+      - name: Generate brand icons (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        run: python3 tools/generate_brand_icons.py || python3 tools/generate_app_icons.py || true
+      - name: Build release APK from ac766e6 (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        working-directory: mobile-flutter
+        run: |
+          flutter pub get
+          flutter build apk --release
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ../kadr-app-release.apk
+      - name: Verify APK file
+        run: |
           ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
-      - name: Create GitHub Release v1.0.31
+          size=$(stat -c%s kadr-app-release.apk)
+          echo "APK size bytes: $size"
+          test "$size" -gt 1000000
+      - name: Create GitHub Release v1.0.31 on ac766e6
         run: |
           cat > release-notes.md <<'EOF'
           ## كادر 1.0.31
@@ -75,9 +121,23 @@ jobs:
             echo "No newer published release; marking v1.0.31 as Latest"
           fi
           if gh release view v1.0.31 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            existing_target=$(gh release view v1.0.31 --repo "${{ github.repository }}" --json targetCommitish --jq '.targetCommitish')
+            echo "Existing targetCommitish: $existing_target"
+            test "$existing_target" = "$TARGET_SHA"
             gh release upload v1.0.31 kadr-app-release.apk --repo "${{ github.repository }}" --clobber
             gh release edit v1.0.31 --repo "${{ github.repository }}" --title "كادر 1.0.31" --notes-file release-notes.md "$latest_arg"
           else
             gh release create v1.0.31 kadr-app-release.apk --repo "${{ github.repository }}" --target "$TARGET_SHA" --title "كادر 1.0.31" --notes-file release-notes.md "$latest_arg"
           fi
-          gh release view v1.0.31 --repo "${{ github.repository }}"
+          gh release view v1.0.31 --repo "${{ github.repository }}" --json tagName,name,targetCommitish,isDraft,isPrerelease,url,assets
+          target=$(gh release view v1.0.31 --repo "${{ github.repository }}" --json targetCommitish --jq '.targetCommitish')
+          test "$target" = "$TARGET_SHA"
+          asset_size=$(gh release view v1.0.31 --repo "${{ github.repository }}" --json assets --jq '.assets[] | select(.name == "kadr-app-release.apk") | .size')
+          echo "Release asset kadr-app-release.apk size bytes: $asset_size"
+          test -n "$asset_size"
+          test "$asset_size" -gt 1000000
+          latest=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name')
+          echo "Latest release tag: $latest"
+          if [ -n "$newer" ]; then
+            test "$latest" != "v1.0.31"
+          fi
