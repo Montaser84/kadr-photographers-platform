@@ -37,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           success=false
-          for i in 1 2 3 4 5; do
+          for i in 1 2; do
             conclusion=$(gh run view 52959045732 --repo "${{ github.repository }}" --json conclusion --jq .conclusion)
             echo "Before attempt $i conclusion=$conclusion"
             if [ "$conclusion" = "success" ]; then success=true; break; fi
@@ -99,6 +99,12 @@ jobs:
           cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
           ls -lh kadr-app-release.apk
 
+      - name: Upload APK artifact backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadr-1.0.28-apk
+          path: kadr-app-release.apk
+
       - name: Create GitHub Release v1.0.28 as Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -117,10 +123,18 @@ jobs:
 
           كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
           EOF
-          if gh release view v1.0.28 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --clobber
-            gh release edit v1.0.28 --repo "${{ github.repository }}" --title "كادر 1.0.28" --notes-file notes.md --latest
-          else
-            gh release create v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --target d2e281fa887c1f8e3d08cd24fc43ac04c46fd0d0 --title "كادر 1.0.28" --notes-file notes.md --latest
-          fi
+          gh api "repos/${{ github.repository }}" --jq '.full_name, .permissions' || true
+          published=false
+          for attempt in 1 2 3; do
+            echo "Publish attempt $attempt"
+            if gh release view v1.0.28 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+              gh release upload v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --clobber && gh release edit v1.0.28 --repo "${{ github.repository }}" --title "كادر 1.0.28" --notes-file notes.md --latest && published=true && break
+            else
+              gh release create v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --target d2e281fa887c1f8e3d08cd24fc43ac04c46fd0d0 --title "كادر 1.0.28" --notes-file notes.md --latest && published=true && break
+            fi
+            echo "Publish attempt $attempt failed"
+            gh api -i "repos/${{ github.repository }}/releases/tags/v1.0.28" 2>&1 | head -20 || true
+            sleep 60
+          done
+          test "$published" = "true"
           gh release view v1.0.28 --repo "${{ github.repository }}"
