@@ -37,19 +37,25 @@ jobs:
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           grep -q '^version: 1.0.44' mobile-flutter/pubspec.yaml
           echo "repo=$GH_REPO target=$TARGET_SHA tag=$TAG branches=$BUILD_BRANCHES"
-          echo "Original main Build Kadr APK run 52965419278 was cancelled; rerunning Build Kadr APK on the same commit via isolated temporary branches in parallel (lint crash is intermittent) to avoid main concurrency cancelling other builds."
+          echo "Original main Build Kadr APK run 52965419278 was cancelled; rerunning Build Kadr APK on the same commit via isolated temporary branches in parallel (lint crash is intermittent). Polling slowly and tolerating API rate limits."
           find_build_run() {
             local branch="$1"
-            gh api "repos/$GH_REPO/actions/workflows/build-apk.yml/runs?branch=$branch&per_page=20" --jq "[.workflow_runs[] | select(.head_sha == \"$TARGET_SHA\")] | sort_by(.created_at) | last | .id // empty"
+            gh api "repos/$GH_REPO/actions/workflows/build-apk.yml/runs?branch=$branch&per_page=20" --jq "[.workflow_runs[] | select(.head_sha == \"$TARGET_SHA\")] | sort_by(.created_at) | last | .id // empty" 2>/dev/null || true
           }
           declare -A RUN_IDS
           declare -A RERUNS
           for branch in $BUILD_BRANCHES; do
-            branch_sha=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha)
+            branch_sha=""
+            for attempt in $(seq 1 30); do
+              branch_sha=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2>/dev/null || true)
+              if [ -n "$branch_sha" ]; then break; fi
+              echo "waiting for API to verify branch $branch attempt $attempt"
+              sleep 60
+            done
             echo "build branch $branch sha=$branch_sha"
             test "$branch_sha" = "$TARGET_SHA"
             RERUNS[$branch]=0
-            RUN_IDS[$branch]="$(find_build_run "$branch" || true)"
+            RUN_IDS[$branch]="$(find_build_run "$branch")"
             if [ -z "${RUN_IDS[$branch]}" ]; then
               echo "Dispatching Build Kadr APK on $branch ($TARGET_SHA)"
               gh workflow run build-apk.yml --ref "$branch" || true
@@ -63,7 +69,7 @@ jobs:
             elapsed=$(( $(date +%s) - start ))
             for branch in $BUILD_BRANCHES; do
               if [ -z "${RUN_IDS[$branch]:-}" ]; then
-                RUN_IDS[$branch]="$(find_build_run "$branch" || true)"
+                RUN_IDS[$branch]="$(find_build_run "$branch")"
                 if [ -z "${RUN_IDS[$branch]}" ]; then
                   echo "build branch=$branch run=none elapsed=${elapsed}s; dispatching"
                   gh workflow run build-apk.yml --ref "$branch" || true
@@ -71,7 +77,13 @@ jobs:
                 fi
               fi
               run_id="${RUN_IDS[$branch]}"
-              IFS=$'\t' read -r status conclusion head_sha workflow_name < <(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq '[.status, (if (.conclusion // "") == "" then "-" else .conclusion end), .head_sha, .name] | @tsv')
+              status_line=$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq '[.status, (if (.conclusion // "") == "" then "-" else .conclusion end), .head_sha, .name] | @tsv' 2>/dev/null || true)
+              if [ -z "$status_line" ]; then
+                echo "build branch=$branch run=$run_id API transient/rate-limit elapsed=${elapsed}s; waiting"
+                sleep 60
+                continue
+              fi
+              IFS=$'\t' read -r status conclusion head_sha workflow_name <<< "$status_line"
               echo "build branch=$branch run=$run_id status=$status conclusion=$conclusion head=$head_sha workflow=$workflow_name elapsed=${elapsed}s reruns=${RERUNS[$branch]}"
               test "$workflow_name" = "Build Kadr APK"
               test "$head_sha" = "$TARGET_SHA"
@@ -84,13 +96,13 @@ jobs:
                 if [ "${RERUNS[$branch]}" -le 40 ]; then
                   echo "Re-running Build Kadr APK run $run_id on same commit $TARGET_SHA (branch $branch rerun ${RERUNS[$branch]})"
                   gh run rerun "$run_id" || true
-                  sleep 5
+                  sleep 10
                 fi
               fi
             done
             if [ -n "$BUILD_RUN_ID" ]; then break; fi
             if [ "$elapsed" -gt 14400 ]; then echo "Timed out waiting for a successful build"; exit 1; fi
-            sleep 20
+            sleep 60
           done
           echo "BUILD_RUN_ID=$BUILD_RUN_ID"
           echo "Build run URL: https://github.com/$GH_REPO/actions/runs/$BUILD_RUN_ID"
@@ -125,7 +137,7 @@ jobs:
           EOF
           cat notes.md
           newer_count() {
-            gh api "repos/$GH_REPO/releases?per_page=100" --jq '[.[] | select((.tag_name | test("^v1\\.0\\.(4[5-9]|[5-9][0-9])$")) or (.tag_name | test("^v1\\.[1-9][0-9]*\\.")))] | length'
+            gh api "repos/$GH_REPO/releases?per_page=100" --jq '[.[] | select((.tag_name | test("^v1\\.0\\.(4[5-9]|[5-9][0-9])$")) or (.tag_name | test("^v1\\.[1-9][0-9]*\\.")))] | length' 2>/dev/null || echo 0
           }
           verify_tag_sha() {
             tag_json=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG")
@@ -137,7 +149,7 @@ jobs:
             echo "tag $TAG type=$tag_type sha=$tag_sha"
             test "$tag_sha" = "$TARGET_SHA"
           }
-          NEWER="$(newer_count || echo 0)"
+          NEWER="$(newer_count)"
           echo "newer releases=$NEWER"
           if [ "$NEWER" -gt 0 ]; then LATEST_FLAG="--latest=false"; else LATEST_FLAG="--latest"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -159,30 +171,35 @@ jobs:
             echo "A newer release already exists; leaving Latest to it."
           else
             quiet=0
-            for i in $(seq 1 270); do
-              releases_json=$(gh api "repos/$GH_REPO/releases?per_page=100")
+            for i in $(seq 1 180); do
+              releases_json=$(gh api "repos/$GH_REPO/releases?per_page=100" 2>/dev/null || true)
+              if [ -z "$releases_json" ]; then
+                echo "latest-guard $i API transient/rate-limit; waiting"
+                sleep 60
+                continue
+              fi
               newer=$(echo "$releases_json" | jq '[.[] | select((.tag_name | test("^v1\\.0\\.(4[5-9]|[5-9][0-9])$")) or (.tag_name | test("^v1\\.[1-9][0-9]*\\.")))] | length')
               if [ "$newer" -gt 0 ]; then
                 echo "Newer release exists; leaving Latest to it."
                 break
               fi
-              latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name || echo none)
+              latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || echo none)
               if [ "$latest" != "$TAG" ]; then
-                gh release edit "$TAG" --latest >/dev/null || true
-                latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name || echo none)
+                gh release edit "$TAG" --latest >/dev/null 2>&1 || true
+                latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || echo none)
               fi
               missing=$(echo "$releases_json" | jq '([.[].tag_name]) as $tags | [range(36;44) | "v1.0.\(.)" | select(. as $t | ($tags | index($t)) == null)] | length')
-              earlier_active=$(gh api "repos/$GH_REPO/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed") | select(((.name // "") | test("1\\.0\\.(2[0-9]|3[0-9]|4[0-3])([^0-9]|$)")) or ((.head_branch // "") | test("1\\.0\\.(2[0-9]|3[0-9]|4[0-3])([^0-9]|$)")))] | length' || echo 1)
+              earlier_active=$(gh api "repos/$GH_REPO/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed") | select(((.name // "") | test("1\\.0\\.(2[0-9]|3[0-9]|4[0-3])([^0-9]|$)")) or ((.head_branch // "") | test("1\\.0\\.(2[0-9]|3[0-9]|4[0-3])([^0-9]|$)")))] | length' 2>/dev/null || echo 1)
               echo "latest-guard $i latest=$latest missing_earlier_36_43=$missing earlier_active=$earlier_active quiet=$quiet"
               if [ "$missing" -eq 0 ] && [ "$earlier_active" -eq 0 ] && [ "$latest" = "$TAG" ]; then
                 quiet=$((quiet + 1))
               else
                 quiet=0
               fi
-              if [ "$quiet" -ge 30 ]; then break; fi
-              sleep 20
+              if [ "$quiet" -ge 10 ]; then break; fi
+              sleep 60
             done
-            newer="$(newer_count || echo 0)"
+            newer="$(newer_count)"
             if [ "$newer" -eq 0 ]; then
               latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
               if [ "$latest" != "$TAG" ]; then
