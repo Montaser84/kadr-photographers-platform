@@ -631,6 +631,20 @@ def test_english_language_switcher_and_download_compatibility():
     # APP_VERSION source as the download redirect.
     assert 'id="app-version-label"' in index
     assert "نسخة التطبيق 1.0.22" in index
+    # Floating download pill: reachable without scrolling to the footer,
+    # shows the same published version, dismissible, hidden in the PWA.
+    assert 'id="floating-download-btn"' in index
+    assert "نزّل التطبيق" in index
+    assert 'class="floating-download-version">1.0.22<' in index
+    assert "kadr_hide_download" in index
+    # Three-line menu top-left: home/about, currency moved there,
+    # download, settings, logout last; currency no longer in header.
+    assert 'id="hamburger-btn"' in index
+    assert 'id="side-drawer"' in index
+    assert "الصفحة الرئيسية" in index and "نوع العملة" in index
+    assert 'id="drawer-logout-btn"' in index
+    assert index.index('id="header-currency"') > index.index('id="side-drawer"')
+    assert index.index('id="drawer-logout-btn"') > index.index('id="open-settings-btn"')
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.

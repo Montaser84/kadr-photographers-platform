@@ -37,6 +37,18 @@
     "— منصة مجانية": "— a free platform",
     "سياسة الخصوصية": "Privacy Policy",
     "تحميل تطبيق Android (APK)": "Download the Android app (APK)",
+    "نزّل التطبيق": "Download the app",
+    "فتح القائمة": "Open menu",
+    "إغلاق القائمة": "Close menu",
+    "القائمة": "Menu",
+    "الصفحة الرئيسية": "Home",
+    "نوع العملة": "Currency",
+    "الإعدادات": "Settings",
+    "تسجيل الخروج": "Log out",
+    "كادر منصة مجانية بتجمع المصور والعميل في مكان واحد ومن غير رسوم: العميل يدور على مصور في بلده ومدينته، يشوف شغله وباقاته وتقييماته، ويتواصل معاه أو يحجز مباشرة.": "Kadr is a free platform that brings photographers and clients together in one place with no fees: clients find a photographer in their country and city, see their work, packages and reviews, and contact or book them directly.",
+    "هدفنا إن المصور يوصل للعميل بسهولة، والعميل يوصل للمصور المناسب بثقة، في 25 دولة عربية وشرق أوسط، بالعربي والإنجليزي.": "Our goal is for photographers to reach clients easily, and for clients to reach the right photographer with confidence, across 25 Arab and Middle East countries, in Arabic and English.",
+    "ابدأ التصفح": "Start browsing",
+    "إخفاء زر تحميل التطبيق": "Hide the app download button",
     "يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari": "Works on Android 7.0 or newer · On iPhone: add this site to your Home Screen from Safari",
     // Auth modal
     "تسجيل الدخول أو إنشاء حساب": "Log in or create an account",
@@ -767,6 +779,7 @@
     document.getElementById("nav-admin-btn").hidden = !isAdmin;
     document.getElementById("mob-admin-btn").hidden = !isAdmin;
     document.getElementById("open-settings-btn").hidden = !can("settings");
+    document.getElementById("drawer-logout-btn").hidden = !state.user;
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
     document.getElementById("header-auth-btn").textContent = state.user ? `${state.user.name.split(" ")[0]} (خروج)` : "دخول / تسجيل";
@@ -2218,6 +2231,22 @@
     document.querySelectorAll(".modal-backdrop").forEach((bg) => bg.addEventListener("click", (e) => { if (e.target === bg) closeModal(bg.id); }));
 
     document.getElementById("brand-home-btn").addEventListener("click", () => { state.view = "explore"; state.selectedId = null; render(); });
+    const drawer = document.getElementById("side-drawer");
+    const drawerBackdrop = document.getElementById("drawer-backdrop");
+    const setDrawer = (open) => {
+      drawer.hidden = !open; drawerBackdrop.hidden = !open;
+      document.getElementById("hamburger-btn").setAttribute("aria-expanded", String(open));
+      if (open) fitHeaderCurrency();
+    };
+    document.getElementById("hamburger-btn").addEventListener("click", () => setDrawer(drawer.hidden));
+    document.getElementById("drawer-close-btn").addEventListener("click", () => setDrawer(false));
+    drawerBackdrop.addEventListener("click", () => setDrawer(false));
+    document.getElementById("drawer-home-btn").addEventListener("click", () => {
+      setDrawer(false); state.view = "explore"; state.selectedId = null; render(); openModal("about-modal");
+    });
+    document.getElementById("drawer-download-btn").addEventListener("click", () => setDrawer(false));
+    document.getElementById("open-settings-btn").addEventListener("click", () => setDrawer(false));
+    document.getElementById("drawer-logout-btn").addEventListener("click", async () => { setDrawer(false); await handleAuthClick(); });
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {
       state.view = b.dataset.view; state.selectedId = null; state.selectedProfile = null;
       if (state.view === "dashboard" && isStaff()) state.view = "admin";

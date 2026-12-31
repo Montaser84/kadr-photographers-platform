@@ -424,3 +424,23 @@ html.session-restoring #boot-overlay {
   animation: boot-spin .8s linear infinite;
 }
 @keyframes boot-spin { to { transform: rotate(360deg); } }
+
+/* Floating app-download pill: fixed above the mobile bottom nav so it
+   never needs scrolling, compact enough not to crowd small screens. */
+.floating-download { position: fixed; inset-inline-start: 14px; bottom: 18px; z-index: 60; display: flex; align-items: center; gap: 2px; }
+.floating-download[hidden] { display: none; }
+.floating-download-btn { display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px; border-radius: 999px; background: linear-gradient(135deg, #d9a441, #b87c32); color: #181816; font-weight: 800; font-size: .92rem; text-decoration: none; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.floating-download-version { font-size: .78rem; font-weight: 700; opacity: .75; direction: ltr; }
+.floating-download-close { width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(24,24,22,.85); color: #fff; font-size: 15px; line-height: 1; cursor: pointer; }
+@media (max-width: 860px) { .floating-download { bottom: 86px; inset-inline-start: 10px; } .floating-download-btn { padding: 9px 13px; font-size: .86rem; } }
+
+/* Three-line side menu, opens from the top-left. */
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 80; }
+.side-drawer { position: fixed; top: 0; left: 0; height: 100dvh; width: min(300px, 85vw); z-index: 81; background: var(--surface, #1e1d1a); color: var(--text, #f5f0e6); box-shadow: 8px 0 32px rgba(0,0,0,.4); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.side-drawer[hidden] { display: none; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 1.05rem; }
+.drawer-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 12px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: start; text-decoration: none; cursor: pointer; }
+.drawer-item:hover { background: rgba(184,124,50,.15); }
+.drawer-currency { cursor: default; }
+.drawer-logout { margin-top: auto; color: #e0655a; }
+.hamburger-btn { flex: none; }

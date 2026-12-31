@@ -62,24 +62,32 @@
 
       <div class="header-actions">
         <button type="button" class="btn btn-outline btn-sm lang-toggle-btn" id="lang-toggle-btn" aria-label="Switch language / تبديل اللغة">English</button>
-        <select id="header-currency" class="currency-select" aria-label="اختيار العملة">
-          <option value="EGP">ج.م</option>
-          <option value="SAR">ر.س</option>
-          <option value="AED">د.إ</option>
-        </select>
-        <button type="button" class="icon-btn" id="open-settings-btn" title="تخصيص الاسم والألوان" aria-label="تخصيص الهوية والألوان">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-        </button>
         <button type="button" class="icon-btn" id="theme-toggle-btn" title="الوضع الفاتح والداكن" aria-label="تبديل المظهر">
           <svg id="theme-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           <svg id="theme-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
         <button type="button" class="btn btn-primary btn-sm" id="header-auth-btn">دخول / تسجيل</button>
+        <button type="button" class="icon-btn hamburger-btn" id="hamburger-btn" aria-label="فتح القائمة" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
       </div>
     </div>
   </header>
 
   <main id="app-main" class="container"></main>
+
+  <!-- Floating app download: always reachable without scrolling past
+       every photographer to the footer. Hidden inside the installed
+       installed app and after the visitor dismisses it. -->
+  <div class="floating-download" id="floating-download">
+    <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="floating-download-btn" id="floating-download-btn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+      <span id="floating-download-text">نزّل التطبيق</span>
+      <span class="floating-download-version"><!--APP_VERSION--></span>
+    </a>
+    <button type="button" class="floating-download-close" id="floating-download-close" aria-label="إخفاء زر تحميل التطبيق">×</button>
+  </div>
+  <script>try{if(localStorage.getItem("kadr_hide_download")==="1"||window.matchMedia("(display-mode: standalone)").matches)document.getElementById("floating-download").hidden=true;document.getElementById("floating-download-close").addEventListener("click",function(){document.getElementById("floating-download").hidden=true;try{localStorage.setItem("kadr_hide_download","1")}catch(e){}});}catch(e){}</script>
   <noscript>
     <section>
       <h1>كادر — منصة المصورين</h1>
@@ -125,6 +133,40 @@
       <span id="mob-auth-label">حسابي</span>
     </button>
   </nav>
+
+  <!-- Side menu (three lines, top-left) -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="side-drawer" id="side-drawer" hidden aria-label="القائمة">
+    <div class="drawer-head">
+      <strong>القائمة</strong>
+      <button type="button" class="icon-btn" id="drawer-close-btn" aria-label="إغلاق القائمة">✕</button>
+    </div>
+    <button type="button" class="drawer-item" id="drawer-home-btn">الصفحة الرئيسية</button>
+    <label class="drawer-item drawer-currency">
+      <span>نوع العملة</span>
+      <select id="header-currency" class="currency-select" aria-label="اختيار العملة">
+        <option value="EGP">ج.م</option>
+        <option value="SAR">ر.س</option>
+        <option value="AED">د.إ</option>
+      </select>
+    </label>
+    <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="floating-download-version"><!--APP_VERSION--></span></a>
+    <button type="button" class="drawer-item" id="open-settings-btn">الإعدادات</button>
+    <button type="button" class="drawer-item drawer-logout" id="drawer-logout-btn" hidden>تسجيل الخروج</button>
+  </aside>
+
+  <!-- About / home intro modal -->
+  <div class="modal-backdrop" id="about-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="about-modal-title">كادر — منصة المصورين</h2>
+        <button type="button" class="icon-btn" data-close-modal="about-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <p id="about-text-1">كادر منصة مجانية بتجمع المصور والعميل في مكان واحد ومن غير رسوم: العميل يدور على مصور في بلده ومدينته، يشوف شغله وباقاته وتقييماته، ويتواصل معاه أو يحجز مباشرة.</p>
+      <p id="about-text-2">هدفنا إن المصور يوصل للعميل بسهولة، والعميل يوصل للمصور المناسب بثقة، في 25 دولة عربية وشرق أوسط، بالعربي والإنجليزي.</p>
+      <button type="button" class="btn btn-primary" data-close-modal="about-modal" id="about-start-btn">ابدأ التصفح</button>
+    </div>
+  </div>
 
   <!-- Auth Modal (Login / Register) -->
   <div class="modal-backdrop" id="auth-modal" hidden>

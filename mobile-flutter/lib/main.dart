@@ -6,6 +6,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+const String kAppVersion = '1.0.23';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -1031,13 +1034,106 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Chip(label: Text(kCurrencies[widget.currencyCode]?.symbol ?? 'ج.م')),
+          Builder(
+            builder: (context) => IconButton(
+              icon: const Icon(Icons.menu),
+              tooltip: 'القائمة',
+              onPressed: () => Scaffold.of(context).openEndDrawer(),
+            ),
           ),
         ],
       ),
+      endDrawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('القائمة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.home_outlined),
+                title: const Text('الصفحة الرئيسية'),
+                onTap: () {
+                  Navigator.pop(context);
+                  setState(() => _tab = 0);
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: const Text('كادر — منصة المصورين'),
+                      content: const Text(
+                        'كادر منصة مجانية بتجمع المصور والعميل في مكان واحد ومن غير رسوم: '
+                        'العميل يدور على مصور في بلده ومدينته، يشوف شغله وباقاته وتقييماته، '
+                        'ويتواصل معاه أو يحجز مباشرة.\n\n'
+                        'هدفنا إن المصور يوصل للعميل بسهولة، والعميل يوصل للمصور المناسب بثقة، '
+                        'في 25 دولة عربية وشرق أوسط، بالعربي والإنجليزي.',
+                      ),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ابدأ التصفح')),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: DropdownButtonFormField<String>(
+                  initialValue: widget.currencyCode,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'نوع العملة', border: OutlineInputBorder()),
+                  items: kCurrencies.values
+                      .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.label} (${c.symbol})')))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) widget.onSettingsChanged(currency: v);
+                  },
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('حدّث التطبيق $kAppVersion'),
+                onTap: () => launchUrl(
+                  Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('الإعدادات'),
+                onTap: () {
+                  Navigator.pop(context);
+                  setState(() => _tab = 2);
+                },
+              ),
+              const Spacer(),
+              if (widget.currentUser != null)
+                ListTile(
+                  leading: const Icon(Icons.logout, color: Colors.redAccent),
+                  title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.redAccent)),
+                  onTap: () async {
+                    Navigator.pop(context);
+                    try {
+                      await widget.api.request('/api/auth/logout', method: 'POST');
+                    } catch (_) {}
+                    widget.api.token = null;
+                    await LocalConfigStore.save(token: '', clearUser: true);
+                    widget.onUserChanged(null);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
       body: pages[_tab],
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => launchUrl(
+          Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
+          mode: LaunchMode.externalApplication,
+        ),
+        icon: const Icon(Icons.download),
+        label: const Text('حدّث التطبيق $kAppVersion'),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) {
