@@ -14,14 +14,14 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
   TARGET_SHORT_SHA: "5f5f996"
-  BUILD_RUN_ID: "52965858275"
+  TEMP_BRANCH: "temp-build-kadr-1.0.45-5f5f996"
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
-      - name: Publish Kadr 1.0.45 release from verified build
+      - name: Build on target commit and publish Kadr 1.0.45
         run: |
           set -euo pipefail
           FULL_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHORT_SHA}" --jq .sha)"
@@ -31,22 +31,39 @@ jobs:
             *) echo "Resolved SHA does not match target"; exit 1 ;;
           esac
           test "${#FULL_SHA}" -eq 40
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${TEMP_BRANCH}" >/dev/null 2>&1; then
+            branch_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${TEMP_BRANCH}" --jq .object.sha)"
+            echo "Existing temp branch at ${branch_sha}"
+            test "${branch_sha}" = "${FULL_SHA}"
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${TEMP_BRANCH}" -f sha="${FULL_SHA}"
+          fi
+          run_id=""
           conclusion=""
           for attempt in 1 2 3 4; do
+            before="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            sleep 2
+            gh workflow run build-apk.yml --repo "${GITHUB_REPOSITORY}" --ref "${TEMP_BRANCH}"
+            for i in $(seq 1 30); do
+              sleep 10
+              run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${TEMP_BRANCH}" --event workflow_dispatch --limit 20 --json databaseId,headSha,createdAt --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .createdAt >= \"${before}\")][0].databaseId // empty")"
+              if [ -n "${run_id}" ]; then break; fi
+            done
+            test -n "${run_id}"
+            echo "Build Kadr APK run ${run_id} for ${FULL_SHA} attempt ${attempt}"
             while true; do
-              run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}")"
+              run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
               head_sha="$(printf '%s' "${run_json}" | jq -r .head_sha)"
               status="$(printf '%s' "${run_json}" | jq -r .status)"
               conclusion="$(printf '%s' "${run_json}" | jq -r '.conclusion // ""')"
-              echo "Build run ${BUILD_RUN_ID} attempt ${attempt}: head=${head_sha} status=${status} conclusion=${conclusion}"
+              echo "Build run ${run_id}: head=${head_sha} status=${status} conclusion=${conclusion}"
               test "${head_sha}" = "${FULL_SHA}"
               if [ "${status}" = "completed" ]; then break; fi
               sleep 30
             done
             if [ "${conclusion}" = "success" ]; then break; fi
             if [ "${attempt}" -lt 4 ] && { [ "${conclusion}" = "cancelled" ] || [ "${conclusion}" = "failure" ]; }; then
-              echo "Re-running build on same commit"
-              gh run rerun "${BUILD_RUN_ID}" --repo "${GITHUB_REPOSITORY}"
+              echo "Re-running build on same commit via temp branch"
               sleep 20
               continue
             fi
@@ -56,7 +73,7 @@ jobs:
           test "${conclusion}" = "success"
           rm -rf artifact
           mkdir -p artifact
-          gh run download "${BUILD_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name kadr-app-release-apk --dir artifact
+          gh run download "${run_id}" --repo "${GITHUB_REPOSITORY}" --name kadr-app-release-apk --dir artifact
           apk="$(find artifact -type f -name '*.apk' | head -n 1)"
           test -n "${apk}"
           test -s "${apk}"
@@ -106,6 +123,7 @@ jobs:
             echo "Final Latest: ${latest_tag}"
             test "${latest_tag}" = "v1.0.45"
           fi
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${TEMP_BRANCH}" || true
           for i in 1 2 3 4 5 6 7 8 9 10; do
             file_sha="$(gh api "repos/${GITHUB_REPOSITORY}/contents/.github/workflows/publish-1.0.45-temp.yml" --jq .sha 2>/dev/null || echo "")"
             if [ -z "${file_sha}" ]; then break; fi
