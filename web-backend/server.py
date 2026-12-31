@@ -1012,6 +1012,19 @@ def init_db():
             conn.execute("ALTER TABLE users ADD COLUMN national_id_hash TEXT DEFAULT ''")
         if "national_id_masked" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN national_id_masked TEXT DEFAULT ''")
+        if "referral_code" not in user_cols:
+            # Invite code every account (visitor or photographer) can
+            # share; 5 successful signups earn the yellow badge.
+            conn.execute("ALTER TABLE users ADD COLUMN referral_code TEXT DEFAULT ''")
+        if "referred_by" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN referred_by INTEGER")
+        for _u in conn.execute(
+            "SELECT id FROM users WHERE referral_code IS NULL OR referral_code = ''"
+        ).fetchall():
+            conn.execute(
+                "UPDATE users SET referral_code = ? WHERE id = ?",
+                (make_referral_code(conn), _u["id"]),
+            )
         if "accounts_seen_id" not in user_cols:
             # Per-admin marker for the red "new accounts" badge on the
             # accounts square: highest user id this admin has already
@@ -1482,6 +1495,7 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "shoots_completed": row["shoots_completed"],
         "response_time": row["response_time"],
         "verified": bool(row["verified"]),
+        **cooperative_info(conn, row["user_id"], "photographer"),
         "is_featured": bool(featured_until),
         "featured_until": featured_until,
         "is_showcase": bool(row["is_showcase"]) if "is_showcase" in row.keys() else False,
@@ -1514,7 +1528,9 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
             (pid,),
         ).fetchall()
         revs = conn.execute(
-            "SELECT id, author, rating, comment, created_at FROM reviews WHERE photographer_id = ? ORDER BY id DESC",
+            "SELECT r.id, r.author, r.rating, r.comment, r.created_at, "
+            "(SELECT COUNT(*) FROM users ru WHERE ru.referred_by = r.user_id AND ru.archived_at IS NULL) AS author_referrals "
+            "FROM reviews r WHERE r.photographer_id = ? ORDER BY r.id DESC",
             (pid,),
         ).fetchall()
         avails = conn.execute(
@@ -1538,7 +1554,9 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
             for x in pkgs
         ]
         data["reviews"] = [
-            {"id": x["id"], "author": x["author"], "rating": int(x["rating"]), "comment": x["comment"], "date": x["created_at"]}
+            {"id": x["id"], "author": x["author"], "rating": int(x["rating"]), "comment": x["comment"], "date": x["created_at"],
+             "author_cooperative": int(x["author_referrals"] or 0) >= REFERRAL_GOAL,
+             "author_cooperative_label": cooperative_label("client")}
             for x in revs
         ]
         data["availability"] = [
@@ -1566,7 +1584,7 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, u.archived_at, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, p.id AS photographer_id
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             LEFT JOIN photographers p ON p.user_id = u.id AND p.archived_at IS NULL
@@ -1578,6 +1596,12 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
         raise HTTPException(status_code=401, detail="انتهت الجلسة، سجل الدخول مرة أخرى")
     user = dict(row)
     user.pop("archived_at", None)
+    with get_db() as conn:
+        if not user.get("referral_code"):
+            user["referral_code"] = make_referral_code(conn)
+            conn.execute("UPDATE users SET referral_code = ? WHERE id = ?",
+                         (user["referral_code"], user["id"]))
+        user.update(cooperative_info(conn, user["id"], user["role"]))
     user["admin_role"] = effective_admin_role(user["email"], user.get("admin_role"), user["role"])
     user["permissions"] = user_permissions(user["admin_role"])
     return user
@@ -1629,6 +1653,7 @@ class RegisterReq(BaseModel):
     area: str = ""
     bio: str = ""
     basic_price_egp: int = 2000
+    referral_code: str = ""
 
 
 class LoginReq(BaseModel):
@@ -1892,6 +1917,48 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
 
 
 # ---------------------------------------------------------------------------
+# Invite codes + yellow cooperative badge (visitors AND photographers).
+# Every account gets a code; when 5 friends register with it, the owner
+# earns the yellow badge: «مصور متعاون» for photographers and
+# «زائر متعاون» for visitors/clients.
+# ---------------------------------------------------------------------------
+REFERRAL_GOAL = 5
+
+
+def make_referral_code(conn: sqlite3.Connection) -> str:
+    while True:
+        code = "KADR-" + secrets.token_hex(3).upper()
+        if not conn.execute(
+            "SELECT 1 FROM users WHERE referral_code = ?", (code,)
+        ).fetchone():
+            return code
+
+
+def referral_count(conn: sqlite3.Connection, user_id) -> int:
+    if not user_id:
+        return 0
+    row = conn.execute(
+        "SELECT COUNT(*) AS c FROM users WHERE referred_by = ? AND archived_at IS NULL",
+        (user_id,),
+    ).fetchone()
+    return int(row["c"]) if row else 0
+
+
+def cooperative_label(role: str) -> str:
+    return "مصور متعاون" if role == "photographer" else "زائر متعاون"
+
+
+def cooperative_info(conn: sqlite3.Connection, user_id, role: str) -> dict[str, Any]:
+    count = referral_count(conn, user_id)
+    return {
+        "cooperative": count >= REFERRAL_GOAL,
+        "cooperative_label": cooperative_label(role),
+        "referral_count": count,
+        "referral_goal": REFERRAL_GOAL,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Welcome email on registration.
 # Sending is ready but stays OFF until SMTP settings are provided through
 # server-only environment variables (never in code/chat):
@@ -1913,7 +1980,7 @@ def welcome_email_configured() -> bool:
     )
 
 
-def build_welcome_email(name: str, email: str, role: str) -> EmailMessage:
+def build_welcome_email(name: str, email: str, role: str, referral_code: str = "") -> EmailMessage:
     site_url = os.environ.get("KADR_SITE_URL", "https://kadrplatform.pythonanywhere.com").rstrip("/")
     from_addr = os.environ.get("KADR_SMTP_FROM", "").strip() or os.environ.get("KADR_SMTP_USER", "").strip()
     from_name = os.environ.get("KADR_SMTP_FROM_NAME", "").strip() or "كادر"
@@ -1924,6 +1991,27 @@ def build_welcome_email(name: str, email: str, role: str) -> EmailMessage:
     else:
         intro = "حسابك بقى جاهز على كادر. تقدر تدوّر على مصورين قريبين منك، تقارن الأسعار والباقات والتقييمات، وتحجز موعدك أونلاين من غير أي رسوم."
         cta = "ابدأ واكتشف مصورك من هنا:"
+    badge_label = cooperative_label(role)
+    invite_text = ""
+    invite_html = ""
+    if referral_code:
+        invite_link = f"{site_url}/?ref={referral_code}"
+        invite_text = (
+            f"\nكود الدعوة بتاعك: {referral_code}\n"
+            f"رابط الدعوة: {invite_link}\n"
+            f"ابعت الكود أو الرابط لخمسة من صحابك، ولو سجلوا بيه هتاخد "
+            f"علامة التوثيق الصفرا ومعناها إنك {badge_label} على كادر.\n"
+        )
+        invite_html = (
+            '<div style="margin:20px 0 0;background:#2a2113;border:1px solid #8a6a1f;'
+            'border-radius:14px;padding:16px">'
+            '<p style="margin:0 0 8px;font-size:15px;line-height:1.9">'
+            f'🟡 كود الدعوة بتاعك: <strong dir="ltr">{html_lib.escape(referral_code)}</strong></p>'
+            '<p style="margin:0 0 10px;font-size:14px;line-height:1.9;color:#d8cbb2">'
+            f'ابعت الكود أو رابط الدعوة لخمسة من صحابك، ولو سجلوا بيه هتاخد '
+            f'علامة التوثيق الصفرا ومعناها إنك {badge_label} على كادر.</p>'
+            f'<a href="{invite_link}" dir="ltr" style="color:#e8b25c;font-size:13px">{invite_link}</a></div>'
+        )
     msg = EmailMessage()
     msg["Subject"] = "أهلًا بيك في كادر 🎉"
     msg["From"] = formataddr((from_name, from_addr))
@@ -1931,7 +2019,7 @@ def build_welcome_email(name: str, email: str, role: str) -> EmailMessage:
     text = (
         f"أهلًا {safe_name}،\n\n"
         f"نورت كادر! {intro}\n\n"
-        f"{cta}\n{site_url}/\n\n"
+        f"{cta}\n{site_url}/\n{invite_text}\n"
         "لو احتجت أي مساعدة، فريق الدعم الفني موجود جوه الموقع والتطبيق.\n\n"
         "— فريق كادر\n"
         "كادر — منصة المصورين، من غير رسوم.\n"
@@ -1949,13 +2037,14 @@ def build_welcome_email(name: str, email: str, role: str) -> EmailMessage:
 <p style="margin:0 0 16px;font-size:15px;line-height:1.9;color:#d8cbb2">{esc_intro}</p>
 <p style="margin:0 0 18px;font-size:15px">{esc_cta}</p>
 <a href="{site_url}/" style="display:inline-block;background:#c98a2d;color:#141312;font-weight:bold;text-decoration:none;padding:12px 26px;border-radius:999px">افتح كادر</a>
+{invite_html}
 <p style="margin:22px 0 0;font-size:13px;line-height:1.8;color:#a99c84">لو احتجت أي مساعدة، فريق الدعم الفني موجود جوه الموقع والتطبيق.<br>— فريق كادر، منصة المصورين من غير رسوم.</p>
 </div></div></body></html>"""
     msg.add_alternative(html, subtype="html")
     return msg
 
 
-def send_welcome_email(name: str, email: str, role: str) -> bool:
+def send_welcome_email(name: str, email: str, role: str, referral_code: str = "") -> bool:
     """Send the welcome email; returns True only when actually sent."""
     if not welcome_email_configured():
         return False
@@ -1968,7 +2057,7 @@ def send_welcome_email(name: str, email: str, role: str) -> bool:
     password = os.environ.get("KADR_SMTP_PASSWORD", "")
     use_tls = os.environ.get("KADR_SMTP_TLS", "1").strip() != "0"
     try:
-        msg = build_welcome_email(name, email, role)
+        msg = build_welcome_email(name, email, role, referral_code)
         with smtplib.SMTP(host, port, timeout=20) as smtp:
             if use_tls:
                 smtp.starttls()
@@ -1980,11 +2069,11 @@ def send_welcome_email(name: str, email: str, role: str) -> bool:
         return False
 
 
-def queue_welcome_email(name: str, email: str, role: str) -> None:
+def queue_welcome_email(name: str, email: str, role: str, referral_code: str = "") -> None:
     if not welcome_email_configured():
         return
     threading.Thread(
-        target=send_welcome_email, args=(name, email, role), daemon=True
+        target=send_welcome_email, args=(name, email, role, referral_code), daemon=True
     ).start()
 
 
@@ -2037,11 +2126,21 @@ def register(req: RegisterReq):
         ).fetchone():
             raise HTTPException(status_code=409, detail="الرقم القومي مسجل بالفعل")
 
+        referrer_id = None
+        ref_code = (req.referral_code or "").strip().upper()
+        if ref_code:
+            ref_row = conn.execute(
+                "SELECT id FROM users WHERE upper(referral_code) = ? AND archived_at IS NULL",
+                (ref_code,),
+            ).fetchone()
+            if ref_row:
+                referrer_id = ref_row["id"]
+        own_referral_code = make_referral_code(conn)
         invite = conn.execute("SELECT admin_role FROM admin_invites WHERE email = ?", (email,)).fetchone()
         granted_admin_role = "owner" if email == OWNER_EMAIL else (invite["admin_role"] if invite else None)
         cur = conn.execute(
-            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role, national_id_hash, national_id_masked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (req.name.strip(), email, hash_password(req.password), role, phone_display, now, granted_admin_role, nid_hash, national_id_masked(nid)),
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role, national_id_hash, national_id_masked, referral_code, referred_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (req.name.strip(), email, hash_password(req.password), role, phone_display, now, granted_admin_role, nid_hash, national_id_masked(nid), own_referral_code, referrer_id),
         )
         if invite:
             conn.execute("DELETE FROM admin_invites WHERE email = ?", (email,))
@@ -2103,7 +2202,7 @@ def register(req: RegisterReq):
 
         if photographer_id:
             notify_saved_alerts(conn, photographer_id)
-        queue_welcome_email(req.name.strip(), email, role)
+        queue_welcome_email(req.name.strip(), email, role, own_referral_code)
         token = create_session(conn, user_id)
         return {
             "token": token,
@@ -2117,6 +2216,8 @@ def register(req: RegisterReq):
                 "photographer_id": photographer_id,
                 "admin_role": granted_admin_role,
                 "permissions": user_permissions(granted_admin_role),
+                "referral_code": own_referral_code,
+                **cooperative_info(conn, user_id, role),
             },
         }
 
@@ -2127,7 +2228,7 @@ def login(req: LoginReq):
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.admin_role, u.phone, u.archived_at, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, p.id AS photographer_id
             FROM users u
             LEFT JOIN photographers p ON p.user_id = u.id AND p.archived_at IS NULL
             WHERE u.email = ?
@@ -2150,6 +2251,8 @@ def login(req: LoginReq):
                 "photographer_id": row["photographer_id"],
                 "admin_role": effective_admin_role(row["email"], row["admin_role"], row["role"]),
                 "permissions": user_permissions(effective_admin_role(row["email"], row["admin_role"], row["role"])),
+                "referral_code": row["referral_code"] or "",
+                **cooperative_info(conn, row["id"], row["role"]),
             },
         }
 
@@ -2914,7 +3017,7 @@ def _chat_role(conv, user):
 def _chat_serialize(conn, conv, user, include_messages=False):
     role = _chat_role(conv, user)
     other = conn.execute(
-        "SELECT name FROM users WHERE id = ?",
+        "SELECT id, name, role FROM users WHERE id = ?",
         (conv["photographer_user_id"] if role == "client" else conv["client_user_id"],),
     ).fetchone()
     prow = conn.execute(
@@ -2930,6 +3033,9 @@ def _chat_serialize(conn, conv, user, include_messages=False):
         "photographer_name": prow["name"] if prow else "",
         "photographer_avatar": (prow["avatar_url"] or "") if prow and "avatar_url" in prow.keys() else "",
         "other_name": (prow["name"] if role == "client" and prow else (other["name"] if other else "")),
+        **({"other_" + k: v for k, v in cooperative_info(
+            conn, other["id"] if other else None,
+            "photographer" if role == "client" else "client").items()}),
         "my_role": role,
         "unread": int(conv["unread_client"] if role == "client" else conv["unread_photographer"]),
         "last_body": last["body"] if last else "",
@@ -3771,7 +3877,9 @@ def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] 
             (user["id"],),
         )
         rows = conn.execute(
-            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
+            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked, "
+            "(SELECT COUNT(*) FROM users ru WHERE ru.referred_by = users.id AND ru.archived_at IS NULL) AS referral_count "
+            "FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
         ).fetchall()
     counts = {
         "all": len(rows),
@@ -3797,6 +3905,10 @@ def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] 
             "created_at": r["created_at"],
             "archived": bool(r["archived_at"]),
             "archived_at": r["archived_at"],
+            "cooperative": int(r["referral_count"] or 0) >= REFERRAL_GOAL,
+            "cooperative_label": cooperative_label(r["role"]),
+            "referral_count": int(r["referral_count"] or 0),
+            "referral_goal": REFERRAL_GOAL,
         })
     return {"accounts": accounts, "total": len(accounts), "contact_details": full,
             "section": section, "counts": counts}

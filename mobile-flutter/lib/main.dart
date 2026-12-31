@@ -359,6 +359,32 @@ class VerifiedBadge extends StatelessWidget {
 }
 
 bool isVerified(Map<String, dynamic> p) => p['verified'] == true;
+
+/// Yellow cooperative badge: visitors and photographers alike earn it
+/// after 5 friends register with their invite code.
+class CooperativeBadge extends StatelessWidget {
+  final String label;
+  final double size;
+  const CooperativeBadge({super.key, this.label = 'متعاون', this.size = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'علامة التوثيق الصفرا: $label',
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.verified, size: size, color: const Color(0xFFF5C518)),
+        const SizedBox(width: 3),
+        Text(label,
+            style: const TextStyle(
+                color: Color(0xFFB8860B), fontWeight: FontWeight.w800, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+bool isCooperative(Map<String, dynamic> p) => p['cooperative'] == true;
+String cooperativeLabel(Map<String, dynamic> p) =>
+    (p['cooperative_label'] ?? 'متعاون').toString();
 bool isShowcase(Map<String, dynamic> p) => p['is_showcase'] == true;
 /// Paid featured badge; the server only sends true after the owner
 /// activates the feature (it ships disabled).
@@ -1331,6 +1357,10 @@ class _HomeShellState extends State<HomeShell> {
                                                 const SizedBox(width: 4),
                                                 const VerifiedBadge(),
                                               ],
+                                              if (isCooperative(p)) ...[
+                                                const SizedBox(width: 4),
+                                                CooperativeBadge(label: cooperativeLabel(p)),
+                                              ],
                                               if (isFeatured(p)) ...[
                                                 const SizedBox(width: 6),
                                                 const Chip(
@@ -1616,6 +1646,20 @@ class _HomeShellState extends State<HomeShell> {
                   _refreshChatAlertsBadges();
                 },
               ),
+              if (widget.currentUser != null)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.verified, color: Color(0xFFF5C518))]),
+                  title: const Text('🟡 كود الدعوة والعلامة الصفرا'),
+                  subtitle: Text(widget.currentUser!['cooperative'] == true
+                      ? 'معاك العلامة الصفرا: ${widget.currentUser!['cooperative_label'] ?? 'متعاون'} · كودك ${widget.currentUser!['referral_code'] ?? ''}'
+                      : 'كودك ${widget.currentUser!['referral_code'] ?? ''} · سجل ${widget.currentUser!['referral_count'] ?? 0} من ${widget.currentUser!['referral_goal'] ?? 5} — ابعته لخمسة صحابك وخد العلامة الصفرا'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text('رابط الدعوة: https://kadrplatform.pythonanywhere.com/?ref=${widget.currentUser!['referral_code'] ?? ''}')));
+                  },
+                ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.notifications_outlined)]),
@@ -2050,8 +2094,16 @@ class _ChatListScreenState extends State<ChatListScreen> {
                             name: c['other_name']?.toString() ?? '',
                             avatarUrl: c['photographer_avatar']?.toString(),
                           ),
-                          title: Text(c['other_name']?.toString() ?? '',
-                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                          title: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Flexible(child: Text(c['other_name']?.toString() ?? '',
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                                overflow: TextOverflow.ellipsis)),
+                            if (c['other_cooperative'] == true) ...[
+                              const SizedBox(width: 4),
+                              CooperativeBadge(
+                                  label: (c['other_cooperative_label'] ?? 'متعاون').toString()),
+                            ],
+                          ]),
                           subtitle: Text(
                             (c['last_body']?.toString() ?? '').isEmpty
                                 ? 'ابدأ المحادثة'
@@ -2887,6 +2939,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                       ),
                     ),
+                    if (isCooperative(_data)) ...[
+                      const SizedBox(width: 5),
+                      CooperativeBadge(label: cooperativeLabel(_data), size: 22),
+                    ],
                     if (isVerified(_data)) ...[
                       const SizedBox(width: 5),
                       const VerifiedBadge(size: 22),
@@ -3057,6 +3113,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _nationalId = TextEditingController();
+  final _referralCode = TextEditingController();
   final _cityOther = TextEditingController();
   String _country = 'EG';
   String _city = 'القاهرة';
@@ -3075,6 +3132,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
     _name.dispose();
     _phone.dispose();
     _nationalId.dispose();
+    _referralCode.dispose();
     _cityOther.dispose();
     _areaOther.dispose();
     super.dispose();
@@ -3139,6 +3197,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'role': _role,
               'phone': _phone.text.trim(),
               'national_id': _role == 'photographer' ? _nationalId.text.trim() : '',
+              'referral_code': _referralCode.text.trim(),
               'specialties': _specialties.toList(),
               'specialty': _specialties.isEmpty ? 'weddings' : _specialties.first,
               'area': _city == 'القاهرة الكبرى' ? '' : (_area == '__other__' ? _areaOther.text.trim() : _area),
@@ -3300,6 +3359,10 @@ class _LoginPromptViewState extends State<LoginPromptView> {
         ),
         const SizedBox(height: 10),
         TextField(controller: _pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور', border: OutlineInputBorder())),
+        if (_registerMode) ...[
+          const SizedBox(height: 10),
+          TextField(controller: _referralCode, decoration: const InputDecoration(labelText: 'كود دعوة صديق (اختياري)', border: OutlineInputBorder())),
+        ],
         const SizedBox(height: 14),
         SizedBox(
           width: double.infinity,

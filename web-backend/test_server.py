@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=21"' in index
-    assert 'src="./app.js?v=21"' in index
+    assert 'href="./style.css?v=22"' in index
+    assert 'src="./app.js?v=22"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v21"' in sw
-    assert '"./style.css?v=21"' in sw
-    assert '"./app.js?v=21"' in sw
+    assert 'CACHE_NAME = "kadr-v22"' in sw
+    assert '"./style.css?v=22"' in sw
+    assert '"./app.js?v=22"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2318,7 +2318,7 @@ def test_welcome_email_on_registration(monkeypatch):
     queued = []
     monkeypatch.setattr(
         server, "queue_welcome_email",
-        lambda name, email, role: queued.append((name, email, role)),
+        lambda name, email, role, code="": queued.append((name, email, role)),
     )
     res = client.post("/api/auth/register", json={
         "name": "عميل ترحيب", "email": "welcome-client@example.com",
@@ -2336,3 +2336,71 @@ def test_welcome_email_on_registration(monkeypatch):
     assert server.send_welcome_email("سارة", "sara@example.com", "client") is False
     monkeypatch.setenv("KADR_WELCOME_EMAIL", "0")
     assert server.welcome_email_configured() is False
+
+
+def test_yellow_cooperative_badge_for_visitors_and_photographers():
+    # Visitor earns «زائر متعاون» after 5 friends register with the code.
+    res = client.post("/api/auth/register", json={
+        "name": "زائر دعوة", "email": "invite-visitor@example.com",
+        "password": "secret123", "role": "client", "phone": "01001110001",
+        "country": "EG",
+    })
+    assert res.status_code == 200, res.text
+    visitor = res.json()["user"]
+    assert visitor["referral_code"].startswith("KADR-")
+    assert visitor["cooperative"] is False
+    assert visitor["cooperative_label"] == "زائر متعاون"
+    for i in range(5):
+        r = client.post("/api/auth/register", json={
+            "name": f"صديق زائر {i}", "email": f"invite-vfriend{i}@example.com",
+            "password": "secret123", "role": "client",
+            "phone": f"0100111001{i}", "country": "EG",
+            "referral_code": visitor["referral_code"].lower(),
+        })
+        assert r.status_code == 200, r.text
+    me = client.get("/api/auth/me", headers=auth(res.json()["token"])).json()["user"]
+    assert me["referral_count"] == 5 and me["cooperative"] is True
+    assert me["cooperative_label"] == "زائر متعاون"
+
+    # Photographer earns «مصور متعاون» the same way, shown on the card.
+    res = client.post("/api/auth/register", json={
+        "name": "مصور دعوة", "email": "invite-photographer@example.com",
+        "password": "secret123", "role": "photographer", "phone": "01001110002",
+        "country": "EG", "national_id": "29801011234567",
+        "specialties": ["portrait"], "city": "القاهرة",
+    })
+    assert res.status_code == 200, res.text
+    photographer = res.json()["user"]
+    assert photographer["cooperative_label"] == "مصور متعاون"
+    for i in range(5):
+        r = client.post("/api/auth/register", json={
+            "name": f"صديق مصور {i}", "email": f"invite-pfriend{i}@example.com",
+            "password": "secret123", "role": "client",
+            "phone": f"0100111002{i}", "country": "EG",
+            "referral_code": photographer["referral_code"],
+        })
+        assert r.status_code == 200, r.text
+    card = client.get(
+        f"/api/photographers/{photographer['photographer_id']}").json()["photographer"]
+    assert card["cooperative"] is True
+    assert card["cooperative_label"] == "مصور متعاون"
+    assert card["referral_count"] == 5
+
+    # Welcome email carries the code, invite link and yellow-badge promise
+    # for both roles.
+    for role, label in (("client", "زائر متعاون"), ("photographer", "مصور متعاون")):
+        msg = server.build_welcome_email("سارة", "sara@example.com", role, "KADR-ABC123")
+        body = msg.get_body(("plain",)).get_content()
+        assert "KADR-ABC123" in body and "?ref=KADR-ABC123" in body
+        assert "الصفرا" in body and label in body
+
+    # Web + app surfaces exist.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    app_js = (root / "web-backend" / "app.js").read_text(encoding="utf-8")
+    index = (root / "web-backend" / "index.html").read_text(encoding="utf-8")
+    dart = (root / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "coopBadge(p.cooperative" in app_js
+    assert "other_cooperative" in app_js and "author_cooperative" in app_js
+    assert "reg-referral-code" in index and "drawer-invite-btn" in index
+    assert "CooperativeBadge" in dart and "_referralCode" in dart

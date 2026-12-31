@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=21" />
+  <link rel="stylesheet" href="./style.css?v=22" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -149,6 +149,7 @@
     </div>
     <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="drawer-download-version"><!--APP_VERSION--></span></a>
     <button type="button" class="drawer-item" id="drawer-chat-btn">محادثاتي <span class="support-unread-badge" id="drawer-chat-badge" hidden>0</span></button>
+    <button type="button" class="drawer-item" id="drawer-invite-btn" hidden>🟡 كود الدعوة والعلامة الصفرا</button>
     <button type="button" class="drawer-item" id="drawer-alerts-btn">تنبيهاتي <span class="support-unread-badge" id="drawer-alerts-badge" hidden>0</span></button>
     <button type="button" class="drawer-item" id="drawer-support-btn">الدعم الفني <span class="support-unread-badge" id="drawer-support-badge" hidden>0</span></button>
     <button type="button" class="drawer-item" id="open-settings-btn">الإعدادات</button>
@@ -333,6 +334,10 @@
             <textarea id="reg-bio" rows="2" class="textarea" placeholder="اكتب نبذة عن أسلوب تصويرك..."></textarea>
           </div>
         </div>
+        <div class="form-field">
+          <label for="reg-referral-code">كود دعوة صديق (اختياري)</label>
+          <input id="reg-referral-code" class="input ltr-num" placeholder="KADR-XXXXXX" autocomplete="off" />
+        </div>
         <button type="submit" class="btn btn-accent" id="reg-submit-btn" style="width:100%;">إنشاء حساب عميل</button>
       </form>
     </div>
@@ -441,6 +446,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=21"></script>
+  <script src="./app.js?v=22"></script>
 </body>
 </html>
