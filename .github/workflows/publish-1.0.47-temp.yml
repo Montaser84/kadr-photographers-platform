@@ -43,15 +43,28 @@ jobs:
           flutter --version
           flutter pub get
           mkdir -p android/app/src/main/kotlin/com/kadr/kadr_app
-          if ! grep -q "checkReleaseBuilds" android/app/build.gradle.kts; then
-            python3 - <<'PY'
+          python3 - <<'PY'
+          import re
           from pathlib import Path
           p = Path('android/app/build.gradle.kts')
           s = p.read_text()
-          s = s.replace('android {', 'android {\n    lint { checkReleaseBuilds = false }', 1)
+          if 'import java.util.Base64' not in s:
+              s = s.replace('import java.util.Properties', 'import java.util.Properties\nimport java.util.Base64', 1)
+          s = s.replace('java.util.Base64.getMimeDecoder()', 'Base64.getMimeDecoder()')
+          if 'checkReleaseBuilds' not in s:
+              s = s.replace('android {', 'android {\n    lint { checkReleaseBuilds = false }', 1)
           p.write_text(s)
+          p = Path('lib/main.dart')
+          s = p.read_text()
+          m = re.search(r'(?ms)^    void scrollToKey\(GlobalKey key\) \{.*?^    \}\n', s)
+          marker = '    Widget mySectionSquare('
+          if m and marker in s and m.start() > s.index(marker):
+              decl = m.group(0)
+              s = s.replace(decl, '', 1)
+              s = s.replace(marker, decl + marker, 1)
+              p.write_text(s)
+              print('Moved scrollToKey declaration before first use')
           PY
-          fi
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk ../kadr-app-release.apk
           ls -lh ../kadr-app-release.apk
