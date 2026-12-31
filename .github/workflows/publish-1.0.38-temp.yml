@@ -17,7 +17,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_RUN_ID: '52962537505'
@@ -25,10 +25,15 @@ jobs:
       TAG: 'v1.0.38'
     steps:
       - uses: actions/checkout@v4
-      - name: Wait for Build Kadr APK success and publish release
+      - name: Build Kadr APK at target commit and publish release
         shell: bash
         run: |
           set -euo pipefail
+          branch="temp-build-kadr-1.0.38-${GITHUB_RUN_ID}"
+          cleanup_branch() {
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}" >/dev/null 2>&1 || true
+          }
+          trap cleanup_branch EXIT
           active_runs() {
             for s in in_progress queued waiting; do
               gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=${s}&per_page=100" --jq '.workflow_runs[]'
@@ -37,41 +42,56 @@ jobs:
           earlier_active() {
             active_runs | jq -s '[.[] | select(.name | test("^Publish Kadr 1\\.0\\.(2[0-9]|3[0-7])\\b"))] | length'
           }
-          other_main_builds() {
-            active_runs | jq -s --arg id "$BUILD_RUN_ID" '[.[] | select(.name == "Build Kadr APK" and .head_branch == "main" and (.id | tostring) != $id)] | length'
-          }
-          for i in $(seq 1 540); do
-            build_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // ""), .head_sha, .name] | @tsv') || { echo "build api retry $i"; sleep 20; continue; }
-            read -r status conclusion head_sha workflow_name <<< "$build_info"
-            echo "attempt $i build status=$status conclusion=$conclusion sha=$head_sha name=$workflow_name"
-            test "$workflow_name" = "Build Kadr APK"
-            test "$head_sha" = "$TARGET_SHA"
-            if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
-              break
-            fi
-            if [ "$status" = "completed" ]; then
-              builds=$(other_main_builds || echo 1)
-              echo "other main builds active=$builds"
-              if [ "$builds" -eq 0 ]; then
-                echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA"
-                gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/rerun" || true
-                sleep 30
-              fi
-            fi
-            if [ "$i" -eq 540 ]; then
-              echo "Build did not succeed in time" >&2
-              exit 1
-            fi
-            sleep 20
-          done
+          build_run_id=""
+          orig_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // "-"), .head_sha, .name] | @tsv')
+          read -r o_status o_conclusion o_sha o_name <<< "$orig_info"
+          echo "original build run $BUILD_RUN_ID status=$o_status conclusion=$o_conclusion sha=$o_sha name=$o_name"
+          if [ "$o_status" = "completed" ] && [ "$o_conclusion" = "success" ] && [ "$o_sha" = "$TARGET_SHA" ]; then
+            build_run_id="$BUILD_RUN_ID"
+          else
+            echo "Original main-branch build was cancelled repeatedly by the shared concurrency group; re-running Build Kadr APK on the same commit via temporary branch $branch"
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${branch}" -f sha="$TARGET_SHA" >/dev/null
+            for attempt in 1 2 3; do
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/build-apk.yml/dispatches" -f ref="$branch"
+              run_id=""
+              for i in $(seq 1 30); do
+                run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?branch=${branch}&event=workflow_dispatch&per_page=10" | jq -r --arg sha "$TARGET_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .name == "Build Kadr APK")] | sort_by(.created_at) | last | .id // empty')
+                if [ -n "$run_id" ]; then break; fi
+                sleep 10
+              done
+              test -n "$run_id"
+              echo "dispatched Build Kadr APK attempt=$attempt run_id=$run_id branch=$branch sha=$TARGET_SHA"
+              for i in $(seq 1 120); do
+                info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '[.status, (.conclusion // "-"), .head_sha, .name] | @tsv')
+                read -r status conclusion head_sha workflow_name <<< "$info"
+                echo "build attempt=$attempt check=$i status=$status conclusion=$conclusion sha=$head_sha name=$workflow_name"
+                test "$workflow_name" = "Build Kadr APK"
+                test "$head_sha" = "$TARGET_SHA"
+                if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
+                  build_run_id="$run_id"
+                  break
+                fi
+                if [ "$status" = "completed" ]; then
+                  break
+                fi
+                sleep 20
+              done
+              if [ -n "$build_run_id" ]; then break; fi
+              sleep 20
+            done
+          fi
+          test -n "$build_run_id"
+          echo "BUILD_RUN_USED=$build_run_id"
           rm -rf artifact
           mkdir -p artifact
-          gh run download "$BUILD_RUN_ID" --name kadr-app-release-apk --dir artifact
+          gh run download "$build_run_id" --name kadr-app-release-apk --dir artifact
           apk=$(find artifact -type f -name '*.apk' | head -n 1)
           test -n "$apk"
           cp "$apk" kadr-app-release.apk
           ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
+          cleanup_branch
+          trap - EXIT
           cat > notes.md <<'EOF'
           ## ما الجديد في كادر 1.0.38
 
