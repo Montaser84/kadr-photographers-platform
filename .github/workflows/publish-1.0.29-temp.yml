@@ -59,11 +59,12 @@ jobs:
         if: steps.artifact.outputs.have_apk != 'true'
         working-directory: mobile-flutter
         run: flutter analyze --no-fatal-infos
-      - name: Generate launcher icons
+      - name: Generate brand icons
         if: steps.artifact.outputs.have_apk != 'true'
-        continue-on-error: true
-        working-directory: mobile-flutter
-        run: flutter pub run flutter_launcher_icons
+        working-directory: .
+        run: |
+          pip install Pillow
+          python3 tools/generate_brand_icons.py
       - name: Build release APK
         if: steps.artifact.outputs.have_apk != 'true'
         working-directory: mobile-flutter
