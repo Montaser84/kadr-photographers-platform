@@ -10,10 +10,14 @@ permissions:
   contents: write
   actions: write
 
+concurrency:
+  group: publish-kadr-1.0.38-temp
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 180
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_RUN_ID: '52962537505'
@@ -25,6 +29,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          active_runs() {
+            for s in in_progress queued waiting; do
+              gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=${s}&per_page=100" --jq '.workflow_runs[]'
+            done
+          }
+          earlier_active() {
+            active_runs | jq -s '[.[] | select(.name | test("^Publish Kadr 1\\.0\\.(2[0-9]|3[0-7])\\b"))] | length'
+          }
+          other_main_builds() {
+            active_runs | jq -s --arg id "$BUILD_RUN_ID" '[.[] | select(.name == "Build Kadr APK" and .head_branch == "main" and (.id | tostring) != $id)] | length'
+          }
           for i in $(seq 1 540); do
             build_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // ""), .head_sha, .name] | @tsv') || { echo "build api retry $i"; sleep 20; continue; }
             read -r status conclusion head_sha workflow_name <<< "$build_info"
@@ -35,12 +50,12 @@ jobs:
               break
             fi
             if [ "$status" = "completed" ]; then
-              others=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | select(.status != "completed") | select(.name | test("^Publish Kadr 1\\.0\\.(2[8-9]|3[0-7])"))] | length' || echo 1)
-              builds=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.BUILD_RUN_ID | tonumber)) | select(.name == "Build Kadr APK") | select(.status != "completed")] | length' || echo 1)
-              echo "earlier publish workflows active=$others other builds active=$builds"
-              if [ "$others" -eq 0 ] && [ "$builds" -eq 0 ]; then
+              builds=$(other_main_builds || echo 1)
+              echo "other main builds active=$builds"
+              if [ "$builds" -eq 0 ]; then
                 echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA"
                 gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/rerun" || true
+                sleep 30
               fi
             fi
             if [ "$i" -eq 540 ]; then
@@ -84,14 +99,11 @@ jobs:
           test "$tag_sha" = "$TARGET_SHA"
           gh release view "$TAG" --json tagName,name,isDraft,isPrerelease,url,assets
           for i in $(seq 1 80); do
+            gh release edit "$TAG" --latest >/dev/null || true
             latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name' || echo none)
-            echo "latest check $i: $latest"
-            if [ "$latest" != "$TAG" ]; then
-              gh release edit "$TAG" --latest || true
-            fi
-            others=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | select(.status != "completed") | select(.name | test("^Publish Kadr 1\\.0\\.(2[8-9]|3[0-7])"))] | length' || echo 1)
-            echo "earlier publish workflows still active=$others"
-            if [ "$i" -ge 20 ] && [ "$others" -eq 0 ]; then
+            others=$(earlier_active || echo 1)
+            echo "latest-guard $i latest=$latest earlier_publish_active=$others"
+            if [ "$i" -ge 40 ] && [ "$others" -eq 0 ]; then
               break
             fi
             sleep 15
