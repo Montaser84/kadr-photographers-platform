@@ -495,7 +495,194 @@
     "نيقوسيا": "Nicosia", "ليماسول": "Limassol", "لارنكا": "Larnaca", "فاماغوستا": "Famagusta", "بافوس": "Paphos",
     // Showcase areas
     "التجمع الخامس": "Fifth Settlement", "كفر عبده": "Kafr Abdo", "الشيخ زايد": "Sheikh Zayed",
-    "المعادي": "Maadi", "سيدي عبدالرحمن": "Sidi Abdel Rahman", "خليج نعمة": "Naama Bay"
+    "المعادي": "Maadi", "سيدي عبدالرحمن": "Sidi Abdel Rahman", "خليج نعمة": "Naama Bay",
+    "نبّهني بمصور جديد": "Alert me about a new photographer",
+    "🔔 نبّهني بمصور جديد": "🔔 Alert me about a new photographer",
+    "فريق الإدارة": "Admin team",
+    "المصور المميز (مقفولة)": "Featured photographer (locked)",
+    "المصور المميز (المدفوع)": "Featured photographer (paid)",
+    "⭐ المصور المميز": "⭐ Featured photographer",
+    "⭐ المصور المميز (المدفوع)": "⭐ Featured photographer (paid)",
+    "كود الدعوة ومستوى العلامة": "Invite code & badge level",
+    "حسابات جديدة": "New accounts",
+    "إرسال رسالة ترحيب": "Send a welcome message",
+    "رسالة ترحيب": "Welcome message",
+    "تبعت رسالة الترحيب إزاي؟": "How should the welcome message be sent?",
+    "📧 على الإيميل بس": "📧 Email only",
+    "💬 رسالة دعم بس": "💬 Support message only",
+    "📧💬 على الاتنين": "📧💬 Both",
+    "رقم واتساب الدعم (بكود الدولة، فاضي = الزرار مخفي)": "Support WhatsApp number (with country code; empty = button hidden)",
+    "كود دعوة صديق (اختياري)": "Friend's invite code (optional)",
+    "بعتنا كود تأكيد من 6 أرقام على إيميلك. اكتبه هنا عشان حسابك يتأكد، الكود صالح 15 دقيقة.": "We sent a 6-digit confirmation code to your email. Enter it here to confirm your account; the code is valid for 15 minutes.",
+    "بعدين": "Later",
+    "الرقم القومي *": "National ID *",
+    "14 رقمًا": "14 digits",
+    "رجوع للمحادثات": "Back to chats",
+    "الإيميل الشخصي": "Personal email",
+    "رقم الموبايل (إجباري)": "Mobile number (required)",
+    "اكتب رسالتك للمصور هنا...": "Write your message to the photographer here...",
+    "جارٍ التحميل": "Loading",
+    "Switch language / تبديل اللغة": "Switch language",
+    "كادر — منصة المصورين": "Kadr — Photographers Platform",
+    "كادر | منصة المصورين — ابحث عن مصور واحجز من غير رسوم": "Kadr | Photographers Platform — Find and book a photographer with no fees",
+    "كادر منصة مجانية بتجمع المصورين والعملاء في مصر والوطن العربي ومن غير رسوم. فعّل الجافاسكربت لتصفح المنصة والحجز، أو افتح بروفايل مصور من القائمة:": "Kadr is a free platform bringing photographers and clients together in Egypt and the Arab world with no fees. Enable JavaScript to browse and book, or open a photographer profile from the list:",
+    "نسخة التطبيق": "App version",
+    "هننبهك هنا أول ما ينضم مصور جديد في منطقتك أو تخصصك اللي اخترته.": "We will alert you here as soon as a new photographer joins in your chosen area or specialty.",
+    "📍 حدد مكاني تلقائيًا": "📍 Detect my place automatically",
+    "أدمن": "Admin",
+    "محرر": "Editor",
+    "مشرف": "Moderator",
+    "المالك": "Owner",
+    "أقسام الحسابات": "Account sections",
+    "أقل تقييم": "Minimum rating",
+    "أي تقييم": "Any rating",
+    "★ فأكثر": "★ and up",
+    "قيّم المصور": "Rate the photographer",
+    "★ قيّم المصور": "★ Rate the photographer",
+    "التقييم للعملاء المسجلين بس.": "Ratings are for registered clients only.",
+    "التقييم للعملاء المسجلين بس، سجّل الدخول بحساب عميل عشان تقيّم.": "Ratings are for registered clients only. Log in with a client account to rate.",
+    "التقييمات غير متاحة على بروفايل العرض المبدئي.": "Reviews are not available on showcase profiles.",
+    "ده بروفايلك، والتقييم مفتوح لعملائك من هنا.": "This is your profile; your clients can rate you from here.",
+    "إدارة نشر بروفايلك": "Manage your profile visibility",
+    "إظهار البروفايل": "Show profile",
+    "إعادة نشر بروفايلي": "Republish my profile",
+    "إيقاف مؤقت (إخفاء)": "Pause (hide)",
+    "مخفية عن العملاء": "Hidden from clients",
+    "إنشاء بروفايل المصور وفتح اللوحة": "Create photographer profile and open dashboard",
+    "إنشاء بروفايل مصور لحسابك": "Create a photographer profile for your account",
+    "ربط بروفايل موجود": "Link an existing profile",
+    "لو بروفايلك موجود أصلًا على المنصة، اربطه بحسابك الحالي بدل إنشاء بروفايل جديد، وهيحتفظ بتوثيقه وباقاته وحجوزاته. للمالك: كل البروفايلات الحقيقية ظاهرة هنا بحالة ربطها، ويقدر ينقل بروفايله لحسابه حتى لو كان مرتبطًا بحساب تاني.": "If your profile already exists on the platform, link it to your current account instead of creating a new one; it will keep its verification, packages and bookings. For the owner: all real profiles are shown here with their link status, and you can move your profile to your account even if it was linked to another account.",
+    "مرتبط بحسابك": "Linked to your account",
+    "غير مرتبط بحساب": "Not linked to an account",
+    "صورة البروفايل": "Profile photo",
+    "تغيير الصورة": "Change photo",
+    "رفع صورة": "Upload photo",
+    "بتظهر صغيرة ودائرية جنب اسمك في الكارت والبروفايل والمحادثات.": "It appears small and round next to your name on cards, your profile and chats.",
+    "رفع وإدارة الصور": "Upload and manage photos",
+    "▶ فيديو": "▶ Video",
+    "فيديو جديد": "New video",
+    "إزالة": "Remove",
+    "إضافة": "Add",
+    "تعديل": "Edit",
+    "تكرار": "Duplicate",
+    "رفض": "Reject",
+    "تقييم": "Rating",
+    "الرد": "Reply",
+    "إضافة عضو إدارة": "Add admin member",
+    "حفظ الدور": "Save role",
+    "اكتب بريد العضو واختر دوره. لو لسه ما سجلش، الدعوة تتفعّل تلقائيًا أول ما يسجل بنفس البريد.": "Enter the member's email and choose their role. If they have not signed up yet, the invite activates automatically when they sign up with the same email.",
+    "حساب المالك ثابت ولا يمكن تعديله أو حذفه.": "The owner account is fixed and cannot be edited or deleted.",
+    "الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.": "The large number is unique visitors, with the number of visits below it. Figures count from when statistics were enabled, using a random device identifier without storing IPs or personal data.",
+    "التنبيه بيتحفظ هنا على إجمالي الحسابات، على الدولة والمدينة والمنطقة والتخصص المختارين دلوقتي، وهنعرفك أول ما ينضم مصور جديد مطابق.": "The alert is saved here on Total accounts, for the currently selected country, city, area and specialty, and we will let you know as soon as a matching new photographer joins.",
+    "لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك ودوس «نبّهني بمصور جديد هنا» من مربع إجمالي الحسابات في الداش بورد.": "You have not saved any alerts yet. Choose your area and specialty, then tap “Alert me about new photographers here” from the Total accounts box in the dashboard.",
+    "لسه مفيش مصورين جداد مطابقين": "No matching new photographers yet",
+    "لسه مفيش محادثات. افتح بروفايل أي مصور ودوس «مراسلة».": "No chats yet. Open any photographer's profile and tap “Message”.",
+    "ابدأ المحادثة واسأل المصور عن موعدك وباقاته.": "Start the chat and ask the photographer about your date and packages.",
+    "ابدأ المحادثة": "Start the chat",
+    "مراسلة المصور": "Message the photographer",
+    "كل المناطق": "All areas",
+    "كل التخصصات": "All specialties",
+    "السعر من": "Price from",
+    "السعر لحد": "Price up to",
+    "سعر الباقة الأساسية بالجنيه المصري": "Basic package price in Egyptian pounds",
+    "سعر يوم (ج.م)": "Price per day (EGP)",
+    "50 صورة معدلة\nتسليم خلال 3 أيام": "50 edited photos\nDelivery within 3 days",
+    "اكتب نبذة قصيرة عن شغلك": "Write a short bio about your work",
+    "افتح الباقات والأسعار": "Open packages and prices",
+    "افتح الحجوزات": "Open bookings",
+    "افتح تقييماتك": "Open your reviews",
+    "علامة صفرا": "Yellow badge",
+    "متعاون": "Cooperative",
+    "مصور متعاون": "Cooperative photographer",
+    "زائر متعاون": "Cooperative visitor",
+    "مصور نشيط": "Active photographer",
+    "زائر نشيط": "Active visitor",
+    "مصور مؤثر": "Influential photographer",
+    "زائر مؤثر": "Influential visitor",
+    "مصور قوي": "Strong photographer",
+    "زائر قوي": "Strong visitor",
+    "مصور أسطورة": "Legend photographer",
+    "زائر أسطورة": "Legend visitor",
+    "صفرا": "yellow",
+    "خضرا": "green",
+    "زرقا": "blue",
+    "بنفسجية": "purple",
+    "بنفسجي": "purple",
+    "دهبي": "gold",
+    "✅ إيميل مؤكد": "✅ Email confirmed",
+    "✉️ إيميل غير مؤكد": "✉️ Email not confirmed",
+    "🟢 أونلاين": "🟢 Online",
+    "⚪ أوف — لسه ما فتحش": "⚪ Offline — never opened yet",
+    "عرض مصور": "View photographer",
+    "إلغاء التمييز": "Cancel featured",
+    "اعتماد بعد تأكيد الدفع": "Approve after payment is confirmed",
+    "الخطة": "Plan",
+    "المميزون حاليًا": "Currently featured",
+    "لا توجد طلبات تمييز بعد": "No featured requests yet",
+    "الطلب بيتراجع من الإدارة بعد تأكيد الدفع، والتمييز بيبدأ من وقت الاعتماد.": "The request is reviewed by the admin team after payment is confirmed, and featuring starts from approval.",
+    "التفعيل محتاج خطوتين مع بعض: ضبط": "Activation needs two steps together: setting",
+    "على السيرفر، وتشغيل الإعداد هنا مع تسعير خطة واحدة على الأقل. طول ما أي خطوة ناقصة، مفيش شارة ولا ترتيب ولا طلبات.": "on the server, and turning the setting on here with at least one priced plan. While any step is missing, there is no badge, ranking or requests.",
+    "تشغيل إعداد المصور المميز": "Enable the featured photographer setting",
+    "حفظ إعدادات التمييز": "Save featured settings",
+    "طلب التمييز": "Request featuring",
+    "اكتب بيانات التحويل بعد الدفع": "Enter the transfer details after payment",
+    "ملاحظة الدفع (رقم التحويل مثلًا)": "Payment note (e.g. transfer number)",
+    "ميّز بروفايلك عشان يظهر في أول نتائج البحث مع شارة «مصور مميز» طول مدة الخطة.": "Feature your profile so it appears first in search results with a “Featured photographer” badge for the plan duration.",
+    "القاهرة الكبرى": "Greater Cairo",
+    "اتبعت كود جديد على إيميلك": "A new code was sent to your email",
+    "اتبعتت رسالة الترحيب في الدعم الفني": "The welcome message was sent in support chat",
+    "اتبعتت رسالة الترحيب على الإيميل": "The welcome message was sent by email",
+    "اتبعتت رسالة الترحيب في الدعم والإيميل": "The welcome message was sent in support chat and by email",
+    "اتبعتت رسالة الترحيب في الدعم الفني، والإيميل لسه محتاج إعداد على السيرفر": "The welcome message was sent in support chat; email still needs server setup",
+    "الإيميل لسه محتاج إعداد على السيرفر، فما اتبعتش": "Email still needs server setup, so it was not sent",
+    "اتحذف التنبيه": "Alert deleted",
+    "التنبيه ده محفوظ عندك من قبل": "You already saved this alert",
+    "اتحفظ التنبيه! هنعرفك أول ما ينضم مصور جديد هنا": "Alert saved! We will let you know as soon as a new photographer joins here",
+    "اتعملت نسخة من الباقة، عدّلها زي ما تحب": "Package duplicated — edit it as you like",
+    "اكتب رقم موبايلك عشان نقدر نتواصل معاك": "Enter your mobile number so we can contact you",
+    "تخصيص هوية المنصة متاح للمالك والأدمن فقط": "Customizing the platform branding is available to the owner and admins only",
+    "تم إرسال طلب التمييز، هيتراجع بعد تأكيد الدفع": "Featured request sent; it will be reviewed after payment is confirmed",
+    "تم إلغاء التمييز": "Featuring cancelled",
+    "تم اعتماد التمييز": "Featuring approved",
+    "المصور المميز بقى مفعّل": "Featured photographer is now enabled",
+    "اتحفظت الإعدادات ولسه غير مفعّلة للزوار": "Settings saved; still not enabled for visitors",
+    "تم إنشاء بروفايل المصور وربطه بحسابك!": "Photographer profile created and linked to your account!",
+    "تم ربط بروفايلك الموجود بحسابك!": "Your existing profile was linked to your account!",
+    "تم نقل بروفايلك لحسابك!": "Your profile was moved to your account!",
+    "تم استرجاع الحساب": "Account restored",
+    "تم استرجاع المصور": "Photographer restored",
+    "تم تأكيد إيميلك ✅": "Your email is confirmed ✅",
+    "تم تحديث الدور": "Role updated",
+    "تم تحديث صورة البروفايل!": "Profile photo updated!",
+    "تم حذف صورة البروفايل": "Profile photo deleted",
+    "تم حذف الحساب نهائيًا": "Account permanently deleted",
+    "تم حذف الحساب، ولسه موجود في المستخدمين بعلامة محذوف": "Account deleted; it remains in users with a deleted mark",
+    "تم حذف المصور واتشال من قائمة المصورين، ولسه موجود في المستخدمين بعلامة محذوف": "Photographer deleted and removed from the photographers list; they remain in users with a deleted mark",
+    "تم حذف بروفايل المصور نهائيًا": "Photographer profile permanently deleted",
+    "تم رفض الطلب": "Request rejected",
+    "تمت إزالة عضو الإدارة": "Admin member removed",
+    "تمت إضافة عضو الإدارة": "Admin member added",
+    "تم إرسال الدعوة، تتفعّل عند تسجيله بنفس البريد": "Invite sent; it activates when they sign up with the same email",
+    "تمت إعادة نشر بروفايلك!": "Your profile was republished!",
+    "تم إيقاف بروفايلك مؤقتًا": "Your profile was paused",
+    "بروفايلك بقى ظاهر للعملاء": "Your profile is now visible to clients",
+    "الباقة بقت ظاهرة للعملاء": "The package is now visible to clients",
+    "تم إخفاء الباقة عن العملاء": "The package was hidden from clients",
+    "تم تعديل الباقة بنجاح!": "Package updated successfully!",
+    "حفظ تعديل الباقة": "Save package changes",
+    "بروفايلك منشور وظاهر للعملاء. تقدر توقفه مؤقتًا أو تعيد نشره عشان يطلع فوق في ترتيب «الأحدث».": "Your profile is published and visible to clients. You can pause it or republish it to rise in the “Newest” order.",
+    "بروفايلك موقوف مؤقتًا ومش ظاهر للعملاء دلوقتي. إعادة النشر هترجعه يظهر على طول.": "Your profile is paused and not visible to clients right now. Republishing will make it visible again right away.",
+    "أكّدت استلام الدفع؟ الاعتماد هيبدأ التمييز فورًا.": "Have you confirmed receiving payment? Approval will start featuring immediately.",
+    "البروفايل ده مرتبط بحساب تاني. تنقله لحسابك؟ هيحتفظ بتوثيقه وباقاته وحجوزاته.": "This profile is linked to another account. Move it to your account? It will keep its verification, packages and bookings.",
+    "تحذف صورة البروفايل؟": "Delete the profile photo?",
+    "توقف بروفايلك مؤقتًا؟ مش هيظهر للعملاء لحد ما تعيد نشره.": "Pause your profile? It will not appear to clients until you republish it.",
+    "تحذف الباقة دي نهائيًا؟": "Permanently delete this package?",
+    "تشوف تنبيهاتك": "see your alerts",
+    "تشوف محادثاتك": "see your chats",
+    "تحفظ تنبيه": "save an alert",
+    "تراسل المصور": "message the photographer",
+    "تسجيل الدخول والتقييم": "log in and rate",
+    "إنت في أعلى مستوى: العلامة الدهبي!": "You are at the highest level: the gold badge!"
   };
 
   const I18N_PATTERNS = [
@@ -527,7 +714,24 @@
     [/^· التقييم: ([\d.]+) ★ \((\d+)\)$/, (m) => `· Rating: ${m[1]} ★ (${m[2]})`],
     [/^· (محجوز|مشغول) \((.*)\)$/, (m) => `· ${tr(m[1])}${m[2] ? ` (${m[2]})` : ""}`],
     [/^(.+?) · (.+?) — (.+)$/, (m) => `${tr(m[1])} · ${tr(m[2])} — ${tr(m[3])}`],
-    [/^(.+?) · (.+)$/, (m) => `${tr(m[1])} · ${tr(m[2])}`]
+    [/^(.+?) · (.+)$/, (m) => `${tr(m[1])} · ${tr(m[2])}`],
+    [/^⭐ مصور مميز · (.+)$/, (m) => `⭐ Featured photographer · ${tr(m[1])}`],
+    [/^سجّل الدخول الأول عشان (.+)$/, (m) => `Log in first to ${tr(m[1])}`],
+    [/^تم تحديد مكانك: (.+?)، (.+)$/, (m) => `Location detected: ${tr(m[1])}, ${tr(m[2])}`],
+    [/^⚪ أوف · آخر نشاط (.+)$/, (m) => `⚪ Offline · Last active ${m[1]}`],
+    [/^مميز حاليًا حتى (.+)$/, (m) => `Currently featured until ${m[1]}`],
+    [/^ينتهي: (.+)$/, (m) => `Ends: ${m[1]}`],
+    [/^(\d+) يوم · (.+)$/, (m) => `${m[1]} days · ${tr(m[2])}`],
+    [/^(\d+) يوم — (.+)$/, (m) => `${m[1]} days — ${tr(m[2])}`],
+    [/^مصور جديد: (.+)$/, (m) => `New photographer: ${m[1]}`],
+    [/^انت مسجل دخول بالفعل يا (.+?)، وجلستك كما هي ولم يتم تسجيل خروجك\. أنشئ بروفايل مصور مرتبطًا بحسابك الحالي من هنا، من غير حساب تاني\.$/, (m) => `You are already logged in, ${m[1]}, and your session is unchanged. Create a photographer profile linked to your current account from here, without a second account.`],
+    [/^الرقم القومي: (.+)$/, (m) => `National ID: ${m[1]}`],
+    [/^بيانات التواصل: (.+)$/, (m) => `Contact details: ${m[1]}`],
+    [/^تاريخ التسجيل: (.+)$/, (m) => `Registration date: ${m[1]}`],
+    [/^حذف المصور «(.+)»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز، ويفضل موجود في قائمة المستخدمين بعلامة حمراء «محذوف» وتقدر تسترجعه من هناك\.$/, (m) => `Delete photographer “${m[1]}”? They will be removed from the photographers list, the public site, search and booking, and will remain in the users list with a red “Deleted” mark so you can restore them.`],
+    [/^حذف حساب «(.+)»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز ومش هيقدر يسجل دخول ولا يسجل تاني بنفس الإيميل أو الموبايل، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه\.$/, (m) => `Delete account “${m[1]}”? It will be removed from the photographers list, the public site, search and booking, and they will not be able to log in or sign up again with the same email or mobile. It will remain here with a red “Deleted” mark so you can restore it.`],
+    [/^حذف نهائي لحساب «(.+)»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول\.$/, (m) => `Permanently delete account “${m[1]}”? This is a complete deletion that cannot be undone, and historical bookings will remain saved anonymously.`],
+    [/^حذف نهائي لبروفايل المصور «(.+)»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول\.$/, (m) => `Permanently delete photographer profile “${m[1]}”? This is a complete deletion that cannot be undone, and historical bookings will remain saved anonymously.`]
   ];
 
   function currentLang() {
@@ -539,6 +743,16 @@
     const trimmed = text.trim();
     if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) return text;
     if (I18N_EN[trimmed]) return text.replace(trimmed, I18N_EN[trimmed]);
+    const prefixed = trimmed.match(/^([^\u0600-\u06FF]+)([\u0600-\u06FF].*)$/);
+    if (prefixed && I18N_EN[prefixed[2].trim()]) {
+      return text.replace(trimmed, prefixed[1] + I18N_EN[prefixed[2].trim()]);
+    }
+    if (trimmed.includes("، ")) {
+      const parts = trimmed.split("، ").map((part) => tr(part));
+      if (parts.some((part, i) => part !== trimmed.split("، ")[i])) {
+        return text.replace(trimmed, parts.join(", "));
+      }
+    }
     for (const [re, fn] of I18N_PATTERNS) {
       const m = trimmed.match(re);
       if (m) return text.replace(trimmed, fn(m));
@@ -1885,7 +2099,7 @@
           box.hidden = false;
           wrap.querySelectorAll("[data-link-profile]").forEach((btn) => {
             btn.addEventListener("click", async () => {
-              if (btn.dataset.transfer && !window.confirm("البروفايل ده مرتبط بحساب تاني. تنقله لحسابك؟ هيحتفظ بتوثيقه وباقاته وحجوزاته.")) return;
+              if (btn.dataset.transfer && !window.confirm(tr("البروفايل ده مرتبط بحساب تاني. تنقله لحسابك؟ هيحتفظ بتوثيقه وباقاته وحجوزاته."))) return;
               try {
                 const res = await api("/api/me/photographer-profile/link", {
                   method: "POST",
@@ -2241,7 +2455,7 @@
       } catch (err) { toast(err.message); }
     });
     document.getElementById("dp-avatar-remove")?.addEventListener("click", async () => {
-      if (!window.confirm("تحذف صورة البروفايل؟")) return;
+      if (!window.confirm(tr("تحذف صورة البروفايل؟"))) return;
       try {
         const res = await api("/api/me/photographer", { method: "PUT", body: { avatar_url: "" } });
         state.dashData.photographer = res.photographer;
@@ -2312,7 +2526,7 @@
     });
     document.getElementById("toggle-profile-visibility-btn")?.addEventListener("click", async () => {
       const show = state.dashData.photographer.is_published === false;
-      if (!show && !window.confirm("توقف بروفايلك مؤقتًا؟ مش هيظهر للعملاء لحد ما تعيد نشره.")) return;
+      if (!show && !window.confirm(tr("توقف بروفايلك مؤقتًا؟ مش هيظهر للعملاء لحد ما تعيد نشره."))) return;
       try {
         const res = await api("/api/me/photographer/visibility", { method: "PUT", body: { is_published: show } });
         state.dashData.photographer = res.photographer;
@@ -2353,7 +2567,7 @@
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-del-pkg]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm("تحذف الباقة دي نهائيًا؟")) return;
+      if (!window.confirm(tr("تحذف الباقة دي نهائيًا؟"))) return;
       try {
         const res = await api(`/api/me/packages/${b.dataset.delPkg}`, { method: "DELETE" });
         state.dashData.photographer = res.photographer;
@@ -2778,7 +2992,7 @@
       } catch (err) { toast(err.message); }
     });
     document.querySelectorAll("[data-featured-approve]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm("أكّدت استلام الدفع؟ الاعتماد هيبدأ التمييز فورًا.")) return;
+      if (!window.confirm(tr("أكّدت استلام الدفع؟ الاعتماد هيبدأ التمييز فورًا."))) return;
       try { await api(`/api/admin/featured/orders/${b.dataset.featuredApprove}/approve`, { method: "POST" });
         toast("تم اعتماد التمييز"); await loadAdmin(); await loadPhotographers(); renderAdmin();
       } catch (err) { toast(err.message); }
@@ -2877,14 +3091,14 @@
       await loadAdmin(); await loadPhotographers(); toast("تم تحديث حالة التوثيق"); renderAdmin();
     }));
     document.querySelectorAll("[data-adm-del-p]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm(`حذف المصور «${b.dataset.admName}»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز، ويفضل موجود في قائمة المستخدمين بعلامة حمراء «محذوف» وتقدر تسترجعه من هناك.`)) return;
+      if (!window.confirm(tr(`حذف المصور «${b.dataset.admName}»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز، ويفضل موجود في قائمة المستخدمين بعلامة حمراء «محذوف» وتقدر تسترجعه من هناك.`))) return;
       try {
         await api(`/api/admin/photographers/${b.dataset.admDelP}`, { method: "DELETE" });
         await loadAdmin(); await loadPhotographers(); toast("تم حذف المصور واتشال من قائمة المصورين، ولسه موجود في المستخدمين بعلامة محذوف"); renderAdmin();
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-adm-del-a]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm(`حذف حساب «${b.dataset.admName}»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز ومش هيقدر يسجل دخول ولا يسجل تاني بنفس الإيميل أو الموبايل، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.`)) return;
+      if (!window.confirm(tr(`حذف حساب «${b.dataset.admName}»؟ هيتشال من قائمة المصورين والموقع العام والبحث والحجز ومش هيقدر يسجل دخول ولا يسجل تاني بنفس الإيميل أو الموبايل، ويفضل ظاهر هنا بعلامة حمراء «محذوف» وتقدر تسترجعه.`))) return;
       try {
         await api(`/api/admin/accounts/${b.dataset.admDelA}`, { method: "DELETE" });
         await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب، ولسه موجود في المستخدمين بعلامة محذوف"); renderAdmin();
@@ -2910,14 +3124,14 @@
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-adm-perm-a]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm(`حذف نهائي لحساب «${b.dataset.admName}»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول.`)) return;
+      if (!window.confirm(tr(`حذف نهائي لحساب «${b.dataset.admName}»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول.`))) return;
       try {
         await api(`/api/admin/archive/accounts/${b.dataset.admPermA}`, { method: "DELETE" });
         await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب نهائيًا"); renderAdmin();
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-adm-perm-p]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm(`حذف نهائي لبروفايل المصور «${b.dataset.admName}»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول.`)) return;
+      if (!window.confirm(tr(`حذف نهائي لبروفايل المصور «${b.dataset.admName}»؟ ده حذف كامل لا يمكن التراجع عنه، والحجوزات التاريخية هتفضل محفوظة بشكل مجهول.`))) return;
       try {
         await api(`/api/admin/archive/photographers/${b.dataset.admPermP}`, { method: "DELETE" });
         await loadAdmin(); await loadPhotographers(); toast("تم حذف بروفايل المصور نهائيًا"); renderAdmin();
@@ -3330,13 +3544,20 @@
       const code = u.referral_code || "";
       const link = `${location.origin}${location.pathname}?ref=${encodeURIComponent(code)}`;
       const label = u.cooperative_label || (u.role === "photographer" ? "مصور متعاون" : "زائر متعاون");
+      const en = currentLang() === "en";
       const nextText = u.referral_next_goal
-        ? ` فاضل ${u.referral_remaining} على العلامة ال${u.referral_next_color_label} (${u.referral_count || 0}/${u.referral_next_goal}).`
-        : " إنت في أعلى مستوى: العلامة الدهبي!";
-      const text = u.cooperative
-        ? `${u.cooperative_emoji || "🟡"} مبروك! معاك العلامة ال${u.cooperative_color_label || "صفرا"}: ${label}. كود الدعوة بتاعك ${code}.${nextText}`
-        : `كود الدعوة بتاعك: ${code} — ابعته لخمسة من صحابك، ولو سجلوا بيه هتاخد العلامة الصفرا (${label})، وكل ما دعواتك تزيد اللون يكبر: أخضر ثم أزرق ثم بنفسجي ثم دهبي.${nextText}`;
-      try { await navigator.clipboard.writeText(link); toast(`${text} — اتنسخ رابط الدعوة`); }
+        ? (en
+          ? ` ${u.referral_remaining} more to the ${tr(u.referral_next_color_label || "")} badge (${u.referral_count || 0}/${u.referral_next_goal}).`
+          : ` فاضل ${u.referral_remaining} على العلامة ال${u.referral_next_color_label} (${u.referral_count || 0}/${u.referral_next_goal}).`)
+        : (en ? " You are at the highest level: the gold badge!" : " إنت في أعلى مستوى: العلامة الدهبي!");
+      const text = en
+        ? (u.cooperative
+          ? `${u.cooperative_emoji || "🟡"} Congratulations! You have the ${tr(u.cooperative_color_label || "صفرا")} badge: ${tr(label)}. Your invite code is ${code}.${nextText}`
+          : `Your invite code: ${code} — send it to five friends, and if they sign up with it you will get the yellow badge (${tr(label)}). As your invites grow, the color levels up: green, then blue, then purple, then gold.${nextText}`)
+        : (u.cooperative
+          ? `${u.cooperative_emoji || "🟡"} مبروك! معاك العلامة ال${u.cooperative_color_label || "صفرا"}: ${label}. كود الدعوة بتاعك ${code}.${nextText}`
+          : `كود الدعوة بتاعك: ${code} — ابعته لخمسة من صحابك، ولو سجلوا بيه هتاخد العلامة الصفرا (${label})، وكل ما دعواتك تزيد اللون يكبر: أخضر ثم أزرق ثم بنفسجي ثم دهبي.${nextText}`);
+      try { await navigator.clipboard.writeText(link); toast(en ? `${text} — invite link copied` : `${text} — اتنسخ رابط الدعوة`); }
       catch { toast(text); }
     });
     const refParam = new URLSearchParams(location.search).get("ref");
