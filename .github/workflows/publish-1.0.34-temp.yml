@@ -54,7 +54,7 @@ jobs:
             head_sha="$(printf '%s' "$info" | cut -f3)"
             echo "status=$status conclusion=$conclusion headSha=$head_sha"
           }
-          for attempt in 1 2 3; do
+          for attempt in 1 2; do
             echo "Build attempt check $attempt"
             check_build
             if [ "$head_sha" != "$TARGET_SHA" ]; then
@@ -71,7 +71,7 @@ jobs:
               gh run watch "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 20 || true
               continue
             fi
-            delay=$((RANDOM % 40 + 10))
+            delay=$((RANDOM % 30 + 5))
             echo "Build ended as ${conclusion:-unknown}; waiting ${delay}s, then rerunning same run on same commit..."
             sleep "$delay"
             check_build
@@ -116,6 +116,7 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
+          python3 -m pip install --quiet pillow
           python3 ../tools/generate_brand_icons.py
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk ../kadr-app-release.apk
