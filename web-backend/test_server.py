@@ -658,12 +658,18 @@ def test_english_language_switcher_and_download_compatibility():
     assert index.index('id="header-currency"') > index.index('id="side-drawer"')
     assert index.index('id="drawer-logout-btn"') > index.index('id="open-settings-btn"')
     # Menu + footer layout (reported messy on mobile): every item on its
-    # own line with unified alignment, currency selector under its title,
-    # version next to the download text, footer stacked top to bottom.
+    # own line with unified alignment, version next to the download text,
+    # footer stacked top to bottom. Menu title sits in a golden banner
+    # with a banner strip under it, every choice has a gold dot beside
+    # it, and the currency abbreviation sits opposite «نوع العملة».
     css = client.get("/style.css").text
     assert "justify-content: space-between" not in css.split(".drawer-item {")[1].split("}")[0]
-    assert ".drawer-currency { cursor: default; flex-direction: column;" in css
-    assert ".drawer-currency .currency-select { width: 100% !important;" in css
+    assert 'class="drawer-head drawer-banner"' in index
+    assert 'class="drawer-title-banner"' in index
+    assert ".drawer-banner {" in css and ".drawer-title-banner {" in css
+    assert ".drawer-item::before {" in css and "border-radius: 50%" in css
+    assert ".drawer-currency { cursor: default; flex-direction: row;" in css
+    assert "margin-inline-start: auto" in css.split(".drawer-currency .currency-select {")[1].split("}")[0]
     assert 'class="drawer-download-version"' in index
     assert ".footer-inner { display: flex; flex-direction: column; align-items: center;" in css
     assert 'class="download-box"' not in index
@@ -674,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=6"' in index
-    assert 'src="./app.js?v=6"' in index
+    assert 'href="./style.css?v=7"' in index
+    assert 'src="./app.js?v=7"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -684,6 +690,9 @@ def test_english_language_switcher_and_download_compatibility():
         assert term not in index
 
     app_js = client.get("/app.js").text
+    # Drawer currency shows the abbreviation only (ج.م…), settings full.
+    assert "currencyShortOptions" in app_js
+    assert 'document.getElementById("header-currency").innerHTML = currencyShortOptions' in app_js
     # Preference is persisted and flips document language/direction.
     assert "kadr_lang_v1" in app_js
     assert 'document.documentElement.dir = lang === "en" ? "ltr" : "rtl"' in app_js
@@ -1033,9 +1042,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v6"' in sw
-    assert '"./style.css?v=6"' in sw
-    assert '"./app.js?v=6"' in sw
+    assert 'CACHE_NAME = "kadr-v7"' in sw
+    assert '"./style.css?v=7"' in sw
+    assert '"./app.js?v=7"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():

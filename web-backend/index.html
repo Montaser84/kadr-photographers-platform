@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=6" />
+  <link rel="stylesheet" href="./style.css?v=7" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -134,10 +134,11 @@
   <!-- Side menu (three lines, top-left) -->
   <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
   <aside class="side-drawer" id="side-drawer" hidden aria-label="القائمة">
-    <div class="drawer-head">
+    <div class="drawer-head drawer-banner">
       <strong>القائمة</strong>
       <button type="button" class="icon-btn" id="drawer-close-btn" aria-label="إغلاق القائمة">✕</button>
     </div>
+    <div class="drawer-title-banner" aria-hidden="true"></div>
     <button type="button" class="drawer-item" id="drawer-home-btn">الصفحة الرئيسية</button>
     <label class="drawer-item drawer-currency">
       <span>نوع العملة</span>
@@ -402,6 +403,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>

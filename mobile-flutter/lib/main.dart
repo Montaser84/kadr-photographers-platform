@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.27';
+const String kAppVersion = '1.0.28';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -1219,13 +1219,31 @@ class _HomeShellState extends State<HomeShell> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('القائمة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0x47D9A056), Color(0x1FB87C32)],
+                  ),
+                  border: Border.all(color: const Color(0x73D9A056)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Text('القائمة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ),
+              Container(
+                height: 6,
+                margin: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFD9A056), Color(0xFFB87C32), Colors.transparent],
+                  ),
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                leading: const Icon(Icons.home_outlined),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.home_outlined)]),
                 title: const Text('الصفحة الرئيسية'),
                 onTap: () {
                   Navigator.pop(context);
@@ -1250,17 +1268,22 @@ class _HomeShellState extends State<HomeShell> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Row(
                   children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 10),
                     const Text('نوع العملة', style: TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: widget.currencyCode,
-                      isExpanded: true,
-                      decoration: const InputDecoration(border: OutlineInputBorder()),
+                    const Spacer(),
+                    DropdownButton<String>(
+                      value: widget.currencyCode,
+                      underline: const SizedBox.shrink(),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                       items: kCurrencies.values
-                          .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.label} (${c.symbol})')))
+                          .map((c) => DropdownMenuItem(value: c.code, child: Text(c.symbol)))
                           .toList(),
                       onChanged: (v) {
                         if (v != null) widget.onSettingsChanged(currency: v);
@@ -1271,7 +1294,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                leading: const Icon(Icons.download_outlined),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.download_outlined)]),
                 title: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1287,7 +1310,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                leading: const Icon(Icons.gavel_outlined),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.gavel_outlined)]),
                 title: const Text('شروط الاستخدام وحقوق الملكية'),
                 onTap: () {
                   Navigator.pop(context);
@@ -1313,7 +1336,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                leading: const Icon(Icons.support_agent_outlined),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.support_agent_outlined)]),
                 title: const Text('الدعم الفني'),
                 onTap: () {
                   Navigator.pop(context);
@@ -1327,7 +1350,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                leading: const Icon(Icons.settings_outlined),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.settings_outlined)]),
                 title: const Text('الإعدادات'),
                 onTap: () {
                   Navigator.pop(context);
@@ -1342,7 +1365,7 @@ class _HomeShellState extends State<HomeShell> {
               if (widget.currentUser != null)
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.logout, color: Colors.redAccent),
+                  leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.logout, color: Colors.redAccent)]),
                   title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.redAccent)),
                   onTap: () async {
                     Navigator.pop(context);

@@ -452,10 +452,14 @@ html.session-restoring #boot-overlay {
 .side-drawer { position: fixed; top: 0; left: 0; height: 100dvh; width: min(300px, 85vw); z-index: 81; background: var(--surface, #1e1d1a); color: var(--text, #f5f0e6); box-shadow: 8px 0 32px rgba(0,0,0,.4); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
 .side-drawer[hidden] { display: none; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 1.05rem; }
+.drawer-banner { background: linear-gradient(135deg, rgba(217,160,86,.28), rgba(184,124,50,.12)); border: 1px solid rgba(217,160,86,.45); border-radius: 14px; padding: 14px 16px; margin-bottom: 0; }
+.drawer-banner strong { font-size: 1.2rem; letter-spacing: .02em; }
+.drawer-title-banner { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #d9a056, #b87c32, transparent); margin: 2px 4px 10px; }
 .drawer-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; padding: 13px 12px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: start; text-decoration: none; cursor: pointer; box-sizing: border-box; }
 .drawer-item:hover { background: rgba(184,124,50,.15); }
-.drawer-currency { cursor: default; flex-direction: column; align-items: stretch; gap: 8px; }
-.drawer-currency .currency-select { width: 100% !important; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; font-size: 0.95rem; }
+.drawer-item::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #d9a056; box-shadow: 0 0 0 3px rgba(217,160,86,.18); }
+.drawer-currency { cursor: default; flex-direction: row; align-items: center; gap: 8px; }
+.drawer-currency .currency-select { margin-inline-start: auto; width: auto !important; min-width: 76px; box-sizing: border-box; padding: 8px 10px; border-radius: 999px; font-size: 0.95rem; font-weight: 800; text-align: center; }
 .drawer-download-version { font-size: .8rem; font-weight: 700; opacity: .7; direction: ltr; }
 .drawer-logout { margin-top: auto; color: #e0655a; }
 .hamburger-btn { flex: none; }

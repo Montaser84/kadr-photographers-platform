@@ -909,10 +909,15 @@
     document.getElementById("brand-title-text").textContent = tr(state.settings.brand_name || "كادر");
     document.getElementById("brand-subtitle-text").textContent = tr(state.settings.brand_subtitle || "منصة المصورين");
     document.getElementById("footer-brand-name").textContent = tr(state.settings.brand_name || "كادر");
-    const currencyOptions = Object.values(state.settings.currencies || {})
+    const currencyList = Object.values(state.settings.currencies || {});
+    // Side-menu currency sits opposite its label as a short abbreviation
+    // only (ج.م، ر.س، د.إ… / EGP in English); settings keeps full names.
+    const currencyShortOptions = currencyList
+      .map((c) => `<option value="${esc(c.code)}">${esc(currentLang() === "en" ? c.code : c.symbol)}</option>`).join("");
+    const currencyOptions = currencyList
       .map((c) => `<option value="${esc(c.code)}">${esc(currentLang() === "en" ? c.code : c.symbol)} ${esc(tr(c.label || c.code))}</option>`).join("");
     if (currencyOptions) {
-      document.getElementById("header-currency").innerHTML = currencyOptions;
+      document.getElementById("header-currency").innerHTML = currencyShortOptions;
       const setCurrency = document.getElementById("set-currency");
       if (setCurrency) setCurrency.innerHTML = currencyOptions;
     }
