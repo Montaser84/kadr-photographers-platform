@@ -691,6 +691,26 @@ def cairo_now() -> datetime:
     return datetime.now(CAIRO_TZ)
 
 
+_AR_WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة",
+                "السبت", "الأحد"]
+_AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+              "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+
+
+def welcome_sent_stamp(now: Optional[datetime] = None) -> str:
+    """Send date/time line for welcome messages, in Cairo time.
+
+    Owner 2026-12-31: show when the welcome was sent, in both the
+    email (text + HTML) and the in-site support welcome.
+    """
+    now = now or cairo_now()
+    hour12 = now.hour % 12 or 12
+    period = "صباحًا" if now.hour < 12 else "مساءً"
+    return (f"🕐 اتبعتت يوم {_AR_WEEKDAYS[now.weekday()]} "
+            f"{now.day} {_AR_MONTHS[now.month - 1]} {now.year}، "
+            f"الساعة {hour12}:{now.minute:02d} {period} بتوقيت القاهرة.")
+
+
 def visitor_hash(visitor_id: str) -> str:
     return hashlib.sha256(f"kadr-visitor:{visitor_id}".encode()).hexdigest()
 
@@ -2354,6 +2374,7 @@ def build_welcome_email(name: str, email: str, role: str, referral_code: str = "
             f'علامة التوثيق الصفرا ومعناها إنك {badge_label} على كادر. وكل ما دعواتك تزيد لون العلامة يكبر: أصفر ثم أخضر ثم أزرق ثم بنفسجي ثم دهبي.</p>'
             f'<a href="{invite_link}" dir="ltr" style="color:#e8b25c;font-size:13px">{invite_link}</a></div>'
         )
+    stamp = welcome_sent_stamp()
     msg = EmailMessage()
     msg["Subject"] = "أهلًا بيك في كادر 🎉"
     msg["From"] = formataddr((from_name, from_addr))
@@ -2363,6 +2384,7 @@ def build_welcome_email(name: str, email: str, role: str, referral_code: str = "
         f"نورت كادر! {intro}\n\n"
         f"{cta}\n{site_url}/\n{invite_text}\n"
         "لو احتجت أي مساعدة، فريق الدعم الفني موجود جوه الموقع والتطبيق.\n\n"
+        f"{stamp}\n"
         "— فريق كادر\n"
         "كادر — منصة المصورين، من غير رسوم.\n"
     )
@@ -2380,7 +2402,8 @@ def build_welcome_email(name: str, email: str, role: str, referral_code: str = "
 <p style="margin:0 0 18px;font-size:15px">{esc_cta}</p>
 <a href="{site_url}/" style="display:inline-block;background:#c98a2d;color:#141312;font-weight:bold;text-decoration:none;padding:12px 26px;border-radius:999px">افتح كادر</a>
 {invite_html}
-<p style="margin:22px 0 0;font-size:13px;line-height:1.8;color:#a99c84">لو احتجت أي مساعدة، فريق الدعم الفني موجود جوه الموقع والتطبيق.<br>— فريق كادر، منصة المصورين من غير رسوم.</p>
+<p style="margin:22px 0 0;font-size:13px;line-height:1.8;color:#a99c84">لو احتجت أي مساعدة، فريق الدعم الفني موجود جوه الموقع والتطبيق.</p>
+<p style="margin:10px 0 0;font-size:13px;line-height:1.8;color:#a99c84">{html_lib.escape(stamp)}<br>— فريق كادر، منصة المصورين من غير رسوم.</p>
 </div></div></body></html>"""
     msg.add_alternative(html, subtype="html")
     return msg
@@ -2454,6 +2477,7 @@ def welcome_support_body(name: str, role: str, referral_code: str = "") -> str:
         f"{WELCOME_SUPPORT_PREFIX} يا {safe_name} 🎉\n"
         f"{intro}\n{invite}"
         "لو احتجت أي مساعدة رد علينا هنا في الدعم الفني وهنساعدك.\n"
+        f"{welcome_sent_stamp()}\n"
         "— فريق كادر"
     )
 

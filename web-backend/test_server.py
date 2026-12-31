@@ -2552,6 +2552,31 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
 
 
 
+def test_welcome_messages_show_cairo_send_date_and_time():
+    # Owner 2026-12-31: add the send date/time (Cairo) to the welcome
+    # in both channels — email text + HTML and the support welcome.
+    import re
+    from datetime import datetime
+    import server as srv
+    fixed = datetime(2026, 12, 31, 18, 35, tzinfo=srv.CAIRO_TZ)
+    assert srv.welcome_sent_stamp(fixed) == (
+        "🕐 اتبعتت يوم الخميس 31 ديسمبر 2026، "
+        "الساعة 6:35 مساءً بتوقيت القاهرة.")
+    morning = datetime(2027, 1, 1, 0, 5, tzinfo=srv.CAIRO_TZ)
+    assert "الساعة 12:05 صباحًا" in srv.welcome_sent_stamp(morning)
+    pattern = re.compile(
+        r"اتبعتت يوم \S+ \d{1,2} \S+ \d{4}، الساعة \d{1,2}:\d{2} "
+        r"(صباحًا|مساءً) بتوقيت القاهرة")
+    msg = srv.build_welcome_email("سارة", "sara@example.com", "client",
+                                  "KADR-ABC123")
+    text = msg.get_body(("plain",)).get_content()
+    html = msg.get_body(("html",)).get_content()
+    assert pattern.search(text), text
+    assert pattern.search(html), html
+    body = srv.welcome_support_body("سارة", "client", "KADR-ABC123")
+    assert pattern.search(body), body
+
+
 def test_advanced_filters_moved_from_directory_to_dashboard():
     # Owner 2026-12-31: «مش عاوزها هنا عاوزها في الداش بورد» — the
     # advanced filters (area/price/rating/verified/alert) must not render
