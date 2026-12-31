@@ -2522,6 +2522,15 @@
     const sectionAccounts = accountSectionRole ? allAccounts.filter((a) => a.account_role === accountSectionRole) : allAccounts;
     const shownAccounts = aq ? sectionAccounts.filter((a) => a.name.toLowerCase().includes(aq) || (a.email || "").toLowerCase().includes(aq)) : sectionAccounts;
     const accountSectionChip = (id, label) => `<button type="button" class="chip ${state.accountSection === id ? "active" : ""}" data-account-section="${id}" aria-pressed="${state.accountSection === id}">${label} (<span class="ltr-num">${accountCounts[id]}</span>)</button>`;
+    const presenceHtml = (a) => {
+      if (a.online) return `<span class="status-pill" style="background:#1e9e57;color:#fff;">🟢 أونلاين</span>`;
+      if (!a.last_seen_at) return `<span class="status-pill">⚪ أوف — لسه ما فتحش</span>`;
+      const seen = new Date(a.last_seen_at);
+      const mins = Math.max(1, Math.round((Date.now() - seen.getTime()) / 60000));
+      const ago = mins < 60 ? `من ${mins} دقيقة` : mins < 1440 ? `من ${Math.round(mins / 60)} ساعة` : `من ${Math.round(mins / 1440)} يوم`;
+      const when = seen.toLocaleString("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+      return `<span class="status-pill">⚪ أوف ${ago} · آخر نشاط ${esc(when)}</span>`;
+    };
     const accountsPane = `
       <div class="panel-card" style="margin-bottom:12px;">
         <h3 style="margin:0 0 6px;">🔔 نبّهني بمصور جديد</h3>
@@ -2546,6 +2555,7 @@
               <strong>${esc(a.name)}</strong> ${coopBadge(a.cooperative, a.cooperative_label, a.cooperative_color)}
               <span style="display:flex;gap:6px;align-items:center;">
                 ${a.archived ? `<span class="status-pill" style="background:#c0392b;color:#fff;">محذوف</span>` : ""}
+                ${presenceHtml(a)}
                 <span class="status-pill status-pending">${esc(ACCOUNT_ROLE_LABELS[a.account_role] || a.account_role)}${a.admin_role ? " · " + esc(ADMIN_ROLE_LABELS[a.admin_role] || a.admin_role) : ""}</span>
               </span>
             </div>

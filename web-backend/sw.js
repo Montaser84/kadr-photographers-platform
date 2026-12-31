@@ -1,4 +1,4 @@
-const CACHE_NAME = "kadr-v31";
+const CACHE_NAME = "kadr-v32";
 const CORE_ASSETS = [
   "./",
   "./index.html",

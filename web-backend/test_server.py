@@ -2964,3 +2964,38 @@ def test_visitor_fingerprint_never_stores_raw_ip():
     assert "203.0.113.77" not in fingerprint
     client.get("/api/photographers")
     assert all("testclient" not in key for key in server._rate_buckets)
+
+
+def test_account_presence_online_and_last_seen_admin_only():
+    owner_h = auth(login("montosasa84@gmail.com", "secret123"))
+    user = _register("presence@kadr.test", "مستخدم الحضور")
+    user_h = auth(user["token"])
+    # Authenticated activity marks the account online for admins.
+    assert client.get("/api/auth/me", headers=user_h).status_code == 200
+    accounts = client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+    row = next(a for a in accounts if a["email"] == "presence@kadr.test")
+    assert row["online"] is True and row["last_seen_at"]
+    # Backdate activity: offline, with the last-seen time preserved.
+    with server.get_db() as conn:
+        conn.execute("UPDATE users SET last_seen_at = ? WHERE email = ?",
+                     ("2026-01-01T10:00:00+00:00", "presence@kadr.test"))
+    accounts = client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+    row = next(a for a in accounts if a["email"] == "presence@kadr.test")
+    assert row["online"] is False
+    assert row["last_seen_at"] == "2026-01-01T10:00:00+00:00"
+    # Signed-in visitor heartbeat refreshes presence again.
+    res = client.post("/api/visit", json={
+        "visitor_id": "presencevisitor123456", "source": "app", "new_visit": False,
+    }, headers=user_h)
+    assert res.status_code == 200, res.text
+    accounts = client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+    row = next(a for a in accounts if a["email"] == "presence@kadr.test")
+    assert row["online"] is True
+    # Presence never leaks to regular users or guests.
+    assert client.get("/api/admin/accounts", headers=user_h).status_code == 403
+    assert client.get("/api/admin/accounts").status_code == 401
+    me = client.get("/api/auth/me", headers=user_h).json()["user"]
+    assert "last_seen_at" not in me and "online" not in me
+    # UI: presence pill in the admin accounts list.
+    app_js = client.get("/app.js").text
+    assert "presenceHtml" in app_js and "أونلاين" in app_js and "أوف" in app_js

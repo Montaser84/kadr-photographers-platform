@@ -1077,6 +1077,10 @@ def init_db():
                 "UPDATE users SET referral_code = ? WHERE id = ?",
                 (make_referral_code(conn), _u["id"]),
             )
+        if "last_seen_at" not in user_cols:
+            # Presence for the admin accounts list: last authenticated
+            # activity (site or app), shown only to the admin team.
+            conn.execute("ALTER TABLE users ADD COLUMN last_seen_at TEXT")
         if "accounts_seen_id" not in user_cols:
             # Per-admin marker for the red "new accounts" badge on the
             # accounts square: highest user id this admin has already
@@ -1895,6 +1899,39 @@ class SecurityMiddleware:
 app.add_middleware(SecurityMiddleware)
 
 
+PRESENCE_ONLINE_MINUTES = 5
+
+
+def touch_last_seen(conn, user_id: int, previous: Optional[str] = None) -> None:
+    """Record account activity, at most once a minute per account."""
+    now = datetime.now(timezone.utc)
+    if previous:
+        try:
+            prev = datetime.fromisoformat(str(previous).replace("Z", "+00:00"))
+            if prev.tzinfo is None:
+                prev = prev.replace(tzinfo=timezone.utc)
+            if (now - prev).total_seconds() < 60:
+                return
+        except Exception:
+            pass
+    conn.execute("UPDATE users SET last_seen_at = ? WHERE id = ?",
+                 (now.isoformat(), user_id))
+
+
+def presence_fields(last_seen_at: Optional[str], archived: bool = False) -> dict[str, Any]:
+    """Online flag + last activity for the admin accounts list only."""
+    online = False
+    if last_seen_at and not archived:
+        try:
+            seen = datetime.fromisoformat(str(last_seen_at).replace("Z", "+00:00"))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=timezone.utc)
+            online = (datetime.now(timezone.utc) - seen).total_seconds() <= PRESENCE_ONLINE_MINUTES * 60
+        except Exception:
+            online = False
+    return {"online": online, "last_seen_at": last_seen_at or None}
+
+
 def get_current_user(authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="يلزم تسجيل الدخول أولاً")
@@ -1902,7 +1939,7 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, u.last_seen_at, p.id AS photographer_id
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             LEFT JOIN photographers p ON p.user_id = u.id AND p.archived_at IS NULL
@@ -1914,7 +1951,9 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
         raise HTTPException(status_code=401, detail="انتهت الجلسة، سجل الدخول مرة أخرى")
     user = dict(row)
     user.pop("archived_at", None)
+    last_seen_at = user.pop("last_seen_at", None)
     with get_db() as conn:
+        touch_last_seen(conn, user["id"], last_seen_at)
         if not user.get("referral_code"):
             user["referral_code"] = make_referral_code(conn)
             conn.execute("UPDATE users SET referral_code = ? WHERE id = ?",
@@ -2166,7 +2205,7 @@ def health():
 
 
 @app.post("/api/visit")
-def visitor_ping(req: VisitorPingReq):
+def visitor_ping(req: VisitorPingReq, authorization: Optional[str] = Header(default=None)):
     """Count a site/app visit without storing IPs or personal data.
 
     The client keeps a random visitor id on the device and pings on
@@ -2180,6 +2219,10 @@ def visitor_ping(req: VisitorPingReq):
         raise HTTPException(status_code=400, detail="بيانات زيارة غير صحيحة")
     with get_db() as conn:
         record_visit(conn, visitor_id, source, bool(req.new_visit))
+    # Signed-in heartbeat (site/app ping about once a minute) also
+    # refreshes account presence for the admin accounts list.
+    if authorization:
+        get_optional_user(authorization)
     return {"ok": True}
 
 
@@ -4424,7 +4467,7 @@ def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] 
             (user["id"],),
         )
         rows = conn.execute(
-            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked, "
+            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked, last_seen_at, "
             "(SELECT COUNT(*) FROM users ru WHERE ru.referred_by = users.id AND ru.archived_at IS NULL) AS referral_count "
             "FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
         ).fetchall()
@@ -4452,6 +4495,7 @@ def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] 
             "created_at": r["created_at"],
             "archived": bool(r["archived_at"]),
             "archived_at": r["archived_at"],
+            **presence_fields(r["last_seen_at"], bool(r["archived_at"])),
             **cooperative_info_from_count(
                 int(r["referral_count"] or 0), r["role"]),
         })
