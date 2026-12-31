@@ -34,7 +34,6 @@ jobs:
           read -r orig_status orig_conclusion orig_head <<<"$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ORIGINAL_BUILD_RUN_ID}" --jq '[.status, (.conclusion // "null"), .head_sha] | @tsv')"
           echo "original_build status=$orig_status conclusion=$orig_conclusion head=$orig_head"
           test "$orig_head" = "$TARGET_SHA"
-          echo "Original main build was cancelled by the shared main concurrency group, and the same-commit temporary-branch Build Kadr APK run failed in lintVitalAnalyzeRelease with NoSuchMethodError List.removeLast under JDK 17. Building the same commit below with JDK 21 and the original brand-icon generation step."
 
       - name: Checkout target commit 86805f8
         uses: actions/checkout@v4
@@ -99,19 +98,19 @@ jobs:
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" ./kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.39" --notes-file notes.md --latest
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.39" --notes-file notes.md --latest || true
           else
             gh release create "$TAG" ./kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "كادر 1.0.39" --notes-file notes.md --latest
           fi
 
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,name,url,assets
 
-          for i in $(seq 1 60); do
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest >/dev/null
-            latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
-            earlier="$(earlier_active)"
+          for i in $(seq 1 80); do
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest >/dev/null 2>&1 || true
+            latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name || echo unknown)"
+            earlier="$(earlier_active || echo 1)"
             echo "latest-guard $i latest=$latest earlier_publish=$earlier"
-            if [ "$i" -ge 40 ] && [ "$earlier" -eq 0 ]; then
+            if [ "$i" -ge 40 ] && [ "$earlier" -eq 0 ] && [ "$latest" = "$TAG" ]; then
               break
             fi
             sleep 15
