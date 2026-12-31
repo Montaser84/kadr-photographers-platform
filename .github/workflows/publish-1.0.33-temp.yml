@@ -82,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter --version
-          python3 tool/generate_brand_icons.py
+          pip install Pillow && python3 ../tools/generate_brand_icons.py
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter build apk --release
