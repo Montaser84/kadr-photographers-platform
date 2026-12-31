@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${TARGET_SHA}"
           flutter --version
-          if [ -f tools/generate_brand_icons.py ]; then python3 tools/generate_brand_icons.py || true; fi
+          python3 -m pip install --quiet pillow && python3 tools/generate_brand_icons.py
           cd mobile-flutter
           grep -E '^version:' pubspec.yaml
           flutter pub get
