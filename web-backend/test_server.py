@@ -227,6 +227,25 @@ def test_env_admin_created_and_password_rotates(fresh_db):
     assert client.get("/api/auth/me", headers=auth(old_token)).status_code == 401
 
 
+def test_admin_session_survives_server_restart_and_refresh(fresh_db):
+    """Reported bug: refreshing logged the owner out. init_db() runs on
+    every server start / deploy Reload, and it used to revoke the env
+    admin's sessions unconditionally, so the next refresh hit a 401.
+    Re-running startup with the SAME env password must keep the
+    session; only a changed password revokes it (covered above)."""
+    fresh_db.setenv("KADR_ADMIN_EMAIL", "owner@example.com")
+    fresh_db.setenv("KADR_ADMIN_PASSWORD", "first-strong-password")
+    server.init_db()
+    token = try_login("owner@example.com", "first-strong-password").json()["token"]
+    assert client.get("/api/auth/me", headers=auth(token)).status_code == 200
+    # Simulate repeated deploys / Reloads / worker restarts.
+    for _ in range(3):
+        server.init_db()
+        me = client.get("/api/auth/me", headers=auth(token))
+        assert me.status_code == 200
+        assert me.json()["user"]["email"] == "owner@example.com"
+
+
 def test_env_admin_partial_or_weak_config_fails_loudly(fresh_db):
     fresh_db.setenv("KADR_ADMIN_EMAIL", "owner@example.com")
     with pytest.raises(RuntimeError):
@@ -2529,6 +2548,8 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
     assert "body: { channel }" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
     assert 'CACHE_NAME = "kadr-v27"' in sw
+
+
 
 
 def test_advanced_filters_moved_from_directory_to_dashboard():
