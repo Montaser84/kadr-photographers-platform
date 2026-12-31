@@ -19,61 +19,108 @@ jobs:
   publish:
     name: Publish Kadr 1.0.34 APK release
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_RUN_ID: "52960890709"
       TARGET_SHA: "0216f03ae0cb654c30a642e80f3ecc8fc7a38f15"
     steps:
-      - name: Wait for Build Kadr APK success on 0216f03 (rerun if cancelled)
+      - name: Checkout target commit 0216f03
+        uses: actions/checkout@v4
+        with:
+          ref: 0216f03ae0cb654c30a642e80f3ecc8fc7a38f15
+
+      - name: Verify app version is 1.0.34
+        run: grep -n '^version:' mobile-flutter/pubspec.yaml && grep -q '^version: 1.0.34' mobile-flutter/pubspec.yaml
+
+      - name: Try Build Kadr APK run for 0216f03 (rerun if cancelled)
+        id: buildrun
         run: |
-          set -u
-          for attempt in $(seq 1 80); do
+          set -uo pipefail
+          fetch_artifact() {
+            rm -rf artifact
+            mkdir artifact
+            gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name kadr-app-release-apk --dir artifact || return 1
+            APK="$(find artifact -name '*.apk' -type f | head -n 1)"
+            test -n "$APK" || return 1
+            cp "$APK" kadr-app-release.apk
+          }
+          check_build() {
             info="$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha --jq '[.status, (.conclusion // ""), .headSha] | @tsv')"
             status="$(printf '%s' "$info" | cut -f1)"
             conclusion="$(printf '%s' "$info" | cut -f2)"
             head_sha="$(printf '%s' "$info" | cut -f3)"
-            echo "attempt=$attempt status=$status conclusion=$conclusion headSha=$head_sha"
+            echo "status=$status conclusion=$conclusion headSha=$head_sha"
+          }
+          for attempt in 1 2 3; do
+            echo "Build attempt check $attempt"
+            check_build
             if [ "$head_sha" != "$TARGET_SHA" ]; then
               echo "::error::Build run headSha $head_sha does not match $TARGET_SHA"
               exit 1
             fi
             if [ "$conclusion" = "success" ]; then
-              echo "Build Kadr APK succeeded for 0216f03."
+              fetch_artifact || exit 1
+              echo "success=true" >> "$GITHUB_OUTPUT"
+              echo "Using APK artifact from successful Build Kadr APK run."
               exit 0
             fi
             if [ "$status" != "completed" ]; then
               gh run watch "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 20 || true
               continue
             fi
-            delay=$((RANDOM % 75 + 20))
-            echo "Build ended as ${conclusion:-unknown}; waiting ${delay}s before rerunning the same run on the same commit..."
+            delay=$((RANDOM % 40 + 10))
+            echo "Build ended as ${conclusion:-unknown}; waiting ${delay}s, then rerunning same run on same commit..."
             sleep "$delay"
-            status2="$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status --jq '.status')"
-            conclusion2="$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json conclusion --jq '.conclusion // ""')"
-            echo "after wait: status=$status2 conclusion=$conclusion2"
-            if [ "$conclusion2" = "success" ]; then
-              echo "Build Kadr APK succeeded for 0216f03."
+            check_build
+            if [ "$conclusion" = "success" ]; then
+              fetch_artifact || exit 1
+              echo "success=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            if [ "$status2" = "completed" ]; then
+            if [ "$status" = "completed" ]; then
               gh run rerun "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" || true
               sleep 15
+              gh run watch "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 20 || true
             fi
           done
-          echo "::error::Build Kadr APK did not succeed after retries"
-          exit 1
+          check_build
+          if [ "$conclusion" = "success" ]; then
+            fetch_artifact || exit 1
+            echo "success=true" >> "$GITHUB_OUTPUT"
+            echo "Using APK artifact from successful Build Kadr APK run."
+            exit 0
+          fi
+          echo "Build Kadr APK keeps being cancelled by other versions' builds; falling back to building the same commit 0216f03 here with the same steps."
+          echo "success=false" >> "$GITHUB_OUTPUT"
 
-      - name: Download APK artifact from successful build
+      - name: Set up Java 17 (fallback build)
+        if: steps.buildrun.outputs.success != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter (fallback build)
+        if: steps.buildrun.outputs.success != 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build release APK from 0216f03 (fallback)
+        if: steps.buildrun.outputs.success != 'true'
+        working-directory: mobile-flutter
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          python3 ../tools/generate_brand_icons.py
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../kadr-app-release.apk
+
+      - name: Verify APK asset
         run: |
           set -euo pipefail
-          rm -rf artifact
-          mkdir artifact
-          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name kadr-app-release-apk --dir artifact
-          find artifact -type f -print
-          APK="$(find artifact -name '*.apk' -type f | head -n 1)"
-          test -n "$APK"
-          cp "$APK" kadr-app-release.apk
           ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
           size="$(stat -c%s kadr-app-release.apk)"
@@ -102,9 +149,7 @@ jobs:
               echo "::error::Existing v1.0.34 targets $existing_target, not $TARGET_SHA"
               exit 1
             fi
-            if ! gh release view v1.0.34 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx 'kadr-app-release.apk'; then
-              gh release upload v1.0.34 kadr-app-release.apk --repo "$GITHUB_REPOSITORY"
-            fi
+            gh release upload v1.0.34 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit v1.0.34 --repo "$GITHUB_REPOSITORY" --title "Kadr 1.0.34" --notes-file notes.md --latest --draft=false --prerelease=false
           else
             gh release create v1.0.34 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "Kadr 1.0.34" --notes-file notes.md --latest
