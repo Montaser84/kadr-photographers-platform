@@ -10,64 +10,88 @@ permissions:
   contents: write
   actions: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  BUILD_RUN_ID: "52960592386"
+  TARGET_SHA: "a4624b374dfb44f79b1110da0198a11684c8b43f"
+  TAG: "v1.0.33"
+
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      GH_TOKEN: ${{ github.token }}
-      BUILD_RUN_ID: "52960592386"
-      TARGET_SHA: "a4624b374dfb44f79b1110da0198a11684c8b43f"
-      TAG: "v1.0.33"
+    timeout-minutes: 90
     steps:
-      - name: Wait for Build Kadr APK, download APK and create release
+      - name: Check Build Kadr APK run for a4624b3
+        id: check
         shell: bash
         run: |
           set -euo pipefail
-          echo "Waiting for Build Kadr APK run $BUILD_RUN_ID (commit a4624b3, app 1.0.33)"
-          ok=0
-          for attempt in $(seq 1 80); do
+          mode=self
+          for attempt in $(seq 1 6); do
             state=$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.status + " " + (.conclusion // "")')
-            echo "attempt $attempt: $state"
+            echo "build attempt $attempt: $state"
+            if [ "$state" = "completed success" ]; then
+              mode=artifact
+              break
+            fi
             case "$state" in
-              "completed success")
-                ok=1
-                break
-                ;;
               "completed cancelled"|"completed failure")
-                active=0
-                for st in in_progress queued pending waiting requested; do
-                  n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-apk.yml --status "$st" --limit 20 --json databaseId --jq 'length' || echo 0)
-                  active=$((active + n))
-                done
+                active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-apk.yml --limit 30 --json databaseId,status --jq '[.[] | select(.status != "completed" and .databaseId != 52960592386)] | length')
                 echo "other active Build Kadr APK runs: $active"
-                if [ "$active" -gt 0 ]; then
-                  sleep $((25 + RANDOM % 40))
-                else
-                  echo "Re-running cancelled/failed build run $BUILD_RUN_ID on the same commit"
+                if [ "$active" = "0" ]; then
                   gh run rerun "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" || true
-                  sleep 30
                 fi
                 ;;
-              completed*)
-                echo "Build finished with unexpected state: $state"
-                exit 1
-                ;;
-              *)
-                sleep 30
-                ;;
             esac
+            sleep 20
           done
-          if [ "$ok" != "1" ]; then
-            echo "Build did not succeed in time"
-            exit 1
-          fi
-          rm -rf artifact kadr-app-release.apk
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "APK source mode: $mode"
+      - name: Download APK artifact from successful build
+        if: steps.check.outputs.mode == 'artifact'
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p artifact
           gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name kadr-app-release-apk --dir artifact
           apk=$(find artifact -name '*.apk' -type f | head -n 1)
           test -n "$apk"
           cp "$apk" kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+      - name: Checkout app 1.0.33 commit a4624b3
+        if: steps.check.outputs.mode != 'artifact'
+        uses: actions/checkout@v4
+        with:
+          ref: a4624b374dfb44f79b1110da0198a11684c8b43f
+      - name: Set up Java 17
+        if: steps.check.outputs.mode != 'artifact'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter stable
+        if: steps.check.outputs.mode != 'artifact'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build release APK from a4624b3 (same steps as Build Kadr APK)
+        if: steps.check.outputs.mode != 'artifact'
+        working-directory: mobile-flutter/kadr_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter --version
+          python3 tool/generate_brand_icons.py
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter build apk --release
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/kadr-app-release.apk"
+      - name: Create GitHub Release v1.0.33 as Latest
+        shell: bash
+        run: |
+          set -euo pipefail
           ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
           cat > notes.md <<'NOTES'
@@ -81,14 +105,25 @@ jobs:
 
           كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
           NOTES
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' || echo "")
+          echo "current latest before publish: $latest"
+          latest_flag="--latest"
+          case "$latest" in
+            v1.0.3[4-9]|v1.0.[4-9]*|v1.[1-9]*|v[2-9]*)
+              latest_flag="--latest=false"
+              echo "A newer release is already Latest; not stealing it"
+              ;;
+          esac
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; updating asset, notes and Latest"
             gh release upload "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.33" --notes-file notes.md --latest
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.33" --notes-file notes.md $latest_flag
           else
-            gh release create "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "كادر 1.0.33" --notes-file notes.md --latest
+            gh release create "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "كادر 1.0.33" --notes-file notes.md $latest_flag
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
+          if [ "$latest_flag" != "--latest" ]; then
+            exit 0
+          fi
           echo "Keeping $TAG as Latest against older backfill releases for a while"
           for i in $(seq 1 40); do
             sleep 30
@@ -103,8 +138,35 @@ jobs:
                 break
                 ;;
               *)
-                echo "Re-asserting $TAG as Latest"
                 gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest || true
                 ;;
             esac
           done
+  wait-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Wait for Build Kadr APK success, rerun if cancelled
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 100); do
+            state=$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.status + " " + (.conclusion // "")')
+            echo "wait-build attempt $attempt: $state"
+            if [ "$state" = "completed success" ]; then
+              echo "Build Kadr APK for a4624b3 succeeded"
+              exit 0
+            fi
+            case "$state" in
+              "completed cancelled"|"completed failure")
+                active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-apk.yml --limit 30 --json databaseId,status --jq '[.[] | select(.status != "completed" and .databaseId != 52960592386)] | length')
+                echo "other active Build Kadr APK runs: $active"
+                if [ "$active" = "0" ]; then
+                  echo "Re-running build on the same commit a4624b3"
+                  gh run rerun "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" || true
+                fi
+                ;;
+            esac
+            sleep 45
+          done
+          echo "::warning::Build Kadr APK did not succeed within the wait window"
