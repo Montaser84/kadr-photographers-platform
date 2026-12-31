@@ -148,6 +148,8 @@
       <div id="header-currency-list" class="currency-list" role="listbox" aria-label="اختيار العملة" hidden></div>
     </div>
     <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="drawer-download-version"><!--APP_VERSION--></span></a>
+    <button type="button" class="drawer-item" id="drawer-chat-btn">محادثاتي <span class="support-unread-badge" id="drawer-chat-badge" hidden>0</span></button>
+    <button type="button" class="drawer-item" id="drawer-alerts-btn">تنبيهاتي <span class="support-unread-badge" id="drawer-alerts-badge" hidden>0</span></button>
     <button type="button" class="drawer-item" id="drawer-support-btn">الدعم الفني <span class="support-unread-badge" id="drawer-support-badge" hidden>0</span></button>
     <button type="button" class="drawer-item" id="open-settings-btn">الإعدادات</button>
     <button type="button" class="drawer-item drawer-logout" id="drawer-logout-btn" hidden>تسجيل الخروج</button>
@@ -177,6 +179,38 @@
         <textarea id="support-input" rows="2" maxlength="1000" placeholder="اكتب رسالتك هنا..."></textarea>
         <button type="button" class="btn btn-primary" id="support-send-btn">إرسال</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Direct client<->photographer chat modal -->
+  <div class="modal-backdrop" id="chat-modal" hidden>
+    <div class="modal support-modal" role="dialog" aria-modal="true" aria-labelledby="chat-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="chat-modal-title">محادثاتي</h2>
+        <button type="button" class="icon-btn" data-close-modal="chat-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <div id="chat-list" class="chat-list"></div>
+      <div id="chat-thread" hidden>
+        <button type="button" class="btn btn-outline btn-sm" id="chat-back-btn">رجوع للمحادثات</button>
+        <h3 id="chat-thread-title" style="margin:10px 0 4px;"></h3>
+        <div class="support-messages" id="chat-messages"></div>
+        <div class="support-compose">
+          <textarea id="chat-input" rows="2" maxlength="1000" placeholder="اكتب رسالتك للمصور هنا..."></textarea>
+          <button type="button" class="btn btn-primary" id="chat-send-btn">إرسال</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saved alerts modal -->
+  <div class="modal-backdrop" id="alerts-modal" hidden>
+    <div class="modal support-modal" role="dialog" aria-modal="true" aria-labelledby="alerts-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="alerts-modal-title">تنبيهاتي</h2>
+        <button type="button" class="icon-btn" data-close-modal="alerts-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <p class="support-note">هننبهك هنا أول ما ينضم مصور جديد في منطقتك أو تخصصك اللي اخترته.</p>
+      <div id="alerts-list" class="chat-list"></div>
     </div>
   </div>
 

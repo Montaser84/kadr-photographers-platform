@@ -1796,6 +1796,168 @@ def test_bottom_bar_tidy_and_my_work_label():
     assert "حسابي ولوحتي" not in dart
 
 
+def test_direct_chat_client_photographer_privacy_and_unread():
+    # Guests cannot chat; a signed-in client can message a photographer.
+    assert client.post("/api/chat/start", json={"photographer_id": "youssef-mansoury"}).status_code == 401
+    client_token = login("client@kadr.demo", "123456")
+    res = client.post("/api/chat/start", json={"photographer_id": "youssef-mansoury"},
+                      headers=auth(client_token))
+    assert res.status_code == 200, res.text
+    conv_id = res.json()["conversation"]["id"]
+    # Starting again returns the same thread, not a duplicate.
+    again = client.post("/api/chat/start", json={"photographer_id": "youssef-mansoury"},
+                        headers=auth(client_token))
+    assert again.json()["conversation"]["id"] == conv_id
+    # The photographer cannot message themself.
+    photog_token = login("youssef@kadr.demo", "123456")
+    assert client.post("/api/chat/start", json={"photographer_id": "youssef-mansoury"},
+                       headers=auth(photog_token)).status_code == 400
+    # Client sends; photographer sees one unread and can reply.
+    res = client.post(f"/api/chat/conversations/{conv_id}/messages",
+                      json={"body": "أهلاً، عندك موعد يوم الجمعة؟"}, headers=auth(client_token))
+    assert res.status_code == 200, res.text
+    assert client.get("/api/chat/unread", headers=auth(photog_token)).json()["unread"] >= 1
+    thread = client.get(f"/api/chat/conversations/{conv_id}", headers=auth(photog_token))
+    assert thread.status_code == 200
+    msgs = thread.json()["conversation"]["messages"]
+    assert msgs[-1]["body"] == "أهلاً، عندك موعد يوم الجمعة؟" and msgs[-1]["mine"] is False
+    # Opening the thread cleared the photographer's unread badge.
+    assert client.get("/api/chat/unread", headers=auth(photog_token)).json()["unread"] == 0
+    res = client.post(f"/api/chat/conversations/{conv_id}/messages",
+                      json={"body": "أهلاً بيك، الجمعة متاح"}, headers=auth(photog_token))
+    assert res.status_code == 200
+    assert client.get("/api/chat/unread", headers=auth(client_token)).json()["unread"] >= 1
+    # A third account cannot read the private thread.
+    other = client.post("/api/auth/register", json={
+        "name": "عميل فضولي", "email": "chat-outsider@example.com",
+        "password": "secret123", "role": "client", "phone": "01098765432",
+    })
+    assert other.status_code == 200, other.text
+    assert client.get(f"/api/chat/conversations/{conv_id}",
+                      headers=auth(other.json()["token"])).status_code == 404
+
+
+def test_saved_alerts_notify_on_new_photographer_in_area():
+    client_token = login("client@kadr.demo", "123456")
+    res = client.post("/api/alerts", json={
+        "country": "EG", "city": "المنصورة", "area": "", "specialty": "events",
+    }, headers=auth(client_token))
+    assert res.status_code == 200, res.text
+    alert_id = res.json()["alert"]["id"]
+    # Same alert again is de-duplicated.
+    again = client.post("/api/alerts", json={
+        "country": "EG", "city": "المنصورة", "area": "", "specialty": "events",
+    }, headers=auth(client_token))
+    assert again.json()["created"] is False and again.json()["alert"]["id"] == alert_id
+    # A matching new photographer triggers the alert.
+    reg = client.post("/api/auth/register", json={
+        "name": "مصور المنصورة", "email": "mansoura-events@example.com",
+        "password": "secret123", "role": "photographer", "phone": "01012345099",
+        "national_id": "29001011234099", "specialty": "events",
+        "country": "EG", "city": "المنصورة",
+    })
+    assert reg.status_code == 200, reg.text
+    alerts = client.get("/api/alerts", headers=auth(client_token)).json()
+    mine = [a for a in alerts["alerts"] if a["id"] == alert_id][0]
+    assert mine["unseen"] >= 1
+    assert any(n["name"] == "مصور المنصورة" for n in mine["notifications"])
+    assert client.get("/api/alerts/unseen", headers=auth(client_token)).json()["unseen"] >= 1
+    client.post("/api/alerts/seen", headers=auth(client_token))
+    assert client.get("/api/alerts/unseen", headers=auth(client_token)).json()["unseen"] == 0
+    # Deleting removes it; guests cannot use alerts.
+    assert client.delete(f"/api/alerts/{alert_id}", headers=auth(client_token)).status_code == 200
+    assert client.get("/api/alerts").status_code == 401
+
+
+def test_advanced_filters_near_me_and_newest():
+    # Verified-only + rating + price filters actually narrow the list.
+    res = client.get("/api/photographers", params={"verified_only": "true"})
+    assert res.status_code == 200
+    assert all(p["verified"] for p in res.json()["photographers"])
+    res = client.get("/api/photographers", params={"min_rating": 4.9})
+    assert all(p["rating"] >= 4.9 for p in res.json()["photographers"])
+    res = client.get("/api/photographers", params={"max_price": 2000})
+    assert all(0 < p["min_price_egp"] <= 2000 for p in res.json()["photographers"])
+    res = client.get("/api/photographers", params={"min_price": 9000})
+    assert all(p["min_price_egp"] >= 9000 for p in res.json()["photographers"])
+    # Near-me puts the same city first (place names only, no coordinates).
+    res = client.get("/api/photographers", params={
+        "sort": "near", "near_country": "EG", "near_city": "القاهرة"})
+    items = res.json()["photographers"]
+    cairo = [i for i, p in enumerate(items) if p["city"] == "القاهرة"]
+    other = [i for i, p in enumerate(items) if p["city"] != "القاهرة" and p["country"] == "EG"]
+    if cairo and other:
+        assert max(cairo) < min(other)
+    # Newest sort works and area filter matches exactly.
+    assert client.get("/api/photographers", params={"sort": "newest"}).status_code == 200
+    res = client.get("/api/photographers", params={"area": "التجمع الخامس"})
+    assert all(p["area"] == "التجمع الخامس" for p in res.json()["photographers"])
+
+
+def test_easy_profile_and_package_management():
+    token = login("youssef@kadr.demo", "123456")
+    dash = client.get("/api/me/photographer", headers=auth(token)).json()["photographer"]
+    pkg = dash["packages"][0]
+    # Duplicate a package, hide the copy, then delete it.
+    res = client.post(f"/api/me/packages/{pkg['id']}/duplicate", headers=auth(token))
+    assert res.status_code == 200, res.text
+    copies = [p for p in res.json()["photographer"]["packages"] if "(نسخة)" in p["name"]]
+    assert copies
+    copy_id = copies[0]["id"]
+    res = client.put(f"/api/me/packages/{copy_id}/visibility",
+                     json={"is_published": False}, headers=auth(token))
+    assert res.status_code == 200
+    hidden = [p for p in res.json()["photographer"]["packages"] if p["id"] == copy_id][0]
+    assert hidden["is_active"] is False
+    # Hidden packages disappear from the public profile and cannot be booked.
+    public = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    assert all(p["id"] != copy_id for p in public["packages"])
+    booking = client.post("/api/bookings", json={
+        "photographer_id": "youssef-mansoury", "package_id": copy_id,
+        "package_name": "x", "price_egp": 1, "client_name": "عميل",
+        "client_phone": "01012345678", "booking_date": future(),
+    })
+    assert booking.status_code == 400
+    assert client.delete(f"/api/me/packages/{copy_id}", headers=auth(token)).status_code == 200
+    # Pause the profile: gone from public list/profile, owner still sees it.
+    res = client.put("/api/me/photographer/visibility",
+                     json={"is_published": False}, headers=auth(token))
+    assert res.status_code == 200 and res.json()["photographer"]["is_published"] is False
+    listed = client.get("/api/photographers").json()["photographers"]
+    assert all(p["id"] != "youssef-mansoury" for p in listed)
+    assert client.get("/api/photographers/youssef-mansoury").status_code == 404
+    assert client.get("/api/photographers/youssef-mansoury",
+                      headers=auth(token)).status_code == 200
+    # Republish brings it back.
+    res = client.post("/api/me/photographer/republish", headers=auth(token))
+    assert res.status_code == 200 and res.json()["photographer"]["is_published"] is True
+    assert res.json()["photographer"]["republished_at"]
+    listed = client.get("/api/photographers").json()["photographers"]
+    assert any(p["id"] == "youssef-mansoury" for p in listed)
+
+
+def test_dubizzle_features_surfaces_web_and_app():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    index = (root / "index.html").read_text(encoding="utf-8")
+    assert 'id="drawer-chat-btn"' in index and "محادثاتي" in index
+    assert 'id="drawer-alerts-btn"' in index and "تنبيهاتي" in index
+    assert 'id="chat-modal"' in index and 'id="alerts-modal"' in index
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    for needle in ("/api/chat/start", "/api/chat/conversations", "/api/alerts",
+                   "data-chat-profile", "مراسلة المصور", "نبّهني بمصور جديد هنا",
+                   "الأقرب لي", "موثّق بس", "إعادة نشر بروفايلي",
+                   "data-duplicate-pkg", "data-toggle-pkg", "data-edit-pkg"):
+        assert needle in app_js, needle
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    for needle in ("ChatListScreen", "ChatThreadScreen", "AlertsScreen",
+                   "/api/chat/start", "/api/alerts", "محادثاتي", "تنبيهاتي",
+                   "مراسلة المصور", "فلاتر متقدمة", "نبّهني بمصور جديد هنا",
+                   "إعادة نشر بروفايلي", "/duplicate", "إيقاف مؤقت (إخفاء)"):
+        assert needle in dart, needle
+    # No paid/promoted photographer feature was added (postponed by owner).
+    server = (root / "server.py").read_text(encoding="utf-8")
+    assert "promoted" not in server.lower() and "مصور مدفوع" not in app_js
 def test_featured_photographer_built_but_disabled_by_default():
     # Ships OFF: nothing visible/orderable for visitors or photographers.
     os.environ.pop("KADR_FEATURED_PHOTOGRAPHERS", None)

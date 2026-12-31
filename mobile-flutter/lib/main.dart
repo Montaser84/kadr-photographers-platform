@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.33';
+const String kAppVersion = '1.0.36';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -629,10 +629,32 @@ class _HomeShellState extends State<HomeShell> {
   bool _visitorPingStarted = false;
   int _supportUnread = 0;
   Timer? _supportUnreadTimer;
+  int _chatUnread = 0;
+  int _alertsUnseen = 0;
+  String _sort = 'rating';
+  String _area = '';
+  String _minPrice = '';
+  String _maxPrice = '';
+  bool _verifiedOnly = false;
+  String _minRating = '';
 
   /// Red badge on the support entry: unread replies from the team.
   /// Checking must not mark them read; opening the chat does.
+  Future<void> _refreshChatAlertsBadges() async {
+    if (widget.currentUser == null) return;
+    try {
+      final chat = await widget.api.request('/api/chat/unread');
+      final alerts = await widget.api.request('/api/alerts/unseen');
+      final c = (chat['unread'] as num?)?.toInt() ?? 0;
+      final a = (alerts['unseen'] as num?)?.toInt() ?? 0;
+      if (mounted && (c != _chatUnread || a != _alertsUnseen)) {
+        setState(() { _chatUnread = c; _alertsUnseen = a; });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _refreshSupportUnread() async {
+    _refreshChatAlertsBadges();
     try {
       final guestId = await LocalConfigStore.supportGuestId();
       final res = await widget.api.request('/api/support/unread?guest_id=$guestId');
@@ -861,7 +883,7 @@ class _HomeShellState extends State<HomeShell> {
         currency: settings['currency'] as String?,
         theme: settings['theme'] as String?,
       );
-      final res = await widget.api.request('/api/photographers?category=$_category&country=$_country&city=${Uri.encodeComponent(_city)}&q=${Uri.encodeComponent(_query)}');
+      final res = await widget.api.request('/api/photographers?category=$_category&country=$_country&city=${Uri.encodeComponent(_city)}&q=${Uri.encodeComponent(_query)}&sort=$_sort&area=${Uri.encodeComponent(_area)}&min_price=${int.tryParse(_minPrice) ?? 0}&max_price=${int.tryParse(_maxPrice) ?? 0}&verified_only=$_verifiedOnly&min_rating=${double.tryParse(_minRating) ?? 0}&near_country=${_country == 'all' ? '' : _country}&near_city=${_city == 'الكل' ? '' : Uri.encodeComponent(_city)}');
       final list = (res['photographers'] as List<dynamic>)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
@@ -884,6 +906,33 @@ class _HomeShellState extends State<HomeShell> {
         _connected = false;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _saveCurrentAlert() async {
+    if (widget.currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سجّل الدخول الأول عشان تحفظ تنبيه')),
+      );
+      setState(() => _tab = 1);
+      return;
+    }
+    try {
+      final res = await widget.api.request('/api/alerts', method: 'POST', body: {
+        'country': _country == 'all' ? '' : _country,
+        'city': _city == 'الكل' ? '' : _city,
+        'area': _area,
+        'specialty': _category == 'all' ? '' : _category,
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(res['created'] == true
+              ? 'اتحفظ التنبيه! هنعرفك أول ما ينضم مصور جديد هنا'
+              : 'التنبيه ده محفوظ عندك من قبل'),
+        ));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
@@ -1051,6 +1100,86 @@ class _HomeShellState extends State<HomeShell> {
               );
             },
           ),
+        ),
+        ExpansionTile(
+          title: const Text('فلاتر متقدمة', style: TextStyle(fontWeight: FontWeight.w700)),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          children: [
+            Row(children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _sort,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الترتيب', border: OutlineInputBorder(), isDense: true),
+                  items: const [
+                    DropdownMenuItem(value: 'rating', child: Text('الأعلى تقييماً')),
+                    DropdownMenuItem(value: 'near', child: Text('الأقرب لي')),
+                    DropdownMenuItem(value: 'newest', child: Text('الأحدث')),
+                    DropdownMenuItem(value: 'price-asc', child: Text('الأقل سعراً')),
+                    DropdownMenuItem(value: 'price-desc', child: Text('الأعلى سعراً')),
+                    DropdownMenuItem(value: 'exp', child: Text('الأكثر خبرة')),
+                    DropdownMenuItem(value: 'reviews', child: Text('الأكثر تقييمات')),
+                  ],
+                  onChanged: (v) { _sort = v ?? 'rating'; _loadData(); },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _area.isEmpty ? '' : _area,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder(), isDense: true),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('كل المناطق')),
+                    ...(<String>{
+                      if (_area.isNotEmpty) _area,
+                      ..._photographers.map((x) => (x['area'] ?? '').toString()).where((a) => a.isNotEmpty),
+                    }).map((a) => DropdownMenuItem(value: a, child: Text(a))),
+                  ],
+                  onChanged: (v) { _area = v ?? ''; _loadData(); },
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: TextField(
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'السعر من', border: OutlineInputBorder(), isDense: true),
+                onSubmitted: (v) { _minPrice = v.trim(); _loadData(); },
+              )),
+              const SizedBox(width: 10),
+              Expanded(child: TextField(
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'السعر لحد', border: OutlineInputBorder(), isDense: true),
+                onSubmitted: (v) { _maxPrice = v.trim(); _loadData(); },
+              )),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _minRating,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'أقل تقييم', border: OutlineInputBorder(), isDense: true),
+                  items: const [
+                    DropdownMenuItem(value: '', child: Text('أي تقييم')),
+                    DropdownMenuItem(value: '3', child: Text('3★ فأكثر')),
+                    DropdownMenuItem(value: '4', child: Text('4★ فأكثر')),
+                    DropdownMenuItem(value: '4.5', child: Text('4.5★ فأكثر')),
+                  ],
+                  onChanged: (v) { _minRating = v ?? ''; _loadData(); },
+                ),
+              ),
+            ]),
+            Row(children: [
+              const Text('موثّق بس', style: TextStyle(fontWeight: FontWeight.w700)),
+              Switch(value: _verifiedOnly, onChanged: (v) { setState(() => _verifiedOnly = v); _loadData(); }),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed: _saveCurrentAlert,
+                icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                label: const Text('نبّهني بمصور جديد هنا'),
+              ),
+            ]),
+          ],
         ),
         const SizedBox(height: 8),
         Expanded(
@@ -1362,6 +1491,65 @@ class _HomeShellState extends State<HomeShell> {
                       ],
                     ),
                   );
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.chat_bubble_outline)]),
+                title: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('محادثاتي'),
+                  if (_chatUnread > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xFFC0392B), borderRadius: BorderRadius.circular(999)),
+                      child: Text(_chatUnread > 99 ? '99+' : '$_chatUnread',
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ]),
+                onTap: () async {
+                  Navigator.pop(context);
+                  if (widget.currentUser == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('سجّل الدخول الأول عشان تشوف محادثاتك')),
+                    );
+                    setState(() => _tab = 1);
+                    return;
+                  }
+                  await Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => ChatListScreen(api: widget.api)));
+                  _refreshChatAlertsBadges();
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.notifications_outlined)]),
+                title: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('تنبيهاتي'),
+                  if (_alertsUnseen > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xFFC0392B), borderRadius: BorderRadius.circular(999)),
+                      child: Text(_alertsUnseen > 99 ? '99+' : '$_alertsUnseen',
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ]),
+                onTap: () async {
+                  Navigator.pop(context);
+                  if (widget.currentUser == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('سجّل الدخول الأول عشان تشوف تنبيهاتك')),
+                    );
+                    setState(() => _tab = 1);
+                    return;
+                  }
+                  await Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => AlertsScreen(api: widget.api, onOpenProfile: _openProfile)));
+                  if (mounted) setState(() => _alertsUnseen = 0);
+                  _refreshChatAlertsBadges();
                 },
               ),
               ListTile(
@@ -1707,6 +1895,339 @@ Widget supportBubble(Map<String, dynamic> m, String mineType, BuildContext conte
 /// Support chat for everyone: guests (random on-device id) and
 /// signed-in users (their account). Replies from the admin team
 /// appear here; the thread is private.
+
+/// Direct client<->photographer chat: conversation list.
+class ChatListScreen extends StatefulWidget {
+  final ApiClient api;
+  const ChatListScreen({super.key, required this.api});
+  @override
+  State<ChatListScreen> createState() => _ChatListScreenState();
+}
+
+class _ChatListScreenState extends State<ChatListScreen> {
+  List<dynamic> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.api.request('/api/chat/conversations');
+      if (mounted) {
+        setState(() {
+          _items = (res['conversations'] as List<dynamic>?) ?? [];
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('محادثاتي')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _items.isEmpty
+              ? const Center(child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('لسه مفيش محادثات. افتح بروفايل أي مصور ودوس «مراسلة».'),
+                ))
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: _items.map((raw) {
+                      final c = Map<String, dynamic>.from(raw as Map);
+                      final unread = (c['unread'] as num?)?.toInt() ?? 0;
+                      return Card(
+                        child: ListTile(
+                          title: Text(c['other_name']?.toString() ?? '',
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                          subtitle: Text(
+                            (c['last_body']?.toString() ?? '').isEmpty
+                                ? 'ابدأ المحادثة'
+                                : c['last_body'].toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: unread > 0
+                              ? CircleAvatar(
+                                  radius: 12,
+                                  backgroundColor: Colors.red,
+                                  child: Text(unread > 99 ? '99+' : '$unread',
+                                      style: const TextStyle(color: Colors.white, fontSize: 11)),
+                                )
+                              : null,
+                          onTap: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ChatThreadScreen(
+                                  api: widget.api,
+                                  conversationId: (c['id'] as num).toInt(),
+                                  title: c['other_name']?.toString() ?? '',
+                                ),
+                              ),
+                            );
+                            _load();
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+    );
+  }
+}
+
+/// One direct chat thread with a photographer/client.
+class ChatThreadScreen extends StatefulWidget {
+  final ApiClient api;
+  final int conversationId;
+  final String title;
+  const ChatThreadScreen({super.key, required this.api, required this.conversationId, required this.title});
+  @override
+  State<ChatThreadScreen> createState() => _ChatThreadScreenState();
+}
+
+class _ChatThreadScreenState extends State<ChatThreadScreen> {
+  final _input = TextEditingController();
+  List<dynamic> _messages = [];
+  bool _loading = true;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.api.request('/api/chat/conversations/${widget.conversationId}');
+      final conv = Map<String, dynamic>.from((res['conversation'] as Map?) ?? {});
+      if (mounted) {
+        setState(() {
+          _messages = (conv['messages'] as List<dynamic>?) ?? [];
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final body = _input.text.trim();
+    if (body.isEmpty) return;
+    try {
+      final res = await widget.api.request(
+        '/api/chat/conversations/${widget.conversationId}/messages',
+        method: 'POST',
+        body: {'body': body},
+      );
+      final conv = Map<String, dynamic>.from((res['conversation'] as Map?) ?? {});
+      _input.clear();
+      if (mounted) setState(() => _messages = (conv['messages'] as List<dynamic>?) ?? []);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Column(
+        children: [
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _messages.isEmpty
+                    ? const Center(child: Text('ابدأ المحادثة واسأل عن موعدك وباقاته.'))
+                    : ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: _messages.map((raw) {
+                          final m = Map<String, dynamic>.from(raw as Map);
+                          return supportBubble(
+                            {...m, 'sender_type': m['mine'] == true ? 'user' : 'other'},
+                            'user',
+                            context,
+                          );
+                        }).toList(),
+                      ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    maxLength: 1000,
+                    maxLines: 3,
+                    minLines: 1,
+                    decoration: const InputDecoration(
+                      hintText: 'اكتب رسالتك هنا...',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _send, child: const Text('إرسال')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Saved alerts: new photographers in my area/specialty.
+class AlertsScreen extends StatefulWidget {
+  final ApiClient api;
+  final void Function(Map<String, dynamic>) onOpenProfile;
+  const AlertsScreen({super.key, required this.api, required this.onOpenProfile});
+  @override
+  State<AlertsScreen> createState() => _AlertsScreenState();
+}
+
+class _AlertsScreenState extends State<AlertsScreen> {
+  List<dynamic> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.api.request('/api/alerts');
+      if (mounted) {
+        setState(() {
+          _items = (res['alerts'] as List<dynamic>?) ?? [];
+          _loading = false;
+        });
+      }
+      await widget.api.request('/api/alerts/seen', method: 'POST');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  String _label(Map<String, dynamic> a) {
+    final spec = (a['specialty']?.toString() ?? '').isEmpty
+        ? 'كل التخصصات'
+        : kCategories.firstWhere(
+            (c) => c['id'] == a['specialty'],
+            orElse: () => {'label': a['specialty'].toString()},
+          )['label'];
+    final place = [a['area'], a['city']]
+        .map((v) => (v ?? '').toString())
+        .where((v) => v.isNotEmpty)
+        .join('، ');
+    return '$spec · ${place.isEmpty ? 'كل المناطق' : place}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('تنبيهاتي')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _items.isEmpty
+              ? const Center(child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك من الفلاتر ودوس «نبّهني بمصور جديد هنا».'),
+                ))
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: _items.map((raw) {
+                    final a = Map<String, dynamic>.from(raw as Map);
+                    final notes = (a['notifications'] as List<dynamic>?) ?? [];
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(_label(a),
+                                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                                  tooltip: 'حذف التنبيه',
+                                  onPressed: () async {
+                                    try {
+                                      await widget.api.request('/api/alerts/${a['id']}', method: 'DELETE');
+                                      _load();
+                                    } catch (e) {
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(SnackBar(content: Text(e.toString())));
+                                      }
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                            if (notes.isEmpty)
+                              const Text('لسه مفيش مصورين جداد مطابقين')
+                            else
+                              ...notes.map((nRaw) {
+                                final n = Map<String, dynamic>.from(nRaw as Map);
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.photo_camera_outlined),
+                                  title: Text('مصور جديد: ${n['name'] ?? ''}'),
+                                  subtitle: Text([n['area'], n['city']]
+                                      .map((v) => (v ?? '').toString())
+                                      .where((v) => v.isNotEmpty)
+                                      .join('، ')),
+                                  onTap: () => widget.onOpenProfile({
+                                    'id': n['photographer_id'],
+                                    'name': n['name'] ?? '',
+                                  }),
+                                );
+                              }),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+    );
+  }
+}
+
 class SupportChatScreen extends StatefulWidget {
   final ApiClient api;
   final Map<String, dynamic>? currentUser;
@@ -2085,6 +2606,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _messagePhotographer() async {
+    if (widget.currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سجّل الدخول الأول عشان تراسل المصور')),
+      );
+      return;
+    }
+    try {
+      final res = await widget.api.request('/api/chat/start', method: 'POST', body: {
+        'photographer_id': _data['id'],
+      });
+      final conv = Map<String, dynamic>.from((res['conversation'] as Map?) ?? {});
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatThreadScreen(
+            api: widget.api,
+            conversationId: (conv['id'] as num).toInt(),
+            title: conv['other_name']?.toString() ?? _data['name'].toString(),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   Future<void> _bookPackage(Map<String, dynamic>? pkg) async {
     final nameCtrl = TextEditingController(text: widget.currentUser?['name']?.toString() ?? '');
     final phoneCtrl = TextEditingController(text: widget.currentUser?['phone']?.toString() ?? '');
@@ -2255,6 +2804,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     label: const Text('مشاركة البروفايل'),
                   ),
                 ),
+                if (!isShowcase(_data)) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _messagePhotographer,
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: const Text('مراسلة المصور'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Card(
                   child: ListTile(
@@ -2731,15 +3291,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  Future<void> _addPackageDialog() async {
-    final nameCtrl = TextEditingController();
-    final priceCtrl = TextEditingController(text: '3500');
-    final durCtrl = TextEditingController(text: '3 ساعات');
+  Future<void> _addPackageDialog([Map<String, dynamic>? existing]) async {
+    final nameCtrl = TextEditingController(text: existing?['name']?.toString() ?? '');
+    final priceCtrl = TextEditingController(
+        text: existing == null ? '3500' : '${(existing['price_egp'] as num?)?.toInt() ?? 3500}');
+    final durCtrl = TextEditingController(text: existing?['duration']?.toString() ?? '3 ساعات');
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('إضافة باقة سعرية جديدة'),
+        title: Text(existing == null ? 'إضافة باقة سعرية جديدة' : 'تعديل الباقة'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2753,13 +3314,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           FilledButton(
             onPressed: () async {
               try {
-                await widget.api.request('/api/me/packages', method: 'POST', body: {
-                  'name': nameCtrl.text.trim(),
-                  'price_egp': int.tryParse(priceCtrl.text.trim()) ?? 2000,
-                  'duration': durCtrl.text.trim(),
-                  'featured': false,
-                  'features': ['صور معدلة بأعلى جودة', 'تسليم إلكتروني سريع'],
-                });
+                await widget.api.request(
+                  existing == null ? '/api/me/packages' : '/api/me/packages/${existing['id']}',
+                  method: existing == null ? 'POST' : 'PUT',
+                  body: {
+                    'name': nameCtrl.text.trim(),
+                    'price_egp': int.tryParse(priceCtrl.text.trim()) ?? 2000,
+                    'duration': durCtrl.text.trim(),
+                    'featured': existing?['featured'] == true,
+                    'features': existing == null
+                        ? ['صور معدلة بأعلى جودة', 'تسليم إلكتروني سريع']
+                        : ((existing['features'] as List<dynamic>?) ?? []),
+                  },
+                );
                 if (ctx.mounted) Navigator.pop(ctx);
                 await _load();
                 await widget.onRefreshCatalog();
@@ -2767,7 +3334,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
               }
             },
-            child: const Text('حفظ الباقة'),
+            child: Text(existing == null ? 'حفظ الباقة' : 'حفظ التعديل'),
           ),
         ],
       ),
@@ -3092,10 +3659,118 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 8),
             FilledButton.icon(
-              onPressed: _addPackageDialog,
+              onPressed: () => _addPackageDialog(),
               icon: const Icon(Icons.add),
               label: const Text('إضافة باقة سعرية (تظهر فوراً على الموقع)'),
             ),
+            const SizedBox(height: 14),
+            const Text('إدارة نشر بروفايلك وباقاتك',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Builder(builder: (context) {
+              final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
+              final published = me['is_published'] != false;
+              final myPackages = (me['packages'] as List<dynamic>?) ?? [];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(published
+                      ? 'بروفايلك منشور وظاهر للعملاء.'
+                      : 'بروفايلك موقوف مؤقتًا ومش ظاهر للعملاء دلوقتي.'),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => _accountAction(
+                            '/api/me/photographer/republish', 'POST', 'تمت إعادة نشر بروفايلك!'),
+                        icon: const Icon(Icons.publish_outlined),
+                        label: const Text('إعادة نشر بروفايلي'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          if (published &&
+                              !await _confirmDialog('إيقاف مؤقت',
+                                  'توقف بروفايلك مؤقتًا؟ مش هيظهر للعملاء لحد ما تعيد نشره.',
+                                  'إيقاف')) {
+                            return;
+                          }
+                          try {
+                            await widget.api.request('/api/me/photographer/visibility',
+                                method: 'PUT', body: {'is_published': !published});
+                            await _load();
+                            await widget.onRefreshCatalog();
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context)
+                                  .showSnackBar(SnackBar(content: Text(e.toString())));
+                            }
+                          }
+                        },
+                        icon: Icon(published ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                        label: Text(published ? 'إيقاف مؤقت (إخفاء)' : 'إظهار البروفايل'),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  if (myPackages.isEmpty)
+                    const Text('لسه ما ضفتش باقات.')
+                  else
+                    ...myPackages.map((raw) {
+                      final pk = Map<String, dynamic>.from(raw as Map);
+                      final active = pk['is_active'] != false;
+                      return Card(
+                        child: ListTile(
+                          title: Text(pk['name'].toString(),
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text(
+                              '${widget.formatPrice((pk['price_egp'] as num?)?.toInt() ?? 0)} · ${pk['duration']}${active ? '' : ' · مخفية عن العملاء'}'),
+                          trailing: PopupMenuButton<String>(
+                            tooltip: 'إدارة الباقة',
+                            onSelected: (action) async {
+                              if (action == 'edit') {
+                                _addPackageDialog(pk);
+                              } else if (action == 'duplicate') {
+                                _accountAction('/api/me/packages/${pk['id']}/duplicate',
+                                    'POST', 'اتعملت نسخة من الباقة');
+                              } else if (action == 'toggle') {
+                                try {
+                                  await widget.api.request(
+                                      '/api/me/packages/${pk['id']}/visibility',
+                                      method: 'PUT',
+                                      body: {'is_published': !active});
+                                  await _load();
+                                  await widget.onRefreshCatalog();
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(SnackBar(content: Text(e.toString())));
+                                  }
+                                }
+                              } else if (action == 'delete') {
+                                if (await _confirmDialog(
+                                    'حذف الباقة', 'تحذف الباقة دي نهائيًا؟', 'حذف')) {
+                                  _accountAction('/api/me/packages/${pk['id']}',
+                                      'DELETE', 'تم حذف الباقة');
+                                }
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                              const PopupMenuItem(value: 'duplicate', child: Text('تكرار')),
+                              PopupMenuItem(
+                                  value: 'toggle', child: Text(active ? 'إخفاء' : 'إظهار')),
+                              const PopupMenuItem(value: 'delete', child: Text('حذف الباقة')),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                ],
+              );
+            }),
             if (_featured?['enabled'] == true) ...[
               const SizedBox(height: 8),
               Card(

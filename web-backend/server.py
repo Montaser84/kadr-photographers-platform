@@ -735,6 +735,8 @@ def init_db():
                 response_time TEXT DEFAULT 'خلال ساعة',
                 verified INTEGER DEFAULT 0,
                 is_showcase INTEGER DEFAULT 0,
+                is_published INTEGER DEFAULT 1,
+                republished_at TEXT,
                 featured_until TEXT,
                 bio TEXT DEFAULT '',
                 gear TEXT DEFAULT '',
@@ -752,6 +754,7 @@ def init_db():
                 price_egp INTEGER NOT NULL,
                 duration TEXT DEFAULT 'ساعتان',
                 featured INTEGER DEFAULT 0,
+                is_active INTEGER DEFAULT 1,
                 features_json TEXT DEFAULT '[]',
                 FOREIGN KEY (photographer_id) REFERENCES photographers(id) ON DELETE CASCADE
             );
@@ -863,6 +866,53 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_support_messages_conv
                 ON support_messages(conversation_id, id);
 
+            -- Direct client<->photographer chat (like Dubizzle): one
+            -- private thread per client account + photographer profile.
+            -- Signed-in users only; nobody else can read a thread.
+            CREATE TABLE IF NOT EXISTS chat_conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_user_id INTEGER NOT NULL REFERENCES users(id),
+                photographer_id TEXT NOT NULL REFERENCES photographers(id),
+                photographer_user_id INTEGER REFERENCES users(id),
+                unread_client INTEGER NOT NULL DEFAULT 0,
+                unread_photographer INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                last_message_at TEXT NOT NULL,
+                UNIQUE(client_user_id, photographer_id)
+            );
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER NOT NULL REFERENCES chat_conversations(id),
+                sender_user_id INTEGER NOT NULL REFERENCES users(id),
+                sender_role TEXT NOT NULL CHECK(sender_role IN ('client','photographer')),
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_chat_messages_conv
+                ON chat_messages(conversation_id, id);
+
+            -- Saved alerts: notify me when a new photographer matching
+            -- my area/specialty joins. Notifications are created at
+            -- photographer registration time, never retroactively.
+            CREATE TABLE IF NOT EXISTS saved_alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                country TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL DEFAULT '',
+                area TEXT NOT NULL DEFAULT '',
+                specialty TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS alert_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                alert_id INTEGER NOT NULL REFERENCES saved_alerts(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                photographer_id TEXT NOT NULL,
+                seen INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                UNIQUE(alert_id, photographer_id)
+            );
             -- Featured (paid) photographer orders. The feature ships
             -- disabled (see featured_config); rows only appear after
             -- the owner activates it and a photographer orders.
@@ -981,6 +1031,16 @@ def init_db():
             conn.execute("ALTER TABLE support_conversations ADD COLUMN contact_email TEXT NOT NULL DEFAULT ''")
         if "contact_phone" not in support_cols:
             conn.execute("ALTER TABLE support_conversations ADD COLUMN contact_phone TEXT NOT NULL DEFAULT ''")
+
+        # Migration: easy profile/package management (pause/republish a
+        # profile, hide a package) — existing rows stay published/active.
+        if "is_published" not in cols:
+            conn.execute("ALTER TABLE photographers ADD COLUMN is_published INTEGER DEFAULT 1")
+        if "republished_at" not in cols:
+            conn.execute("ALTER TABLE photographers ADD COLUMN republished_at TEXT")
+        package_cols = [r[1] for r in conn.execute("PRAGMA table_info(packages)").fetchall()]
+        if "is_active" not in package_cols:
+            conn.execute("ALTER TABLE packages ADD COLUMN is_active INTEGER DEFAULT 1")
 
         # Default platform settings
         defaults = {
@@ -1350,7 +1410,7 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
         )
 
 
-def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False) -> dict[str, Any]:
+def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False) -> dict[str, Any]:
     import json
 
     pid = row["id"]
@@ -1359,7 +1419,7 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         (pid,),
     ).fetchone()
     min_pkg = conn.execute(
-        "SELECT COALESCE(MIN(price_egp), 0) AS mp FROM packages WHERE photographer_id = ?",
+        "SELECT COALESCE(MIN(price_egp), 0) AS mp FROM packages WHERE photographer_id = ? AND COALESCE(is_active, 1) = 1",
         (pid,),
     ).fetchone()
     featured_until = featured_active_until(row, featured_config(conn)["enabled"])
@@ -1391,6 +1451,9 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         # Booking is open immediately for every real photographer,
         # verified or not; only temporary showcase profiles are closed.
         "booking_open": not (bool(row["is_showcase"]) if "is_showcase" in row.keys() else False),
+        "is_published": bool(row["is_published"]) if "is_published" in row.keys() and row["is_published"] is not None else True,
+        "republished_at": row["republished_at"] if "republished_at" in row.keys() else None,
+        "created_at": row["created_at"],
         "bio": row["bio"],
         "gear": [g.strip() for g in (row["gear"] or "").split(",") if g.strip()],
         "cover": row["cover_url"],
@@ -1405,7 +1468,9 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
             (pid,),
         ).fetchall()
         pkgs = conn.execute(
-            "SELECT id, name, price_egp, duration, featured, features_json FROM packages WHERE photographer_id = ? ORDER BY price_egp ASC",
+            "SELECT id, name, price_egp, duration, featured, features_json, COALESCE(is_active, 1) AS is_active FROM packages "
+            "WHERE photographer_id = ?" + ("" if include_hidden_packages else " AND COALESCE(is_active, 1) = 1") +
+            " ORDER BY price_egp ASC",
             (pid,),
         ).fetchall()
         revs = conn.execute(
@@ -1427,6 +1492,7 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
                 "price_egp": int(x["price_egp"]),
                 "duration": x["duration"],
                 "featured": bool(x["featured"]),
+                "is_active": bool(x["is_active"]),
                 "features": json.loads(x["features_json"] or "[]"),
             }
             for x in pkgs
@@ -1637,6 +1703,23 @@ class SupportReplyReq(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
 
 
+class ChatStartReq(BaseModel):
+    photographer_id: str
+
+
+class ChatMessageReq(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+class SavedAlertReq(BaseModel):
+    country: str = ""
+    city: str = ""
+    area: str = ""
+    specialty: str = ""
+
+
+class ProfileVisibilityReq(BaseModel):
+    is_published: bool
 class FeaturedOrderReq(BaseModel):
     days: int
     payment_note: str = Field(default="", max_length=300)
@@ -1657,6 +1740,33 @@ class SettingsUpdateReq(BaseModel):
     brand_subtitle: Optional[str] = None
     currency: Optional[str] = None
     theme: Optional[str] = None
+
+
+def notify_saved_alerts(conn, photographer_id: str) -> None:
+    """Create a notification for every saved alert matching a brand-new
+    photographer. Called only when a profile is first created, so alerts
+    never fire retroactively for photographers who joined earlier."""
+    row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
+    if not row or (row["is_showcase"] if "is_showcase" in row.keys() else 0):
+        return
+    specs = specialties_from_row(row)
+    stamp = datetime.now(timezone.utc).isoformat()
+    for alert in conn.execute("SELECT * FROM saved_alerts").fetchall():
+        if alert["user_id"] == row["user_id"]:
+            continue
+        if alert["country"] and alert["country"] != (row["country"] or DEFAULT_COUNTRY):
+            continue
+        if alert["city"] and alert["city"] not in ("الكل", row["city"]):
+            continue
+        if alert["area"] and alert["area"] != (row["area"] or ""):
+            continue
+        if alert["specialty"] and alert["specialty"] not in ("all", *specs):
+            continue
+        conn.execute(
+            "INSERT OR IGNORE INTO alert_notifications "
+            "(alert_id, user_id, photographer_id, created_at) VALUES (?, ?, ?, ?)",
+            (alert["id"], alert["user_id"], photographer_id, stamp),
+        )
 
 
 # ---- API Routes ----
@@ -1852,6 +1962,8 @@ def register(req: RegisterReq):
                 (photographer_id, "الباقة المميزة", int(base * 2), "4 ساعات", 1, json.dumps(["60 صورة معدلة بالكامل", "تعديل ألوان احترافي"], ensure_ascii=False)),
             )
 
+        if photographer_id:
+            notify_saved_alerts(conn, photographer_id)
         token = create_session(conn, user_id)
         return {
             "token": token,
@@ -1951,9 +2063,19 @@ def list_photographers(
     country: str = Query(default="all"),
     city: str = Query(default="الكل"),
     sort: str = Query(default="rating"),
+    area: str = Query(default=""),
+    min_price: int = Query(default=0),
+    max_price: int = Query(default=0),
+    verified_only: bool = Query(default=False),
+    min_rating: float = Query(default=0),
+    near_country: str = Query(default=""),
+    near_city: str = Query(default=""),
 ):
     with get_db() as conn:
-        rows = conn.execute(f"SELECT * FROM photographers WHERE archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL}").fetchall()
+        rows = conn.execute(
+            f"SELECT * FROM photographers WHERE archived_at IS NULL "
+            f"AND COALESCE(is_published, 1) = 1 AND {STAFF_LINKED_PROFILE_SQL}"
+        ).fetchall()
         items = [serialize_photographer(conn, r, include_details=False) for r in rows]
 
     if category and category != "all":
@@ -1963,6 +2085,16 @@ def list_photographers(
         items = [x for x in items if x["country"] == code or x["country_name"] == country.strip()]
     if city and city != "الكل":
         items = [x for x in items if x["city"] == city]
+    if area and area != "الكل":
+        items = [x for x in items if x["area"] == area]
+    if verified_only:
+        items = [x for x in items if x["verified"]]
+    if min_rating:
+        items = [x for x in items if x["rating"] >= min_rating]
+    if min_price:
+        items = [x for x in items if x["min_price_egp"] >= min_price]
+    if max_price:
+        items = [x for x in items if 0 < x["min_price_egp"] <= max_price]
     q_low = q.strip().lower()
     if q_low:
         items = [
@@ -1970,7 +2102,17 @@ def list_photographers(
             if q_low in f"{x['name']} {x['specialty_label']} {x['country_name']} {x['city']} {x['area']} {x['bio']}".lower()
         ]
 
-    if sort == "price-asc":
+    if sort == "near":
+        # Near me by place names only (country/city the user picked or
+        # auto-detected on-device) — precise coordinates never reach us.
+        def _near_key(x):
+            same_city = bool(near_city) and x["city"] == near_city
+            same_country = bool(near_country) and x["country"] == near_country.strip().upper()
+            return (0 if same_city else 1 if same_country else 2, -x["rating"], -x["review_count"])
+        items.sort(key=_near_key)
+    elif sort == "newest":
+        items.sort(key=lambda x: (x.get("republished_at") or x.get("created_at") or ""), reverse=True)
+    elif sort == "price-asc":
         items.sort(key=lambda x: x["min_price_egp"])
     elif sort == "price-desc":
         items.sort(key=lambda x: x["min_price_egp"], reverse=True)
@@ -1988,10 +2130,14 @@ def list_photographers(
 
 
 @app.get("/api/photographers/{photographer_id}")
-def get_photographer(photographer_id: str):
+def get_photographer(photographer_id: str, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
     with get_db() as conn:
         row = conn.execute(f"SELECT * FROM photographers WHERE id = ? AND archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL}", (photographer_id,)).fetchone()
         if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        published = row["is_published"] if "is_published" in row.keys() else 1
+        is_owner = bool(user) and user.get("photographer_id") == photographer_id
+        if not published and not is_owner and not (user and _is_staff_user(user)):
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         return {"photographer": serialize_photographer(conn, row, include_details=True)}
 
@@ -2030,8 +2176,8 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
     if not req.client_name.strip() or len(re.sub(r"\D", "", req.client_phone)) < 8:
         raise HTTPException(status_code=400, detail="من فضلك اكتب الاسم ورقم موبايل صحيح")
     with get_db() as conn:
-        p = conn.execute("SELECT id, name, phone_raw, is_showcase, country FROM photographers WHERE id = ? AND archived_at IS NULL", (req.photographer_id,)).fetchone()
-        if not p:
+        p = conn.execute("SELECT id, name, phone_raw, is_showcase, country, COALESCE(is_published, 1) AS is_published FROM photographers WHERE id = ? AND archived_at IS NULL", (req.photographer_id,)).fetchone()
+        if not p or not p["is_published"]:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         if p["is_showcase"]:
             raise HTTPException(status_code=400, detail="ده بروفايل عرض مبدئي مؤقت لتوضيح شكل المنصة، والحجز غير متاح عليه بعد")
@@ -2052,7 +2198,7 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
             pkg = {"id": None, "name": "طلب حجز مخصص", "price_egp": 0}
         else:
             pkg = conn.execute(
-                "SELECT id, name, price_egp FROM packages WHERE id = ? AND photographer_id = ?",
+                "SELECT id, name, price_egp FROM packages WHERE id = ? AND photographer_id = ? AND COALESCE(is_active, 1) = 1",
                 (req.package_id, req.photographer_id),
             ).fetchone()
             if not pkg:
@@ -2234,6 +2380,7 @@ def create_my_photographer_profile(
             "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json) VALUES (?, ?, ?, ?, ?, ?)",
             (photographer_id, "الباقة المميزة", int(base * 2), "4 ساعات", 1, json.dumps(["60 صورة معدلة بالكامل", "تعديل ألوان احترافي"], ensure_ascii=False)),
         )
+        notify_saved_alerts(conn, photographer_id)
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
         updated_user = dict(user)
         updated_user["photographer_id"] = photographer_id
@@ -2425,7 +2572,7 @@ def get_my_photographer(user: dict[str, Any] = Depends(require_photographer)):
             (user["photographer_id"],),
         ).fetchall()
         return {
-            "photographer": serialize_photographer(conn, row, include_details=True),
+            "photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True),
             "bookings": [dict(b) for b in bookings],
         }
 
@@ -2463,7 +2610,7 @@ def update_my_photographer(req: ProfileUpdateReq, user: dict[str, Any] = Depends
         )
         conn.execute("UPDATE users SET name=? WHERE id=?", (name, user["id"]))
         updated = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
-        return {"photographer": serialize_photographer(conn, updated, include_details=True)}
+        return {"photographer": serialize_photographer(conn, updated, include_details=True, include_hidden_packages=True)}
 
 
 @app.post("/api/me/packages")
@@ -2478,7 +2625,7 @@ def create_package(req: PackageReq, user: dict[str, Any] = Depends(require_photo
             (pid, req.name.strip(), req.price_egp, req.duration.strip(), int(req.featured), json.dumps(req.features, ensure_ascii=False)),
         )
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
-        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 
 
 @app.put("/api/me/packages/{pkg_id}")
@@ -2495,7 +2642,7 @@ def update_package(pkg_id: int, req: PackageReq, user: dict[str, Any] = Depends(
         if res.rowcount == 0:
             raise HTTPException(status_code=404, detail="الباقة غير موجودة")
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
-        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 
 
 @app.delete("/api/me/packages/{pkg_id}")
@@ -2504,7 +2651,7 @@ def delete_package(pkg_id: int, user: dict[str, Any] = Depends(require_photograp
     with get_db() as conn:
         conn.execute("DELETE FROM packages WHERE id = ? AND photographer_id = ?", (pkg_id, pid))
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
-        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 
 
 @app.post("/api/me/portfolio")
@@ -2517,7 +2664,7 @@ def add_portfolio_photo(req: PortfolioAddReq, user: dict[str, Any] = Depends(req
             (pid, req.image_url, req.title.strip() or "عمل جديد", now),
         )
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
-        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 
 
 @app.delete("/api/me/portfolio/{item_id}")
@@ -2526,7 +2673,7 @@ def delete_portfolio_photo(item_id: int, user: dict[str, Any] = Depends(require_
     with get_db() as conn:
         conn.execute("DELETE FROM portfolio_items WHERE id = ? AND photographer_id = ?", (item_id, pid))
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
-        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 
 
 @app.post("/api/me/availability")
@@ -2543,7 +2690,322 @@ def set_availability(req: AvailabilityReq, user: dict[str, Any] = Depends(requir
                 (pid, req.date, req.note.strip() or "غير متاح"),
             )
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
-        return {"photographer": serialize_photographer(conn, row, include_details=True)}
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
+
+
+
+# ---- Easy profile/package management (pause, republish, duplicate) ----
+@app.put("/api/me/photographer/visibility")
+def set_my_profile_visibility(req: ProfileVisibilityReq, user: dict[str, Any] = Depends(require_photographer)):
+    """Pause (hide from public) or re-publish my profile, Dubizzle-style."""
+    pid = user["photographer_id"]
+    stamp = datetime.now(timezone.utc).isoformat()
+    with get_db() as conn:
+        if req.is_published:
+            conn.execute(
+                "UPDATE photographers SET is_published = 1, republished_at = ? WHERE id = ?",
+                (stamp, pid),
+            )
+        else:
+            conn.execute("UPDATE photographers SET is_published = 0 WHERE id = ?", (pid,))
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
+
+
+@app.post("/api/me/photographer/republish")
+def republish_my_profile(user: dict[str, Any] = Depends(require_photographer)):
+    """Re-publish: profile goes back on top of the newest sort."""
+    pid = user["photographer_id"]
+    stamp = datetime.now(timezone.utc).isoformat()
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE photographers SET is_published = 1, republished_at = ? WHERE id = ?",
+            (stamp, pid),
+        )
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
+
+
+@app.post("/api/me/packages/{pkg_id}/duplicate")
+def duplicate_package(pkg_id: int, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    with get_db() as conn:
+        pkg = conn.execute(
+            "SELECT * FROM packages WHERE id = ? AND photographer_id = ?", (pkg_id, pid)
+        ).fetchone()
+        if not pkg:
+            raise HTTPException(status_code=404, detail="الباقة غير موجودة")
+        conn.execute(
+            "INSERT INTO packages (photographer_id, name, price_egp, duration, featured, features_json, is_active) "
+            "VALUES (?, ?, ?, ?, 0, ?, COALESCE(?, 1))",
+            (pid, (pkg["name"] + " (نسخة)")[:80], pkg["price_egp"], pkg["duration"],
+             pkg["features_json"], pkg["is_active"] if "is_active" in pkg.keys() else 1),
+        )
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
+
+
+@app.put("/api/me/packages/{pkg_id}/visibility")
+def set_package_visibility(pkg_id: int, req: ProfileVisibilityReq, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    with get_db() as conn:
+        res = conn.execute(
+            "UPDATE packages SET is_active = ? WHERE id = ? AND photographer_id = ?",
+            (int(req.is_published), pkg_id, pid),
+        )
+        if res.rowcount == 0:
+            raise HTTPException(status_code=404, detail="الباقة غير موجودة")
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
+
+
+# ---- Direct client<->photographer chat ----
+def _chat_role(conv, user):
+    if conv["client_user_id"] == user["id"]:
+        return "client"
+    if conv["photographer_user_id"] == user["id"]:
+        return "photographer"
+    return None
+
+
+def _chat_serialize(conn, conv, user, include_messages=False):
+    role = _chat_role(conv, user)
+    other = conn.execute(
+        "SELECT name FROM users WHERE id = ?",
+        (conv["photographer_user_id"] if role == "client" else conv["client_user_id"],),
+    ).fetchone()
+    prow = conn.execute(
+        "SELECT name, cover_url FROM photographers WHERE id = ?", (conv["photographer_id"],)
+    ).fetchone()
+    last = conn.execute(
+        "SELECT body FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1",
+        (conv["id"],),
+    ).fetchone()
+    data = {
+        "id": conv["id"],
+        "photographer_id": conv["photographer_id"],
+        "photographer_name": prow["name"] if prow else "",
+        "other_name": (prow["name"] if role == "client" and prow else (other["name"] if other else "")),
+        "my_role": role,
+        "unread": int(conv["unread_client"] if role == "client" else conv["unread_photographer"]),
+        "last_body": last["body"] if last else "",
+        "last_message_at": conv["last_message_at"],
+        "created_at": conv["created_at"],
+    }
+    if include_messages:
+        data["messages"] = [
+            dict(r) for r in conn.execute(
+                "SELECT id, sender_user_id, sender_role, body, created_at FROM chat_messages "
+                "WHERE conversation_id = ? ORDER BY id ASC LIMIT 500", (conv["id"],),
+            ).fetchall()
+        ]
+        for m in data["messages"]:
+            m["mine"] = m["sender_user_id"] == user["id"]
+    return data
+
+
+@app.post("/api/chat/start")
+def chat_start(req: ChatStartReq, user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        prow = conn.execute(
+            "SELECT * FROM photographers WHERE id = ? AND archived_at IS NULL",
+            (req.photographer_id,),
+        ).fetchone()
+        if not prow or not (prow["is_published"] if "is_published" in prow.keys() else 1):
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        if prow["is_showcase"]:
+            raise HTTPException(status_code=400, detail="ده بروفايل عرض مبدئي مؤقت، والمراسلة غير متاحة عليه بعد")
+        if prow["user_id"] == user["id"] or user.get("photographer_id") == req.photographer_id:
+            raise HTTPException(status_code=400, detail="دي صفحتك أنت، ما تقدرش تراسل نفسك")
+        if not prow["user_id"]:
+            raise HTTPException(status_code=400, detail="المصور ده لسه ما ربطش حسابه، تواصل معاه بالتليفون أو واتساب")
+        stamp = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            "INSERT OR IGNORE INTO chat_conversations "
+            "(client_user_id, photographer_id, photographer_user_id, created_at, updated_at, last_message_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user["id"], req.photographer_id, prow["user_id"], stamp, stamp, stamp),
+        )
+        conv = conn.execute(
+            "SELECT * FROM chat_conversations WHERE client_user_id = ? AND photographer_id = ?",
+            (user["id"], req.photographer_id),
+        ).fetchone()
+        return {"conversation": _chat_serialize(conn, conv, user, include_messages=True)}
+
+
+@app.get("/api/chat/conversations")
+def chat_conversations(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM chat_conversations WHERE client_user_id = ? OR photographer_user_id = ? "
+            "ORDER BY last_message_at DESC, id DESC",
+            (user["id"], user["id"]),
+        ).fetchall()
+        items = [_chat_serialize(conn, r, user) for r in rows]
+        return {"conversations": items, "unread": sum(i["unread"] for i in items)}
+
+
+@app.get("/api/chat/unread")
+def chat_unread(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(CASE WHEN client_user_id = ? THEN unread_client "
+            "ELSE unread_photographer END), 0) AS n FROM chat_conversations "
+            "WHERE client_user_id = ? OR photographer_user_id = ?",
+            (user["id"], user["id"], user["id"]),
+        ).fetchone()
+        return {"unread": int(row["n"])}
+
+
+@app.get("/api/chat/conversations/{conversation_id}")
+def chat_thread(conversation_id: int, user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        conv = conn.execute(
+            "SELECT * FROM chat_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        if not conv or not _chat_role(conv, user):
+            raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+        role = _chat_role(conv, user)
+        conn.execute(
+            f"UPDATE chat_conversations SET unread_{role} = 0 WHERE id = ?", (conversation_id,)
+        )
+        conv = conn.execute(
+            "SELECT * FROM chat_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        return {"conversation": _chat_serialize(conn, conv, user, include_messages=True)}
+
+
+@app.post("/api/chat/conversations/{conversation_id}/messages")
+def chat_send(conversation_id: int, req: ChatMessageReq, user: dict[str, Any] = Depends(get_current_user)):
+    body = support_clean_body(req.body)
+    now = datetime.now(timezone.utc)
+    stamp = now.isoformat()
+    with get_db() as conn:
+        conv = conn.execute(
+            "SELECT * FROM chat_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        role = _chat_role(conv, user) if conv else None
+        if not conv or not role:
+            raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+        recent = conn.execute(
+            "SELECT body, created_at FROM chat_messages WHERE conversation_id = ? "
+            "AND sender_user_id = ? ORDER BY id DESC LIMIT 30",
+            (conversation_id, user["id"]),
+        ).fetchall()
+        minute_ago = (now - timedelta(minutes=1)).isoformat()
+        hour_ago = (now - timedelta(hours=1)).isoformat()
+        if sum(1 for r in recent if r["created_at"] >= minute_ago) >= 10:
+            raise HTTPException(status_code=429, detail="رسائل كتير بسرعة، استنى دقيقة وابعت تاني")
+        if sum(1 for r in recent if r["created_at"] >= hour_ago) >= 60:
+            raise HTTPException(status_code=429, detail="وصلت لحد الرسائل دلوقتي، حاول بعد ساعة")
+        if recent and recent[0]["body"] == body and recent[0]["created_at"] >= minute_ago:
+            raise HTTPException(status_code=400, detail="الرسالة دي اتبعتت خلاص")
+        conn.execute(
+            "INSERT INTO chat_messages (conversation_id, sender_user_id, sender_role, body, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (conversation_id, user["id"], role, body, stamp),
+        )
+        other_unread = "unread_photographer" if role == "client" else "unread_client"
+        conn.execute(
+            f"UPDATE chat_conversations SET {other_unread} = {other_unread} + 1, "
+            "updated_at = ?, last_message_at = ? WHERE id = ?",
+            (stamp, stamp, conversation_id),
+        )
+        conv = conn.execute(
+            "SELECT * FROM chat_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        return {"conversation": _chat_serialize(conn, conv, user, include_messages=True)}
+
+
+# ---- Saved alerts ----
+def _alert_serialize(conn, alert):
+    notes = conn.execute(
+        "SELECT n.id, n.photographer_id, n.seen, n.created_at, p.name, p.city, p.area, "
+        "p.country, p.specialty_label, p.cover_url FROM alert_notifications n "
+        "LEFT JOIN photographers p ON p.id = n.photographer_id "
+        "WHERE n.alert_id = ? ORDER BY n.id DESC LIMIT 20",
+        (alert["id"],),
+    ).fetchall()
+    return {
+        "id": alert["id"],
+        "country": alert["country"], "city": alert["city"],
+        "area": alert["area"], "specialty": alert["specialty"],
+        "created_at": alert["created_at"],
+        "unseen": sum(1 for n in notes if not n["seen"]),
+        "notifications": [dict(n) for n in notes],
+    }
+
+
+@app.post("/api/alerts")
+def create_saved_alert(req: SavedAlertReq, user: dict[str, Any] = Depends(get_current_user)):
+    country = normalize_country(req.country) if req.country and req.country != "all" else ""
+    city = "" if req.city in ("", "الكل") else req.city.strip()
+    area = "" if req.area in ("", "الكل") else req.area.strip()
+    specialty = "" if req.specialty in ("", "all") else req.specialty.strip()
+    if specialty and specialty not in CATEGORY_LABELS:
+        raise HTTPException(status_code=400, detail="تخصص غير معروف")
+    stamp = datetime.now(timezone.utc).isoformat()
+    with get_db() as conn:
+        existing = conn.execute(
+            "SELECT * FROM saved_alerts WHERE user_id = ? AND country = ? AND city = ? "
+            "AND area = ? AND specialty = ?",
+            (user["id"], country, city, area, specialty),
+        ).fetchone()
+        if existing:
+            return {"alert": _alert_serialize(conn, existing), "created": False}
+        cur = conn.execute(
+            "INSERT INTO saved_alerts (user_id, country, city, area, specialty, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user["id"], country, city, area, specialty, stamp),
+        )
+        alert = conn.execute(
+            "SELECT * FROM saved_alerts WHERE id = ?", (cur.lastrowid,)
+        ).fetchone()
+        return {"alert": _alert_serialize(conn, alert), "created": True}
+
+
+@app.get("/api/alerts")
+def list_saved_alerts(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM saved_alerts WHERE user_id = ? ORDER BY id DESC", (user["id"],)
+        ).fetchall()
+        items = [_alert_serialize(conn, r) for r in rows]
+        return {"alerts": items, "unseen": sum(i["unseen"] for i in items)}
+
+
+@app.get("/api/alerts/unseen")
+def saved_alerts_unseen(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS n FROM alert_notifications WHERE user_id = ? AND seen = 0",
+            (user["id"],),
+        ).fetchone()
+        return {"unseen": int(row["n"])}
+
+
+@app.post("/api/alerts/seen")
+def mark_saved_alerts_seen(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE alert_notifications SET seen = 1 WHERE user_id = ?", (user["id"],)
+        )
+        return {"ok": True, "unseen": 0}
+
+
+@app.delete("/api/alerts/{alert_id}")
+def delete_saved_alert(alert_id: int, user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        conn.execute(
+            "DELETE FROM alert_notifications WHERE alert_id = ? AND user_id = ?",
+            (alert_id, user["id"]),
+        )
+        res = conn.execute(
+            "DELETE FROM saved_alerts WHERE id = ? AND user_id = ?", (alert_id, user["id"])
+        )
+        if res.rowcount == 0:
+            raise HTTPException(status_code=404, detail="التنبيه غير موجود")
+        return {"ok": True}
 
 
 # ---- Admin Control Panel API ----
@@ -3529,7 +3991,7 @@ def _real_photographers(conn):
     """Real (non-showcase) photographers only — showcase profiles are
     temporary demos and must never be indexed as real people."""
     return conn.execute(
-        f"SELECT * FROM photographers WHERE COALESCE(is_showcase, 0) = 0 AND archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL} ORDER BY created_at, id"
+        f"SELECT * FROM photographers WHERE COALESCE(is_showcase, 0) = 0 AND archived_at IS NULL AND COALESCE(is_published, 1) = 1 AND {STAFF_LINKED_PROFILE_SQL} ORDER BY created_at, id"
     ).fetchall()
 
 
@@ -3635,7 +4097,7 @@ def serve_photographer_page(photographer_id: str):
     title/description/structured data without executing JavaScript."""
     with get_db() as conn:
         row = conn.execute(
-            f"SELECT * FROM photographers WHERE id = ? AND COALESCE(is_showcase, 0) = 0 AND archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL}",
+            f"SELECT * FROM photographers WHERE id = ? AND COALESCE(is_showcase, 0) = 0 AND archived_at IS NULL AND COALESCE(is_published, 1) = 1 AND {STAFF_LINKED_PROFILE_SQL}",
             (photographer_id,),
         ).fetchone()
         if not row:

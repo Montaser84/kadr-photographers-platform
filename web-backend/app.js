@@ -27,6 +27,14 @@
     "المفضلة": "Favorites",
     "الحجوزات": "Bookings",
     "أعمالي": "My work",
+    "محادثاتي": "My chats",
+    "تنبيهاتي": "My alerts",
+    "مراسلة": "Message",
+    "الأقرب لي": "Nearest to me",
+    "الأحدث": "Newest",
+    "الأكثر تقييمات": "Most reviewed",
+    "موثّق بس": "Verified only",
+    "نبّهني بمصور جديد هنا": "Alert me about new photographers here",
     "لوحة المصور": "Photographer dashboard",
     "لوحة الإدارة": "Admin panel",
     "اختيار العملة": "Choose currency",
@@ -709,6 +717,15 @@
     showLocationBanner: false,
     detectingLocation: false,
     sort: "rating",
+    area: "",
+    minPrice: "",
+    maxPrice: "",
+    verifiedOnly: false,
+    minRating: "",
+    chatData: null,
+    chatThread: null,
+    alertsData: null,
+    editingPackageId: null,
     token: savedToken,
     // Cached profile renders the correct chrome immediately on refresh;
     // it is revalidated against /api/auth/me before first render.
@@ -876,6 +893,7 @@
     }
   }
   async function refreshSupportUnread() {
+    refreshChatAlertsBadges();
     if (document.visibilityState !== "visible") return;
     if (!document.getElementById("support-modal")?.hidden) return;
     try {
@@ -934,6 +952,161 @@
       renderSupportMessages();
       toast("تم إرسال رسالتك، هنرد عليك هنا");
     } catch (err) { toast(err.message); }
+  }
+
+  // ---- Direct client<->photographer chat + saved alerts ----
+  function renderBadge(id, count) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const n = Number(count) || 0;
+    el.textContent = n > 99 ? "99+" : String(n);
+    el.hidden = n <= 0;
+  }
+  async function refreshChatAlertsBadges() {
+    if (!state.user || document.visibilityState !== "visible") return;
+    try {
+      const [chat, alerts] = await Promise.all([
+        api("/api/chat/unread"), api("/api/alerts/unseen")
+      ]);
+      renderBadge("drawer-chat-badge", chat.unread);
+      renderBadge("drawer-alerts-badge", alerts.unseen);
+    } catch {}
+  }
+  function requireLoginFor(actionLabel) {
+    if (state.user) return true;
+    toast(`سجّل الدخول الأول عشان ${actionLabel}`);
+    openModal("auth-modal");
+    return false;
+  }
+  async function startChatWith(photographerId) {
+    if (!requireLoginFor("تراسل المصور")) return;
+    try {
+      const res = await api("/api/chat/start", { method: "POST", body: { photographer_id: photographerId } });
+      state.chatThread = res.conversation;
+      openModal("chat-modal");
+      renderChatThread();
+    } catch (err) { toast(err.message); }
+  }
+  async function openChatList() {
+    if (!requireLoginFor("تشوف محادثاتك")) return;
+    openModal("chat-modal");
+    document.getElementById("chat-thread").hidden = true;
+    document.getElementById("chat-list").hidden = false;
+    try {
+      state.chatData = await api("/api/chat/conversations");
+    } catch (err) { toast(err.message); state.chatData = { conversations: [] }; }
+    renderChatList();
+    refreshChatAlertsBadges();
+  }
+  function renderChatList() {
+    const box = document.getElementById("chat-list");
+    const items = state.chatData?.conversations || [];
+    box.innerHTML = items.length ? items.map((c) => `
+      <button type="button" class="chat-list-item" data-open-chat="${c.id}">
+        <span><strong>${esc(c.other_name)}</strong><small>${esc(c.last_body || "ابدأ المحادثة")}</small></span>
+        ${c.unread ? `<span class="support-unread-badge">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}
+      </button>`).join("")
+      : `<div class="empty-state"><p>لسه مفيش محادثات. افتح بروفايل أي مصور ودوس «مراسلة».</p></div>`;
+    box.querySelectorAll("[data-open-chat]").forEach((b) => b.addEventListener("click", () => openChatThread(Number(b.dataset.openChat))));
+  }
+  async function openChatThread(id) {
+    try {
+      const res = await api(`/api/chat/conversations/${id}`);
+      state.chatThread = res.conversation;
+      renderChatThread();
+      refreshChatAlertsBadges();
+    } catch (err) { toast(err.message); }
+  }
+  let chatPoll = null;
+  function renderChatThread() {
+    const c = state.chatThread;
+    if (!c) return;
+    document.getElementById("chat-list").hidden = true;
+    document.getElementById("chat-thread").hidden = false;
+    document.getElementById("chat-thread-title").textContent = c.other_name;
+    const box = document.getElementById("chat-messages");
+    const msgs = c.messages || [];
+    box.innerHTML = msgs.length ? msgs.map((m) => {
+      const when = (m.created_at || "").slice(0, 16).replace("T", " ");
+      return `<div class="support-msg ${m.mine ? "mine" : "theirs"}">${esc(m.body)}<small>${m.mine ? tr("أنت") : esc(c.other_name)} · <span class="ltr-num">${esc(when)}</span></small></div>`;
+    }).join("") : `<div class="empty-state"><p>ابدأ المحادثة واسأل المصور عن موعدك وباقاته.</p></div>`;
+    box.scrollTop = box.scrollHeight;
+    clearInterval(chatPoll);
+    chatPoll = setInterval(async () => {
+      if (document.getElementById("chat-modal").hidden || !state.chatThread) { clearInterval(chatPoll); return; }
+      try {
+        const res = await api(`/api/chat/conversations/${state.chatThread.id}`);
+        if ((res.conversation.messages || []).length !== (state.chatThread.messages || []).length) {
+          state.chatThread = res.conversation;
+          renderChatThread();
+        }
+      } catch {}
+    }, 15000);
+  }
+  async function sendChat() {
+    const input = document.getElementById("chat-input");
+    const body = input.value.trim();
+    if (!body || !state.chatThread) return;
+    try {
+      const res = await api(`/api/chat/conversations/${state.chatThread.id}/messages`, { method: "POST", body: { body } });
+      state.chatThread = res.conversation;
+      input.value = "";
+      renderChatThread();
+    } catch (err) { toast(err.message); }
+  }
+  async function saveCurrentAlert() {
+    if (!requireLoginFor("تحفظ تنبيه")) return;
+    try {
+      const res = await api("/api/alerts", {
+        method: "POST",
+        body: {
+          country: state.country === "all" ? "" : state.country,
+          city: state.city === "الكل" ? "" : state.city,
+          area: state.area || "",
+          specialty: state.category === "all" ? "" : state.category
+        }
+      });
+      toast(res.created ? "اتحفظ التنبيه! هنعرفك أول ما ينضم مصور جديد هنا" : "التنبيه ده محفوظ عندك من قبل");
+    } catch (err) { toast(err.message); }
+  }
+  async function openAlerts() {
+    if (!requireLoginFor("تشوف تنبيهاتك")) return;
+    openModal("alerts-modal");
+    try {
+      state.alertsData = await api("/api/alerts");
+    } catch (err) { toast(err.message); state.alertsData = { alerts: [] }; }
+    renderAlerts();
+    try { await api("/api/alerts/seen", { method: "POST" }); } catch {}
+    renderBadge("drawer-alerts-badge", 0);
+  }
+  function alertLabel(a) {
+    const spec = a.specialty ? (CATEGORIES.find((c) => c.id === a.specialty)?.label || a.specialty) : "كل التخصصات";
+    const place = [a.area, a.city, a.country ? countryByCode(a.country).name : ""].filter(Boolean).join("، ") || "كل المناطق";
+    return `${spec} · ${place}`;
+  }
+  function renderAlerts() {
+    const box = document.getElementById("alerts-list");
+    const items = state.alertsData?.alerts || [];
+    box.innerHTML = items.length ? items.map((a) => `
+      <div class="chat-list-item" style="cursor:default;">
+        <span><strong>${esc(alertLabel(a))}</strong>
+        ${(a.notifications || []).map((n) => `<small>مصور جديد: <a href="#" data-alert-profile="${esc(n.photographer_id)}">${esc(n.name || "")}</a> · ${esc([n.area, n.city].filter(Boolean).join("، "))}</small>`).join("") || "<small>لسه مفيش مصورين جداد مطابقين</small>"}
+        </span>
+        <button type="button" class="btn btn-danger btn-sm" data-del-alert="${a.id}">حذف</button>
+      </div>`).join("")
+      : `<div class="empty-state"><p>لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك من الفلاتر ودوس «نبّهني بمصور جديد هنا».</p></div>`;
+    box.querySelectorAll("[data-del-alert]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        await api(`/api/alerts/${b.dataset.delAlert}`, { method: "DELETE" });
+        toast("اتحذف التنبيه");
+        openAlerts();
+      } catch (err) { toast(err.message); }
+    }));
+    box.querySelectorAll("[data-alert-profile]").forEach((a) => a.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeModal("alerts-modal");
+      openProfile(a.dataset.alertProfile);
+    }));
   }
 
   function applySettings() {
@@ -1057,7 +1230,14 @@
       category: state.category,
       country: state.country,
       city: state.city,
-      sort: state.sort
+      sort: state.sort,
+      area: state.area,
+      min_price: state.minPrice || 0,
+      max_price: state.maxPrice || 0,
+      verified_only: state.verifiedOnly,
+      min_rating: state.minRating || 0,
+      near_country: state.country !== "all" ? state.country : "",
+      near_city: state.city !== "الكل" ? state.city : ""
     });
     const res = await api(`/api/photographers?${params.toString()}`);
     state.photographers = res.photographers || [];
@@ -1130,6 +1310,7 @@
           </div>
           <div class="card-footer">
             <button type="button" class="btn btn-primary btn-sm" data-open-profile="${esc(p.id)}">البروفايل والأسعار</button>
+            ${p.is_showcase ? "" : `<button type="button" class="btn btn-outline btn-sm" data-chat-profile="${esc(p.id)}">مراسلة</button>`}
             ${hasPhone ? `
             <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" aria-label="واتساب">${ICONS.whatsapp}</a>
             <button type="button" class="btn btn-outline btn-sm" data-copy-phone="${esc(p.phone_display)}" aria-label="نسخ">${ICONS.copy}</button>` : ""}
@@ -1191,7 +1372,24 @@
               <option value="price-asc" ${state.sort === "price-asc" ? "selected" : ""}>الأقل سعراً</option>
               <option value="price-desc" ${state.sort === "price-desc" ? "selected" : ""}>الأعلى سعراً</option>
               <option value="exp" ${state.sort === "exp" ? "selected" : ""}>الأكثر خبرة</option>
+              <option value="near" ${state.sort === "near" ? "selected" : ""}>الأقرب لي</option>
+              <option value="newest" ${state.sort === "newest" ? "selected" : ""}>الأحدث</option>
+              <option value="reviews" ${state.sort === "reviews" ? "selected" : ""}>الأكثر تقييمات</option>
             </select>
+          </div>
+          <div class="filters-advanced">
+            <select id="area-filter" class="select" aria-label="المنطقة">
+              <option value="" ${!state.area ? "selected" : ""}>كل المناطق</option>
+              ${[...new Set(state.photographers.map((x) => x.area).filter(Boolean))].map((a) => `<option value="${esc(a)}" ${state.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}
+            </select>
+            <input id="min-price-filter" type="number" min="0" class="input ltr-num" placeholder="السعر من" value="${esc(state.minPrice)}" />
+            <input id="max-price-filter" type="number" min="0" class="input ltr-num" placeholder="السعر لحد" value="${esc(state.maxPrice)}" />
+            <select id="min-rating-filter" class="select" aria-label="أقل تقييم">
+              <option value="" ${!state.minRating ? "selected" : ""}>أي تقييم</option>
+              ${[3, 4, 4.5].map((r) => `<option value="${r}" ${String(state.minRating) === String(r) ? "selected" : ""}>${r}★ فأكثر</option>`).join("")}
+            </select>
+            <label><input type="checkbox" id="verified-only-filter" ${state.verifiedOnly ? "checked" : ""} /> موثّق بس</label>
+            <button type="button" class="btn btn-accent btn-sm" id="save-alert-btn">نبّهني بمصور جديد هنا</button>
           </div>
           <div class="category-strip">
             ${CATEGORIES.map((c) => `<button type="button" class="chip ${state.category === c.id ? "active" : ""}" data-cat="${c.id}">${esc(c.label)}</button>`).join("")}
@@ -1201,7 +1399,7 @@
 
       <div class="directory-meta">
         <span>عرض ${list.length} مصور</span>
-        ${state.query || state.category !== "all" || state.country !== "all" || state.city !== "الكل" ? `<button type="button" class="btn btn-outline btn-sm" id="reset-filters-btn">مسح التصفية</button>` : ""}
+        ${state.query || state.category !== "all" || state.country !== "all" || state.city !== "الكل" || state.area || state.minPrice || state.maxPrice || state.verifiedOnly || state.minRating ? `<button type="button" class="btn btn-outline btn-sm" id="reset-filters-btn">مسح التصفية</button>` : ""}
       </div>
 
       ${list.length
@@ -1223,11 +1421,18 @@
     });
     document.getElementById("detect-location-btn")?.addEventListener("click", () => detectLocation());
     document.getElementById("dismiss-location-btn")?.addEventListener("click", () => { state.showLocationBanner = false; saveLocationChoice("dismissed"); renderDirectory(); });
-    document.getElementById("country-filter").addEventListener("change", async (e) => { state.country = e.target.value; state.city = "الكل"; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
-    document.getElementById("city-filter").addEventListener("change", async (e) => { state.city = e.target.value; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
+    document.getElementById("country-filter").addEventListener("change", async (e) => { state.country = e.target.value; state.city = "الكل"; state.area = ""; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
+    document.getElementById("city-filter").addEventListener("change", async (e) => { state.city = e.target.value; state.area = ""; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
     document.getElementById("sort-select").addEventListener("change", async (e) => { state.sort = e.target.value; await loadPhotographers(); renderDirectory(); });
     document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", async () => { state.category = b.dataset.cat; await loadPhotographers(); renderDirectory(); }));
-    document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.country = "all"; state.city = "الكل"; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
+    document.getElementById("area-filter")?.addEventListener("change", async (e) => { state.area = e.target.value; await loadPhotographers(); renderDirectory(); });
+    document.getElementById("min-rating-filter")?.addEventListener("change", async (e) => { state.minRating = e.target.value; await loadPhotographers(); renderDirectory(); });
+    document.getElementById("verified-only-filter")?.addEventListener("change", async (e) => { state.verifiedOnly = e.target.checked; await loadPhotographers(); renderDirectory(); });
+    for (const [id, key] of [["min-price-filter", "minPrice"], ["max-price-filter", "maxPrice"]]) {
+      document.getElementById(id)?.addEventListener("change", async (e) => { state[key] = e.target.value; await loadPhotographers(); renderDirectory(); });
+    }
+    document.getElementById("save-alert-btn")?.addEventListener("click", saveCurrentAlert);
+    document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.country = "all"; state.city = "الكل"; state.area = ""; state.minPrice = ""; state.maxPrice = ""; state.verifiedOnly = false; state.minRating = ""; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
     bindCardActions();
   }
 
@@ -1367,7 +1572,7 @@
               <a href="tel:+${esc(p.phone_raw)}" class="btn btn-primary">${ICONS.phone}<span>اتصال</span></a>
               <a href="https://wa.me/${esc(p.phone_raw)}?text=${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp">${ICONS.whatsapp}<span>واتساب</span></a>
             </div>`}
-            ${p.is_showcase ? "" : `<button type="button" class="btn btn-accent" data-book-now style="width:100%; margin-top:12px;">احجز الآن</button><p style="font-size:0.8rem; color:var(--text-muted); text-align:center; margin:8px 0 0;">الحجز مفتوح للجميع — حتى من غير حساب</p>`}
+            ${p.is_showcase ? "" : `<button type="button" class="btn btn-outline" data-chat-profile="${esc(p.id)}" style="width:100%; margin-top:12px;">مراسلة المصور</button><button type="button" class="btn btn-accent" data-book-now style="width:100%; margin-top:8px;">احجز الآن</button><p style="font-size:0.8rem; color:var(--text-muted); text-align:center; margin:8px 0 0;">الحجز مفتوح للجميع — حتى من غير حساب</p>`}
             <div class="quick-facts">
               <div class="fact-cell"><strong>${fmtPriceHtml(p.min_price_egp)}</strong><span>يبدأ السعر</span></div>
               <div class="fact-cell"><strong class="ltr-num">+${p.shoots_completed}</strong><span>جلسة منفّذة</span></div>
@@ -1628,7 +1833,20 @@
     const p = d.photographer;
     const pendingCount = (d.bookings || []).filter((b) => b.status === "pending").length;
 
-    const profilePane = `
+    const managePane = `
+      <div class="panel-card" style="margin-bottom:14px;">
+        <h2 class="panel-title">إدارة نشر بروفايلك</h2>
+        <p style="margin:0 0 12px;">${p.is_published === false
+          ? "بروفايلك موقوف مؤقتًا ومش ظاهر للعملاء دلوقتي. إعادة النشر هترجعه يظهر على طول."
+          : "بروفايلك منشور وظاهر للعملاء. تقدر توقفه مؤقتًا أو تعيد نشره عشان يطلع فوق في ترتيب «الأحدث»."}</p>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button type="button" class="btn btn-accent btn-sm" id="republish-profile-btn">إعادة نشر بروفايلي</button>
+          ${p.is_published === false
+            ? `<button type="button" class="btn btn-outline btn-sm" id="toggle-profile-visibility-btn">إظهار البروفايل</button>`
+            : `<button type="button" class="btn btn-danger btn-sm" id="toggle-profile-visibility-btn">إيقاف مؤقت (إخفاء)</button>`}
+        </div>
+      </div>`;
+    const profilePane = managePane + `
       <form id="dash-profile-form" class="panel-card">
         <h2 class="panel-title">بيانات البروفايل الأساسية</h2>
         <div class="form-grid">
@@ -1667,7 +1885,13 @@
             <h3 style="margin:0;">${esc(pk.name)}</h3>
             <div class="price-amount">${fmtPriceHtml(pk.price_egp)} <small>· ${esc(pk.duration)}</small></div>
             <ul class="price-features">${(pk.features || []).map((f) => `<li>${ICONS.check}<span>${esc(f)}</span></li>`).join("")}</ul>
-            <button type="button" class="btn btn-danger btn-sm" data-del-pkg="${pk.id}">حذف الباقة</button>
+            ${pk.is_active === false ? `<span class="status-pill status-pending">مخفية عن العملاء</span>` : ""}
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" data-edit-pkg="${pk.id}">تعديل</button>
+              <button type="button" class="btn btn-outline btn-sm" data-duplicate-pkg="${pk.id}">تكرار</button>
+              <button type="button" class="btn btn-outline btn-sm" data-toggle-pkg="${pk.id}" data-pkg-active="${pk.is_active === false ? "0" : "1"}">${pk.is_active === false ? "إظهار" : "إخفاء"}</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-pkg="${pk.id}">حذف الباقة</button>
+            </div>
           </article>
         `).join("")}
       </div>
@@ -1870,8 +2094,9 @@
       e.preventDefault();
       try {
         const features = document.getElementById("np-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
-        const res = await api("/api/me/packages", {
-          method: "POST",
+        const editingId = state.editingPackageId;
+        const res = await api(editingId ? `/api/me/packages/${editingId}` : "/api/me/packages", {
+          method: editingId ? "PUT" : "POST",
           body: {
             name: document.getElementById("np-name").value.trim(),
             price_egp: Number(document.getElementById("np-price").value) || 1000,
@@ -1881,13 +2106,66 @@
           }
         });
         state.dashData.photographer = res.photographer;
+        state.editingPackageId = null;
         await loadPhotographers();
-        toast("تم إضافة الباقة بنجاح!");
+        toast(editingId ? "تم تعديل الباقة بنجاح!" : "تم إضافة الباقة بنجاح!");
         renderDashboard();
       } catch (err) { toast(err.message); }
     });
 
+    document.getElementById("republish-profile-btn")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/me/photographer/republish", { method: "POST" });
+        state.dashData.photographer = res.photographer;
+        await loadPhotographers();
+        toast("تمت إعادة نشر بروفايلك!");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    });
+    document.getElementById("toggle-profile-visibility-btn")?.addEventListener("click", async () => {
+      const show = state.dashData.photographer.is_published === false;
+      if (!show && !window.confirm("توقف بروفايلك مؤقتًا؟ مش هيظهر للعملاء لحد ما تعيد نشره.")) return;
+      try {
+        const res = await api("/api/me/photographer/visibility", { method: "PUT", body: { is_published: show } });
+        state.dashData.photographer = res.photographer;
+        await loadPhotographers();
+        toast(show ? "بروفايلك بقى ظاهر للعملاء" : "تم إيقاف بروفايلك مؤقتًا");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    });
+    document.querySelectorAll("[data-edit-pkg]").forEach((b) => b.addEventListener("click", () => {
+      const pk = (state.dashData.photographer.packages || []).find((x) => x.id === Number(b.dataset.editPkg));
+      if (!pk) return;
+      state.editingPackageId = pk.id;
+      document.getElementById("np-name").value = pk.name;
+      document.getElementById("np-price").value = pk.price_egp;
+      document.getElementById("np-dur").value = pk.duration;
+      document.getElementById("np-feat").checked = !!pk.featured;
+      document.getElementById("np-features").value = (pk.features || []).join("\n");
+      document.querySelector("#dash-add-pkg-form button[type=submit]").textContent = "حفظ تعديل الباقة";
+      document.getElementById("np-name").focus();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }));
+    document.querySelectorAll("[data-duplicate-pkg]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        const res = await api(`/api/me/packages/${b.dataset.duplicatePkg}/duplicate`, { method: "POST" });
+        state.dashData.photographer = res.photographer;
+        toast("اتعملت نسخة من الباقة، عدّلها زي ما تحب");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-toggle-pkg]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        const show = b.dataset.pkgActive !== "1";
+        const res = await api(`/api/me/packages/${b.dataset.togglePkg}/visibility`, { method: "PUT", body: { is_published: show } });
+        state.dashData.photographer = res.photographer;
+        await loadPhotographers();
+        toast(show ? "الباقة بقت ظاهرة للعملاء" : "تم إخفاء الباقة عن العملاء");
+        renderDashboard();
+      } catch (err) { toast(err.message); }
+    }));
     document.querySelectorAll("[data-del-pkg]").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm("تحذف الباقة دي نهائيًا؟")) return;
       try {
         const res = await api(`/api/me/packages/${b.dataset.delPkg}`, { method: "DELETE" });
         state.dashData.photographer = res.photographer;
@@ -2417,6 +2695,10 @@
         catch { toast(url); }
       }
     }));
+    document.querySelectorAll("[data-chat-profile]").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startChatWith(btn.dataset.chatProfile);
+    }));
     document.querySelectorAll("[data-copy-phone]").forEach((btn) => btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const phone = btn.dataset.copyPhone;
@@ -2692,6 +2974,13 @@
     });
     document.getElementById("drawer-download-btn").addEventListener("click", () => setDrawer(false));
     document.getElementById("drawer-support-btn")?.addEventListener("click", () => { setDrawer(false); openSupport(); });
+    document.getElementById("drawer-chat-btn")?.addEventListener("click", () => { setDrawer(false); openChatList(); });
+    document.getElementById("drawer-alerts-btn")?.addEventListener("click", () => { setDrawer(false); openAlerts(); });
+    document.getElementById("chat-send-btn")?.addEventListener("click", sendChat);
+    document.getElementById("chat-input")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+    });
+    document.getElementById("chat-back-btn")?.addEventListener("click", openChatList);
     document.getElementById("floating-support-btn")?.addEventListener("click", openSupport);
     document.getElementById("support-send-btn")?.addEventListener("click", sendSupport);
     document.getElementById("support-input")?.addEventListener("keydown", (e) => {

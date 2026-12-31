@@ -487,3 +487,12 @@ html.session-restoring #boot-overlay {
 @media (max-width: 860px) { .admin-support-layout { grid-template-columns: 1fr; } }
 .support-conv-item { width: 100%; text-align: start; cursor: pointer; }
 .support-conv-item.active { outline: 2px solid #b87c32; }
+
+/* Dubizzle-style extras: chat list, saved alerts, advanced filters */
+.chat-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 56dvh; padding: 4px; }
+.chat-list-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: start; padding: 12px; border: 1px solid rgba(184,124,50,.35); border-radius: 14px; background: transparent; color: inherit; font: inherit; cursor: pointer; box-sizing: border-box; }
+.chat-list-item:hover { background: rgba(184,124,50,.12); }
+.chat-list-item small { display: block; opacity: .75; margin-top: 2px; }
+.filters-advanced { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.filters-advanced .input, .filters-advanced .select { flex: 1 1 130px; min-width: 0; }
+.filters-advanced label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem; }
