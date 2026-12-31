@@ -1,0 +1,74 @@
+name: Temporary release v1.0.25
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-1.0.25-temp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-1.0.25-temp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build 1.0.25 from 9b8801c and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app 1.0.25 fix commit
+        uses: actions/checkout@v4
+        with:
+          ref: 9b8801c
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Verify app version
+        working-directory: mobile-flutter
+        run: grep -E "^version:" pubspec.yaml
+      - name: Get dependencies
+        working-directory: mobile-flutter
+        run: flutter pub get
+      - name: Analyze
+        working-directory: mobile-flutter
+        run: flutter analyze --no-fatal-infos
+      - name: Build release APK
+        working-directory: mobile-flutter
+        run: flutter build apk --release
+      - name: Prepare APK asset
+        run: |
+          cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+      - name: Create GitHub Release v1.0.25 as Latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## تطبيق كادر 1.0.25
+
+          ### الجديد في هذا الإصدار
+          - تحديد الموقع التلقائي: التطبيق بيحدد موقعك تلقائيًا على الجهاز نفسه وبيختار أقرب دولة ومدينة ليك، عشان تلاقي المصورين القريبين منك من غير ما تختار الدولة والمدينة يدويًا.
+
+          ### التحميل
+          حمّل ملف `kadr-app-release.apk` من قسم Assets أسفل هذا الإصدار، ثم ثبّته على هاتف أندرويد. قد تحتاج إلى السماح بالتثبيت من مصادر غير معروفة عند التثبيت لأول مرة.
+
+          كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
+          EOF
+          TARGET_SHA="$(gh api "repos/${{ github.repository }}/commits/9b8801c" --jq .sha)"
+          echo "Target commit: $TARGET_SHA"
+          if gh release view v1.0.25 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.0.25 kadr-app-release.apk --repo "${{ github.repository }}" --clobber
+            gh release edit v1.0.25 --repo "${{ github.repository }}" --title "Kadr App 1.0.25 — تحديد الموقع التلقائي" --notes-file release-notes.md --latest
+          else
+            gh release create v1.0.25 kadr-app-release.apk --repo "${{ github.repository }}" --target "$TARGET_SHA" --title "Kadr App 1.0.25 — تحديد الموقع التلقائي" --notes-file release-notes.md --latest
+          fi
+          gh release view v1.0.25 --repo "${{ github.repository }}"
