@@ -1308,8 +1308,8 @@ class _HomeShellState extends State<HomeShell> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    // Profile photo immediately before the name.
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
                                         PhotographerAvatar(
                                           api: widget.api,

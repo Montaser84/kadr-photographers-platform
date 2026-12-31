@@ -1045,7 +1045,7 @@
     const items = state.chatData?.conversations || [];
     box.innerHTML = items.length ? items.map((c) => `
       <button type="button" class="chat-list-item" data-open-chat="${c.id}">
-        <span style="display:inline-flex; align-items:center; gap:10px;">${avatarHtml(c.other_name, c.photographer_avatar)}<span><strong>${esc(c.other_name)}</strong><small>${esc(c.last_body || "ابدأ المحادثة")}</small></span></span>
+        <span class="ph-name-row">${avatarHtml(c.other_name, c.photographer_avatar)}<span><strong>${esc(c.other_name)}</strong><small>${esc(c.last_body || "ابدأ المحادثة")}</small></span></span>
         ${c.unread ? `<span class="support-unread-badge">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}
       </button>`).join("")
       : `<div class="empty-state"><p>لسه مفيش محادثات. افتح بروفايل أي مصور ودوس «مراسلة».</p></div>`;
@@ -1317,8 +1317,9 @@
     }
   }
 
-  // Small round profile photo beside the photographer's name; falls
-  // back to the first letter of the name when no photo is set.
+  // Small round profile photo immediately BEFORE the photographer's
+  // name (first in reading order, e.g. right before «مريم حسام»);
+  // falls back to the first letter of the name when no photo is set.
   function avatarHtml(name, url, cls = "") {
     const initial = esc((name || "؟").trim().charAt(0) || "؟");
     return url
@@ -1343,10 +1344,12 @@
         </div>
         <div class="card-body">
           <div class="card-head">
-            ${avatarHtml(p.name, p.avatar_url)}
-            <div style="flex:1; min-width:0;">
-              <h2 class="card-name" data-open-profile="${esc(p.id)}">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h2>
-              <div class="card-location">${ICONS.pin}<span>${esc(locationLabel(p))}</span></div>
+            <div class="ph-name-row">
+              ${avatarHtml(p.name, p.avatar_url)}
+              <div style="flex:1; min-width:0;">
+                <h2 class="card-name" data-open-profile="${esc(p.id)}">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h2>
+                <div class="card-location">${ICONS.pin}<span>${esc(locationLabel(p))}</span></div>
+              </div>
             </div>
             <div class="rating-pill">${ICONS.star}<span class="ltr-num">${Number(p.rating).toFixed(1)}</span><span class="rating-count">(${p.review_count})</span></div>
           </div>
@@ -1590,7 +1593,7 @@
             <div class="profile-cover"><img src="${esc(p.cover)}" alt="${esc(p.name)}" /></div>
             <div class="profile-info">
               <div class="profile-title-row">
-                <span style="display:inline-flex; align-items:center; gap:12px;">${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}<h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h1></span>
+                <span class="ph-name-row" style="gap:12px;">${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}<h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""}</h1></span>
                 <span class="profile-specialty">${p.is_featured ? "⭐ مصور مميز · " : ""}${esc(specialtiesLabel(p))}${p.is_showcase ? " · بروفايل عرض مبدئي مؤقت" : ""}</span>
               </div>
               <div class="profile-meta-list">

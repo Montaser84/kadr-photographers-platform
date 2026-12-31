@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=17"' in index
-    assert 'src="./app.js?v=17"' in index
+    assert 'href="./style.css?v=18"' in index
+    assert 'src="./app.js?v=18"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v17"' in sw
-    assert '"./style.css?v=17"' in sw
-    assert '"./app.js?v=17"' in sw
+    assert 'CACHE_NAME = "kadr-v18"' in sw
+    assert '"./style.css?v=18"' in sw
+    assert '"./app.js?v=18"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2154,14 +2154,26 @@ def test_photographer_avatar_beside_name_card_profile_and_chat():
     app_js = (root / "app.js").read_text(encoding="utf-8")
     assert "function avatarHtml" in app_js and "ph-avatar" in app_js
     assert "avatarHtml(p.name, p.avatar_url)" in app_js
+    # The photo sits immediately BEFORE the name (first in reading
+    # order), grouped with it: card, profile header and chat list.
+    assert app_js.index('class="ph-name-row"') < app_js.index('class="card-name"')
+    card = app_js[app_js.index("function renderCard"):app_js.index("function renderDirectory")]
+    assert card.index("avatarHtml(p.name, p.avatar_url)") < card.index('class="card-name"')
+    assert 'class="ph-name-row" style="gap:12px;"' in app_js
+    assert 'class="ph-name-row">${avatarHtml(c.other_name' in app_js
     assert "ph-avatar-lg" in app_js
     assert "c.photographer_avatar" in app_js
     assert 'id="dp-avatar-file"' in app_js and "dp-avatar-remove" in app_js
     assert "صورة البروفايل" in app_js
     css = (root / "style.css").read_text(encoding="utf-8")
     assert ".ph-avatar" in css and "border-radius: 50%" in css
+    assert ".ph-name-row" in css
     dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "class PhotographerAvatar" in dart and "CircleAvatar" in dart
+    # App card: avatar is the first item in the row, before the name.
+    assert "Profile photo immediately before the name" in dart
+    card_dart = dart[dart.index("Profile photo immediately before the name"):]
+    assert card_dart.index("PhotographerAvatar(") < card_dart.index("p['name'].toString(),\n                                                  style:")
     assert "p['avatar_url']" in dart and "_data['avatar_url']" in dart
     assert "c['photographer_avatar']" in dart
     assert "_changeAvatar" in dart and "_removeAvatar" in dart
