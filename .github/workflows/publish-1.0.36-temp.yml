@@ -1,0 +1,109 @@
+name: Publish Kadr 1.0.36 release (temporary)
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-1.0.36-temp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: publish-kadr-1.0.36-temp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET_SHA: 8e555918d6c5e1b0c4fce495c9a9bbc80df6d4f6
+      BUILD_RUN_ID: "52962140399"
+      TAG: v1.0.36
+    steps:
+      - name: Wait for Build Kadr APK, publish release, remove this workflow
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          reruns=0
+          while true; do
+            IFS=$'\t' read -r status conclusion head_sha < <(gh run view "$BUILD_RUN_ID" --json status,conclusion,headSha --jq '[.status, (.conclusion // "-"), .headSha] | @tsv')
+            elapsed=$(( $(date +%s) - start ))
+            echo "build run=$BUILD_RUN_ID status=$status conclusion=$conclusion head=$head_sha elapsed=${elapsed}s reruns=$reruns"
+            if [ "$head_sha" != "$TARGET_SHA" ]; then
+              echo "Unexpected build head SHA: $head_sha"
+              exit 1
+            fi
+            if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
+              break
+            fi
+            if [ "$elapsed" -gt 6000 ]; then
+              echo "Timed out waiting for Build Kadr APK success"
+              exit 1
+            fi
+            if [ "$status" = "completed" ]; then
+              others=$(gh run list --limit 60 --json workflowName,status --jq '[.[] | select(.status != "completed") | select(.workflowName | test("1\\.0\\.(2[8-9]|3[0-5])"))] | length')
+              builds=$(gh run list --workflow build-apk.yml --limit 30 --json databaseId,status --jq "[.[] | select(.status != \"completed\") | select(.databaseId != $BUILD_RUN_ID)] | length")
+              echo "other publish runs active=$others other build runs active=$builds"
+              if { [ "$others" -eq 0 ] && [ "$builds" -eq 0 ]; } || [ "$elapsed" -gt 1500 ]; then
+                reruns=$((reruns + 1))
+                if [ "$reruns" -gt 25 ]; then
+                  echo "Too many build reruns"
+                  exit 1
+                fi
+                sleep $((RANDOM % 20 + 5))
+                echo "Re-running Build Kadr APK run $BUILD_RUN_ID on the same commit (attempt $reruns)"
+                gh run rerun "$BUILD_RUN_ID" || true
+                sleep 30
+              else
+                echo "Waiting for earlier release workflows to finish before re-running this build"
+                sleep 30
+              fi
+            else
+              sleep 30
+            fi
+          done
+          echo "Build Kadr APK succeeded for $TARGET_SHA"
+          rm -rf artifact
+          gh run download "$BUILD_RUN_ID" -n kadr-app-release-apk -D artifact
+          test -f artifact/kadr-app-release.apk
+          ls -lh artifact/kadr-app-release.apk
+          stat -c 'APK size bytes: %s' artifact/kadr-app-release.apk
+          sha256sum artifact/kadr-app-release.apk
+          printf '%s\n' \
+            '## تطبيق كادر 1.0.36' \
+            '' \
+            'إصدار جديد من تطبيق كادر يركز على التواصل والاكتشاف وإدارة الحساب:' \
+            '' \
+            '- شات مباشر للتواصل بين العملاء والمصورين داخل التطبيق.' \
+            '- تنبيهات لعمليات البحث المحفوظة لمتابعة النتائج الجديدة أولا بأول.' \
+            '- فلاتر بحث محسنة تشمل فلاتر الأسعار للوصول إلى المصور المناسب بسرعة.' \
+            '- إدارة البروفايل مع إكمال بيانات الملف الشخصي وإدارة الإعلانات والقوائم الخاصة بالمصور.' \
+            '- تحسينات عامة على تجربة الاستخدام والاستقرار.' \
+            '' \
+            'حمّل ملف kadr-app-release.apk المرفق لتثبيت التطبيق على أندرويد.' \
+            > notes.md
+          cat notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title 'Kadr 1.0.36 — تطبيق كادر' --notes-file notes.md --target "$TARGET_SHA" --latest
+            gh release upload "$TAG" artifact/kadr-app-release.apk --clobber
+          else
+            gh release create "$TAG" artifact/kadr-app-release.apk --target "$TARGET_SHA" --title 'Kadr 1.0.36 — تطبيق كادر' --notes-file notes.md --latest
+          fi
+          for i in $(seq 1 20); do
+            latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name || echo none)
+            echo "latest check $i: $latest"
+            if [ "$latest" != "$TAG" ]; then
+              gh release edit "$TAG" --latest
+            fi
+            sleep 15
+          done
+          gh release view "$TAG" --json tagName,name,targetCommitish,url,assets
+          gh api "repos/$GH_REPO/releases/latest" --jq '{tag_name, target_commitish, html_url, assets: [.assets[] | {name, size, browser_download_url, digest}]}'
+          file_sha=$(gh api "repos/$GH_REPO/contents/.github/workflows/publish-1.0.36-temp.yml?ref=main" --jq .sha)
+          gh api -X DELETE "repos/$GH_REPO/contents/.github/workflows/publish-1.0.36-temp.yml" -f message='Remove temporary Kadr 1.0.36 release workflow' -f sha="$file_sha" -f branch=main --jq .commit.sha
+          echo "Published $TAG and removed the temporary workflow"
