@@ -1660,6 +1660,8 @@ class SupportChatScreen extends StatefulWidget {
 class _SupportChatScreenState extends State<SupportChatScreen> {
   final _input = TextEditingController();
   final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _email = TextEditingController();
   List<dynamic> _messages = [];
   bool _hasConversation = false;
   bool _loading = true;
@@ -1677,6 +1679,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     _poll?.cancel();
     _input.dispose();
     _name.dispose();
+    _phone.dispose();
+    _email.dispose();
     super.dispose();
   }
 
@@ -1688,6 +1692,13 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         setState(() {
           _messages = (res['messages'] as List<dynamic>?) ?? [];
           _hasConversation = res['conversation'] != null;
+          final conv = res['conversation'] as Map?;
+          if (_phone.text.isEmpty && (conv?['contact_phone'] ?? '').toString().isNotEmpty) {
+            _phone.text = conv!['contact_phone'].toString();
+          }
+          if (_email.text.isEmpty && (conv?['contact_email'] ?? '').toString().isNotEmpty) {
+            _email.text = conv!['contact_email'].toString();
+          }
           _loading = false;
         });
       }
@@ -1699,12 +1710,20 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   Future<void> _send() async {
     final body = _input.text.trim();
     if (body.isEmpty) return;
+    if (widget.currentUser == null && _phone.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اكتب رقم موبايلك عشان نقدر نتواصل معاك')),
+      );
+      return;
+    }
     try {
       final guestId = await LocalConfigStore.supportGuestId();
       final res = await widget.api.request('/api/support/messages', method: 'POST', body: {
         'body': body,
         'guest_id': guestId,
         'name': _name.text.trim(),
+        'phone': _phone.text.trim(),
+        'email': _email.text.trim(),
         'website': '',
       });
       _input.clear();
@@ -1753,6 +1772,31 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                 decoration: const InputDecoration(labelText: 'اسمك (اختياري)', border: OutlineInputBorder()),
               ),
             ),
+          // Guests must leave a mobile number (mandatory) and may add
+          // a personal email; signed-in users send their account
+          // email automatically.
+          if (widget.currentUser == null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                controller: _phone,
+                maxLength: 30,
+                keyboardType: TextInputType.phone,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'رقم الموبايل (إجباري)', border: OutlineInputBorder()),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                controller: _email,
+                maxLength: 160,
+                keyboardType: TextInputType.emailAddress,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'الإيميل الشخصي', border: OutlineInputBorder()),
+              ),
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -1792,6 +1836,7 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
   final _input = TextEditingController();
   List<dynamic> _messages = [];
   String _status = 'open';
+  String _contact = '';
   bool _loading = true;
 
   @override
@@ -1813,6 +1858,11 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
         setState(() {
           _messages = (res['messages'] as List<dynamic>?) ?? [];
           _status = (res['conversation'] as Map?)?['status']?.toString() ?? 'open';
+          final conv = res['conversation'] as Map?;
+          _contact = [conv?['contact_phone'], conv?['contact_email']]
+              .map((v) => (v ?? '').toString())
+              .where((v) => v.isNotEmpty)
+              .join(' · ');
           _loading = false;
         });
       }
@@ -1869,6 +1919,14 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
       ),
       body: Column(
         children: [
+          if (_contact.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('بيانات التواصل: $_contact', textDirection: TextDirection.ltr),
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -2844,7 +2902,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 return Card(
                   child: ListTile(
                     title: Text('${c['display_name'] ?? 'زائر'}'),
-                    subtitle: Text('${c['is_guest'] == true ? 'زائر' : 'حساب مسجل'} · ${c['status'] == 'closed' ? 'مغلقة' : 'مفتوحة'}\n${c['last_body'] ?? ''}'),
+                    subtitle: Text('${c['is_guest'] == true ? 'زائر' : 'حساب مسجل'} · ${c['status'] == 'closed' ? 'مغلقة' : 'مفتوحة'}${[c['contact_phone'], c['contact_email']].map((v) => (v ?? '').toString()).where((v) => v.isNotEmpty).isEmpty ? '' : '\n${[c['contact_phone'], c['contact_email']].map((v) => (v ?? '').toString()).where((v) => v.isNotEmpty).join(' · ')}'}\n${c['last_body'] ?? ''}'),
                     isThreeLine: true,
                     trailing: unread > 0
                         ? CircleAvatar(radius: 12, backgroundColor: Colors.red, child: Text('$unread', style: const TextStyle(color: Colors.white, fontSize: 12)))

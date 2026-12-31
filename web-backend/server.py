@@ -767,6 +767,8 @@ def init_db():
                 user_id INTEGER REFERENCES users(id),
                 guest_key_hash TEXT,
                 display_name TEXT NOT NULL DEFAULT '',
+                contact_email TEXT NOT NULL DEFAULT '',
+                contact_phone TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'open',
                 unread_admin INTEGER NOT NULL DEFAULT 0,
                 unread_user INTEGER NOT NULL DEFAULT 0,
@@ -876,6 +878,14 @@ def init_db():
             )
             conn.execute("DROP TABLE bookings_old_archive_migration")
             conn.execute("PRAGMA foreign_keys = ON")
+
+        # Migration: support-chat contact details (account email for
+        # signed-in users; mandatory mobile + personal email for guests).
+        support_cols = [r[1] for r in conn.execute("PRAGMA table_info(support_conversations)").fetchall()]
+        if "contact_email" not in support_cols:
+            conn.execute("ALTER TABLE support_conversations ADD COLUMN contact_email TEXT NOT NULL DEFAULT ''")
+        if "contact_phone" not in support_cols:
+            conn.execute("ALTER TABLE support_conversations ADD COLUMN contact_phone TEXT NOT NULL DEFAULT ''")
 
         # Default platform settings
         defaults = {
@@ -1517,6 +1527,8 @@ class SupportMessageReq(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
     guest_id: str = ""
     name: str = Field(default="", max_length=80)
+    phone: str = Field(default="", max_length=30)
+    email: str = Field(default="", max_length=160)
     website: str = ""  # honeypot: real clients always leave it empty
 
 
@@ -2433,12 +2445,36 @@ def support_find_conversation(conn, user, guest_id: str):
     ).fetchone()
 
 
+SUPPORT_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+
+
+def support_contact(req, user):
+    """Contact details stored with the thread for the admin team.
+
+    Signed-in users: the account email (and account phone) go with the
+    message automatically, whatever the client sends. Guests must give
+    a mobile number (mandatory) and may add a personal email.
+    """
+    if user:
+        return (user.get("email") or "").strip().lower(), (user.get("phone") or "").strip()
+    phone_raw = (req.phone or "").strip()
+    if not phone_raw:
+        raise HTTPException(status_code=400, detail="اكتب رقم موبايلك عشان نقدر نتواصل معاك")
+    phone, _intl = normalize_phone(phone_raw)
+    email = (req.email or "").strip().lower()
+    if email and not SUPPORT_EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="الإيميل الشخصي غير صحيح، راجعه وحاول تاني")
+    return email, phone
+
+
 def support_serialize(conn, conv, include_messages=True):
     if conv is None:
         return {"conversation": None, "messages": [], "unread": 0}
     data = {
         "id": conv["id"],
         "display_name": conv["display_name"],
+        "contact_email": conv["contact_email"] if "contact_email" in conv.keys() else "",
+        "contact_phone": conv["contact_phone"] if "contact_phone" in conv.keys() else "",
         "status": conv["status"],
         "is_guest": conv["user_id"] is None,
         "unread_admin": conv["unread_admin"],
@@ -2494,6 +2530,7 @@ def support_send_message(
     if (req.website or "").strip():
         raise HTTPException(status_code=400, detail="تعذر إرسال الرسالة")
     body = support_clean_body(req.body)
+    contact_email, contact_phone = support_contact(req, user)
     guest_id = (req.guest_id or "").strip()
     if not user and not SUPPORT_GUEST_RE.match(guest_id):
         raise HTTPException(status_code=400, detail="تعذر بدء المحادثة، حدّث الصفحة وحاول تاني")
@@ -2505,17 +2542,27 @@ def support_send_message(
             name = (user["name"] if user else (req.name or "").strip())[:80] or "زائر"
             cur = conn.execute(
                 "INSERT INTO support_conversations "
-                "(user_id, guest_key_hash, display_name, created_at, updated_at, last_message_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "(user_id, guest_key_hash, display_name, contact_email, contact_phone, "
+                "created_at, updated_at, last_message_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     user["id"] if user else None,
                     None if user else support_guest_hash(guest_id),
-                    name, stamp, stamp, stamp,
+                    name, contact_email, contact_phone, stamp, stamp, stamp,
                 ),
             )
             conv_id = cur.lastrowid
         else:
             conv_id = conv["id"]
+            # Keep the contact details current with every message; a
+            # guest thread created before this rule gets its mandatory
+            # mobile on the next message.
+            conn.execute(
+                "UPDATE support_conversations SET contact_email = ?, contact_phone = ? WHERE id = ?",
+                (contact_email or (conv["contact_email"] if "contact_email" in conv.keys() else ""),
+                 contact_phone or (conv["contact_phone"] if "contact_phone" in conv.keys() else ""),
+                 conv_id),
+            )
             if conv["status"] == "closed":
                 conn.execute(
                     "UPDATE support_conversations SET status = 'open' WHERE id = ?", (conv_id,)
@@ -2555,6 +2602,8 @@ def admin_support_conversations(user: dict[str, Any] = Depends(require_permissio
         rows = conn.execute(
             """
             SELECT c.*, u.role AS account_role,
+                   COALESCE(NULLIF(c.contact_email, ''), u.email, '') AS shown_email,
+                   COALESCE(NULLIF(c.contact_phone, ''), u.phone, '') AS shown_phone,
                    (SELECT body FROM support_messages m WHERE m.conversation_id = c.id
                     ORDER BY m.id DESC LIMIT 1) AS last_body
             FROM support_conversations c
@@ -2568,6 +2617,8 @@ def admin_support_conversations(user: dict[str, Any] = Depends(require_permissio
             conversations.append({
                 "id": r["id"],
                 "display_name": r["display_name"],
+                "contact_email": r["shown_email"],
+                "contact_phone": r["shown_phone"],
                 "is_guest": r["user_id"] is None,
                 "account_role": r["account_role"],
                 "status": r["status"],
@@ -2596,7 +2647,10 @@ def admin_support_conversation(
             "UPDATE support_conversations SET unread_admin = 0 WHERE id = ?", (conversation_id,)
         )
         conv = conn.execute(
-            "SELECT * FROM support_conversations WHERE id = ?", (conversation_id,)
+            "SELECT c.*, COALESCE(NULLIF(c.contact_email, ''), u.email, '') AS contact_email, "
+            "COALESCE(NULLIF(c.contact_phone, ''), u.phone, '') AS contact_phone "
+            "FROM support_conversations c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ?",
+            (conversation_id,),
         ).fetchone()
         return support_serialize(conn, conv)
 

@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=7" />
+  <link rel="stylesheet" href="./style.css?v=8" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -171,6 +171,8 @@
       <p class="support-note">ابعت رسالتك وفريق كادر هيرد عليك هنا. المحادثة خاصة بيك وبفريق الإدارة بس.</p>
       <div class="support-messages" id="support-messages"></div>
       <input type="text" id="support-name" class="input" placeholder="اسمك (اختياري)" maxlength="80" hidden>
+      <input type="tel" id="support-phone" class="input" placeholder="رقم الموبايل (إجباري)" maxlength="30" autocomplete="tel" dir="ltr" hidden>
+      <input type="email" id="support-email" class="input" placeholder="الإيميل الشخصي" maxlength="160" autocomplete="email" dir="ltr" hidden>
       <input type="text" id="support-website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
       <div class="support-compose">
         <textarea id="support-input" rows="2" maxlength="1000" placeholder="اكتب رسالتك هنا..."></textarea>
@@ -403,6 +405,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>

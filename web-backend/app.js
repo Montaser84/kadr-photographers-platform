@@ -863,6 +863,16 @@
     box.scrollTop = box.scrollHeight;
     const nameInput = document.getElementById("support-name");
     if (nameInput) nameInput.hidden = !!state.user || !!state.supportData?.conversation;
+    // Guests must leave a mobile number (mandatory) and may add a
+    // personal email; signed-in users send their account email
+    // automatically, so no contact fields for them.
+    const conv = state.supportData?.conversation;
+    for (const [id, val] of [["support-phone", conv?.contact_phone], ["support-email", conv?.contact_email]]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.hidden = !!state.user;
+      if (val && !el.value) el.value = val;
+    }
   }
   async function loadSupport() {
     try {
@@ -886,6 +896,8 @@
     const input = document.getElementById("support-input");
     const body = input.value.trim();
     if (!body) { toast("اكتب رسالتك الأول"); return; }
+    const phone = document.getElementById("support-phone")?.value.trim() || "";
+    if (!state.user && !phone) { toast("اكتب رقم موبايلك عشان نقدر نتواصل معاك"); return; }
     try {
       state.supportData = await api("/api/support/messages", {
         method: "POST",
@@ -893,6 +905,8 @@
           body,
           guest_id: supportGuestId(),
           name: document.getElementById("support-name")?.value.trim() || "",
+          phone,
+          email: document.getElementById("support-email")?.value.trim() || "",
           website: document.getElementById("support-website")?.value || ""
         }
       });
@@ -2016,11 +2030,13 @@
                 ${c.unread_admin ? `<span class="support-unread-badge ltr-num">${c.unread_admin}</span>` : ""}
               </span>
               <span style="font-size:0.84rem; color:var(--text-secondary);">${c.is_guest ? "زائر" : esc(ACCOUNT_ROLE_LABELS[c.account_role] || c.account_role || "")} · ${c.status === "closed" ? "مغلقة" : "مفتوحة"}</span>
+              ${(c.contact_phone || c.contact_email) ? `<span style="font-size:0.84rem; color:var(--text-secondary);" dir="ltr">${esc([c.contact_phone, c.contact_email].filter(Boolean).join(" · "))}</span>` : ""}
               <span style="font-size:0.88rem;">${esc(c.last_body || "")}</span>
             </button>`).join("") || `<div class="empty-state"><p>لا توجد محادثات دعم بعد</p></div>`}
         </div>
         <div>
           ${supportThread?.conversation ? `
+            ${(supportThread.conversation.contact_phone || supportThread.conversation.contact_email) ? `<p style="margin:0 0 8px; font-size:0.88rem; color:var(--text-secondary);">بيانات التواصل: <span dir="ltr">${esc([supportThread.conversation.contact_phone, supportThread.conversation.contact_email].filter(Boolean).join(" · "))}</span></p>` : ""}
             <div class="support-messages" id="admin-support-messages">
               ${(supportThread.messages || []).map((m) => supportMsgHtml(m, "admin")).join("")}
             </div>

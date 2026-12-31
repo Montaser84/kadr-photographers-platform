@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=7"' in index
-    assert 'src="./app.js?v=7"' in index
+    assert 'href="./style.css?v=8"' in index
+    assert 'src="./app.js?v=8"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1042,9 +1042,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v7"' in sw
-    assert '"./style.css?v=7"' in sw
-    assert '"./app.js?v=7"' in sw
+    assert 'CACHE_NAME = "kadr-v8"' in sw
+    assert '"./style.css?v=8"' in sw
+    assert '"./app.js?v=8"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1613,12 +1613,20 @@ def test_support_chat_guest_user_admin_and_privacy():
     guest = "guest-support-test-1234567890"
     other_guest = "other-support-test-0987654321"
     # Guest sends; thread is private to that guest id.
+    # Guest without the mandatory mobile is rejected.
     res = client.post("/api/support/messages", json={
         "body": "عندي مشكلة في الحجز", "guest_id": guest, "name": "زائر تجريبي",
+    })
+    assert res.status_code == 400, res.text
+    res = client.post("/api/support/messages", json={
+        "body": "عندي مشكلة في الحجز", "guest_id": guest, "name": "زائر تجريبي",
+        "phone": "01001234567", "email": "guest@example.com",
     })
     assert res.status_code == 200, res.text
     conv_id = res.json()["conversation"]["id"]
     assert res.json()["messages"][-1]["body"] == "عندي مشكلة في الحجز"
+    assert res.json()["conversation"]["contact_phone"].replace(" ", "") == "01001234567"
+    assert res.json()["conversation"]["contact_email"] == "guest@example.com"
     mine = client.get(f"/api/support/conversation?guest_id={guest}").json()
     assert [m["body"] for m in mine["messages"]] == ["عندي مشكلة في الحجز"]
     other = client.get(f"/api/support/conversation?guest_id={other_guest}").json()
@@ -1635,6 +1643,7 @@ def test_support_chat_guest_user_admin_and_privacy():
     res = client.post("/api/support/messages", json={"body": "سؤال من عميل مسجل"}, headers=auth(token))
     assert res.status_code == 200, res.text
     assert res.json()["conversation"]["is_guest"] is False
+    assert res.json()["conversation"]["contact_email"] == "client@kadr.demo"
 
     # Admin list needs the support permission: guest 401, client 403.
     assert client.get("/api/admin/support/conversations").status_code == 401
@@ -1644,12 +1653,18 @@ def test_support_chat_guest_user_admin_and_privacy():
     assert listing.status_code == 200, listing.text
     assert listing.json()["unread_total"] >= 2
     assert any(c["id"] == conv_id and c["unread_admin"] == 1 for c in listing.json()["conversations"])
+    guest_row = next(c for c in listing.json()["conversations"] if c["id"] == conv_id)
+    assert guest_row["contact_phone"].replace(" ", "") == "01001234567"
+    assert guest_row["contact_email"] == "guest@example.com"
+    assert any(c["contact_email"] == "client@kadr.demo" for c in listing.json()["conversations"])
     overview = client.get("/api/admin/overview", headers=auth(admin)).json()
     assert overview["stats"]["support_unread"] >= 2
 
     # Opening marks read; reply reaches the guest and bumps unread_user.
     opened = client.get(f"/api/admin/support/conversations/{conv_id}", headers=auth(admin)).json()
     assert opened["conversation"]["unread_admin"] == 0
+    assert opened["conversation"]["contact_email"] == "guest@example.com"
+    assert opened["conversation"]["contact_phone"].replace(" ", "") == "01001234567"
     res = client.post(
         f"/api/admin/support/conversations/{conv_id}/reply",
         json={"body": "أهلاً بيك، المشكلة اتحلت"}, headers=auth(admin),
@@ -1680,14 +1695,14 @@ def test_support_chat_spam_protection():
     })
     assert res.status_code == 400
     # Invalid guest id -> rejected.
-    res = client.post("/api/support/messages", json={"body": "hi", "guest_id": "short"})
+    res = client.post("/api/support/messages", json={"body": "hi", "guest_id": "short", "phone": "01001234567"})
     assert res.status_code == 400
     # Duplicate within a minute, then rate limit at 5/minute.
-    assert client.post("/api/support/messages", json={"body": "نفس الرسالة", "guest_id": guest}).status_code == 200
-    assert client.post("/api/support/messages", json={"body": "نفس الرسالة", "guest_id": guest}).status_code == 400
+    assert client.post("/api/support/messages", json={"body": "نفس الرسالة", "guest_id": guest, "phone": "01001234567"}).status_code == 200
+    assert client.post("/api/support/messages", json={"body": "نفس الرسالة", "guest_id": guest, "phone": "01001234567"}).status_code == 400
     for i in range(4):
-        assert client.post("/api/support/messages", json={"body": f"رسالة {i}", "guest_id": guest}).status_code == 200
-    assert client.post("/api/support/messages", json={"body": "رسالة زيادة", "guest_id": guest}).status_code == 429
+        assert client.post("/api/support/messages", json={"body": f"رسالة {i}", "guest_id": guest, "phone": "01001234567"}).status_code == 200
+    assert client.post("/api/support/messages", json={"body": "رسالة زيادة", "guest_id": guest, "phone": "01001234567"}).status_code == 429
 
 
 def test_support_chat_surfaces_web_and_app():
@@ -1699,7 +1714,12 @@ def test_support_chat_surfaces_web_and_app():
     app_js = (root / "app.js").read_text(encoding="utf-8")
     assert 'data-atab="support"' in app_js and "شات الدعم" in app_js
     assert "/api/admin/support/conversations" in app_js and "/api/support/messages" in app_js
+    assert 'id="support-phone"' in index and 'id="support-email"' in index
+    assert "رقم الموبايل (إجباري)" in index and "الإيميل الشخصي" in index
+    assert "contact_phone" in app_js and "contact_email" in app_js
     dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "SupportChatScreen" in dart and "AdminSupportThreadScreen" in dart
     assert "statCard('support'" in dart and "شات الدعم" in dart
     assert "'/api/support/messages'" in dart
+    assert "رقم الموبايل (إجباري)" in dart and "الإيميل الشخصي" in dart
+    assert "contact_phone" in dart and "contact_email" in dart
