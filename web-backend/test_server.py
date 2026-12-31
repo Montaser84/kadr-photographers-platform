@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=22"' in index
-    assert 'src="./app.js?v=22"' in index
+    assert 'href="./style.css?v=23"' in index
+    assert 'src="./app.js?v=23"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v22"' in sw
-    assert '"./style.css?v=22"' in sw
-    assert '"./app.js?v=22"' in sw
+    assert 'CACHE_NAME = "kadr-v23"' in sw
+    assert '"./style.css?v=23"' in sw
+    assert '"./app.js?v=23"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2404,3 +2404,64 @@ def test_yellow_cooperative_badge_for_visitors_and_photographers():
     assert "other_cooperative" in app_js and "author_cooperative" in app_js
     assert "reg-referral-code" in index and "drawer-invite-btn" in index
     assert "CooperativeBadge" in dart and "_referralCode" in dart
+
+
+def test_welcome_support_message_and_email_tool_on_registration():
+    # New photographer: welcome lands in their support thread
+    # automatically, with the invite code and the yellow-badge promise,
+    # and shows as one unread reply (red dot) until opened.
+    res = client.post("/api/auth/register", json={
+        "name": "مصور ترحيب", "email": "welcome-support-photo@example.com",
+        "password": "secret123", "role": "photographer",
+        "phone": "01001112233", "country": "EG",
+        "national_id": "29801019876543", "specialties": ["portrait"],
+        "city": "القاهرة",
+    })
+    assert res.status_code == 200, res.text
+    token = res.json()["token"]
+    code = res.json()["user"]["referral_code"]
+    assert client.get("/api/support/unread", headers=auth(token)).json()["unread"] == 1
+    conv = client.get("/api/support/conversation", headers=auth(token)).json()
+    assert conv["conversation"]["contact_email"] == "welcome-support-photo@example.com"
+    assert len(conv["messages"]) == 1
+    body = conv["messages"][0]["body"]
+    assert conv["messages"][0]["sender_type"] == "admin"
+    assert "أهلًا بيك في كادر" in body and "مصور ترحيب" in body
+    assert code in body and f"?ref={code}" in body and "مصور متعاون" in body
+    # Opening the chat clears the red dot.
+    assert client.get("/api/support/unread", headers=auth(token)).json()["unread"] == 0
+
+    # New visitor gets the visitor wording.
+    res = client.post("/api/auth/register", json={
+        "name": "زائر ترحيب", "email": "welcome-support-client@example.com",
+        "password": "secret123", "role": "client", "phone": "01001112244",
+        "country": "EG",
+    })
+    assert res.status_code == 200, res.text
+    conv = client.get("/api/support/conversation",
+                      headers=auth(res.json()["token"])).json()
+    assert "زائر متعاون" in conv["messages"][0]["body"]
+
+    # Site tool for existing accounts: admin re-sends the welcome from
+    # the accounts list; ordinary users and guests cannot.
+    admin = login("admin@kadr.demo", "admin123")
+    uid = res.json()["user"]["id"]
+    assert client.post(f"/api/admin/support/welcome/{uid}").status_code == 401
+    assert client.post(f"/api/admin/support/welcome/{uid}",
+                       headers=auth(res.json()["token"])).status_code == 403
+    out = client.post(f"/api/admin/support/welcome/{uid}",
+                      headers=auth(admin)).json()
+    assert out["ok"] is True and out["support_sent"] is True
+    assert out["email_configured"] is False  # no SMTP in tests
+    conv = client.get("/api/support/conversation",
+                      headers=auth(res.json()["token"])).json()
+    assert len(conv["messages"]) == 2
+    assert client.post("/api/admin/support/welcome/999999",
+                       headers=auth(admin)).status_code == 404
+
+    # Web surface: welcome button in the accounts list.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    app_js = (root / "web-backend" / "app.js").read_text(encoding="utf-8")
+    assert "data-adm-welcome-a" in app_js
+    assert "/api/admin/support/welcome/" in app_js

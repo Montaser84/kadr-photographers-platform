@@ -2496,6 +2496,7 @@
               ${a.national_id_masked ? `<div>الرقم القومي: <span class="ltr-num">${esc(a.national_id_masked)}</span></div>` : ""}
               <div>تاريخ التسجيل: <span class="ltr-num">${esc(a.created_at || "")}</span></div>
             </div>
+            ${can("support") && !a.archived ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;"><button type="button" class="btn btn-accent btn-sm" data-adm-welcome-a="${a.id}" data-adm-name="${esc(a.name)}">رسالة ترحيب</button></div>` : ""}
             ${can("delete_account") && a.admin_role !== "owner" && a.id !== state.user?.id ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;">
               ${a.archived
                 ? `<button type="button" class="btn btn-accent btn-sm" data-adm-restore-a="${a.id}">استرجاع</button>
@@ -2785,6 +2786,13 @@
       try {
         await api(`/api/admin/accounts/${b.dataset.admDelA}`, { method: "DELETE" });
         await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب، ولسه موجود في المستخدمين بعلامة محذوف"); renderAdmin();
+      } catch (err) { toast(err.message); }
+    }));
+    document.querySelectorAll("[data-adm-welcome-a]").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm(`إرسال رسالة ترحيب لـ«${b.dataset.admName}» في الدعم الفني والإيميل؟`)) return;
+      try {
+        const res = await api(`/api/admin/support/welcome/${b.dataset.admWelcomeA}`, { method: "POST" });
+        toast(res.email_configured ? "اتبعتت رسالة الترحيب في الدعم والإيميل" : "اتبعتت رسالة الترحيب في الدعم الفني، والإيميل لسه محتاج إعداد على السيرفر");
       } catch (err) { toast(err.message); }
     }));
     document.querySelectorAll("[data-adm-restore-a]").forEach((b) => b.addEventListener("click", async () => {

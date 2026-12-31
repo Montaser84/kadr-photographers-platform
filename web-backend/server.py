@@ -2077,6 +2077,97 @@ def queue_welcome_email(name: str, email: str, role: str, referral_code: str = "
     ).start()
 
 
+# ---------------------------------------------------------------------------
+# Welcome message inside the site support chat.
+# Every new account automatically gets a private support thread with a
+# welcome message from the Kadr team (red unread dot on the support
+# button), including their invite code. This works from the site
+# itself, with no email/SMTP setup needed. The admin team can also
+# re-send it to an existing account from the accounts list.
+# ---------------------------------------------------------------------------
+WELCOME_SUPPORT_PREFIX = "أهلًا بيك في كادر"
+
+
+def welcome_support_body(name: str, role: str, referral_code: str = "") -> str:
+    safe_name = (name or "").strip() or "صديقنا"
+    if role == "photographer":
+        intro = ("حسابك كمصور بقى جاهز على كادر. كمّل بروفايلك: صورة شخصية، "
+                 "تخصصاتك، منطقتك، باقاتك وأسعارك، وصور من شغلك، عشان العملاء "
+                 "يلاقوك ويحجزوا معاك من غير أي رسوم.")
+    else:
+        intro = ("حسابك بقى جاهز على كادر. تقدر تدوّر على مصورين قريبين منك، "
+                 "تقارن الأسعار والباقات والتقييمات، وتحجز موعدك أونلاين من "
+                 "غير أي رسوم.")
+    invite = ""
+    if referral_code:
+        site_url = os.environ.get(
+            "KADR_SITE_URL", "https://kadrplatform.pythonanywhere.com").rstrip("/")
+        invite = (
+            f"\n🟡 كود الدعوة بتاعك: {referral_code}\n"
+            f"رابط الدعوة: {site_url}/?ref={referral_code}\n"
+            f"ابعت الكود أو الرابط لخمسة من صحابك، ولو سجلوا بيه هتاخد "
+            f"علامة التوثيق الصفرا ومعناها إنك {cooperative_label(role)} على كادر.\n"
+        )
+    return (
+        f"{WELCOME_SUPPORT_PREFIX} يا {safe_name} 🎉\n"
+        f"{intro}\n{invite}"
+        "لو احتجت أي مساعدة رد علينا هنا في الدعم الفني وهنساعدك.\n"
+        "— فريق كادر"
+    )
+
+
+def send_welcome_support_message(conn, user_id: int, name: str, email: str,
+                                 phone: str, role: str,
+                                 referral_code: str = "",
+                                 force: bool = False) -> bool:
+    """Create/open the user's support thread and post the welcome.
+
+    Returns False without posting when a welcome was already sent and
+    force is not set, so registration retries never duplicate it.
+    """
+    stamp = datetime.now(timezone.utc).isoformat()
+    conv = conn.execute(
+        "SELECT * FROM support_conversations WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    if conv is None:
+        cur = conn.execute(
+            "INSERT INTO support_conversations "
+            "(user_id, guest_key_hash, display_name, contact_email, contact_phone, "
+            "status, unread_admin, unread_user, created_at, updated_at, last_message_at) "
+            "VALUES (?, NULL, ?, ?, ?, 'open', 0, 0, ?, ?, ?)",
+            (user_id, (name or "").strip()[:80] or "زائر",
+             (email or "").strip().lower(), (phone or "").strip(),
+             stamp, stamp, stamp),
+        )
+        conv_id = cur.lastrowid
+    else:
+        conv_id = conv["id"]
+        if not force:
+            already = conn.execute(
+                "SELECT 1 FROM support_messages WHERE conversation_id = ? "
+                "AND sender_type = 'admin' AND body LIKE ? LIMIT 1",
+                (conv_id, WELCOME_SUPPORT_PREFIX + "%"),
+            ).fetchone()
+            if already:
+                return False
+    conn.execute(
+        "INSERT INTO support_messages "
+        "(conversation_id, sender_type, sender_user_id, body, created_at) "
+        "VALUES (?, 'admin', NULL, ?, ?)",
+        (conv_id, welcome_support_body(name, role, referral_code), stamp),
+    )
+    conn.execute(
+        "UPDATE support_conversations SET status = 'open', "
+        "unread_user = unread_user + 1, display_name = ?, "
+        "contact_email = ?, contact_phone = ?, updated_at = ?, "
+        "last_message_at = ? WHERE id = ?",
+        ((name or "").strip()[:80] or "زائر",
+         (email or "").strip().lower(), (phone or "").strip(),
+         stamp, stamp, conv_id),
+    )
+    return True
+
+
 @app.post("/api/auth/register")
 def register(req: RegisterReq):
     email = req.email.strip().lower()
@@ -2202,6 +2293,13 @@ def register(req: RegisterReq):
 
         if photographer_id:
             notify_saved_alerts(conn, photographer_id)
+        # Automatic welcome from the site itself: a support-chat
+        # message (always works) plus the welcome email (once SMTP
+        # is configured on the server).
+        send_welcome_support_message(
+            conn, user_id, req.name.strip(), email, phone_display,
+            role, own_referral_code,
+        )
         queue_welcome_email(req.name.strip(), email, role, own_referral_code)
         token = create_session(conn, user_id)
         return {
@@ -3567,6 +3665,37 @@ def admin_support_status(
             "SELECT * FROM support_conversations WHERE id = ?", (conversation_id,)
         ).fetchone()
         return support_serialize(conn, conv)
+
+
+
+@app.post("/api/admin/support/welcome/{user_id}")
+def admin_send_welcome(user_id: int,
+                       user: dict[str, Any] = Depends(require_permission("support"))):
+    """Site tool: (re)send the welcome to an existing account.
+
+    Posts the welcome in the user's support thread and queues the
+    welcome email too (the email only actually goes out once SMTP is
+    configured on the server; email_configured says which).
+    """
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name, email, phone, role, referral_code, archived_at "
+            "FROM users WHERE id = ?", (user_id,),
+        ).fetchone()
+        if row is None or row["archived_at"] is not None:
+            raise HTTPException(status_code=404, detail="الحساب غير موجود")
+        referral_code = row["referral_code"] or ""
+        if not referral_code:
+            referral_code = make_referral_code(conn)
+            conn.execute("UPDATE users SET referral_code = ? WHERE id = ?",
+                         (referral_code, user_id))
+        sent = send_welcome_support_message(
+            conn, user_id, row["name"], row["email"], row["phone"] or "",
+            row["role"], referral_code, force=True,
+        )
+        queue_welcome_email(row["name"], row["email"], row["role"], referral_code)
+        return {"ok": True, "support_sent": sent,
+                "email_configured": welcome_email_configured()}
 
 
 # ---- Featured (paid) photographers: endpoints (disabled by default) ----
