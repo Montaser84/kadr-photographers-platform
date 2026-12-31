@@ -53,6 +53,26 @@ val hasReleaseSigning = releaseStoreFile != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
 
+// Fixed release signing key (base64 PKCS12 in android/kadr-release.p12.b64).
+// CI runners used to fall back to a fresh debug key on every build, so each
+// APK had a different signature and Android refused to update in place
+// ("package conflicts with an existing package"). This fixed key makes every
+// build share one signature, so updates install over the old version.
+// NOTE: this key lives in the public repo, so it only proves continuity,
+// not identity. A real Play upload key must still come from CI secrets
+// (ANDROID_KEYSTORE_* above), which take precedence when configured.
+val fixedStoreFile = File(rootProject.projectDir, "kadr-release.p12")
+if (!hasReleaseSigning && !fixedStoreFile.exists()) {
+    val encoded = File(rootProject.projectDir, "kadr-release.p12.b64")
+    if (encoded.exists()) {
+        fixedStoreFile.writeBytes(
+            java.util.Base64.getMimeDecoder().decode(encoded.readText())
+        )
+    }
+}
+val fixedStorePassword = "tvUpkVveONsy4ILz9gmnPyliOAYG8HeH"
+val useFixedSigning = !hasReleaseSigning && fixedStoreFile.exists()
+
 android {
     namespace = "com.kadr.kadr_app"
     compileSdk = flutter.compileSdkVersion
@@ -79,12 +99,18 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseSigning) {
-            create("release") {
+        create("release") {
+            if (hasReleaseSigning) {
                 storeFile = releaseStoreFile
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
+            } else {
+                storeFile = fixedStoreFile
+                storePassword = fixedStorePassword
+                keyAlias = "kadr"
+                keyPassword = fixedStorePassword
+                storeType = "PKCS12"
             }
         }
     }
@@ -93,11 +119,7 @@ android {
         release {
             // Real upload key when configured (see top of file); debug keys
             // otherwise so `flutter run --release` and APK CI keep working.
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
