@@ -645,6 +645,10 @@ def test_english_language_switcher_and_download_compatibility():
     assert 'id="drawer-logout-btn"' in index
     assert index.index('id="header-currency"') > index.index('id="side-drawer"')
     assert index.index('id="drawer-logout-btn"') > index.index('id="open-settings-btn"')
+    # Versioned assets so returning visitors get the styled menu at once,
+    # not a stale cached stylesheet/script from before the drawer existed.
+    assert 'href="./style.css?v=4"' in index
+    assert 'src="./app.js?v=4"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1000,6 +1004,11 @@ def test_session_survives_tab_navigation_for_every_role():
     # Service worker never caches API/session responses.
     sw = client.get("/sw.js").text
     assert 'pathname.startsWith("/api/")' in sw
+    # Bumped cache name drops the pre-menu cache on activate, and the
+    # precache list carries the same versioned assets as index.html.
+    assert 'CACHE_NAME = "kadr-v4"' in sw
+    assert '"./style.css?v=4"' in sw
+    assert '"./app.js?v=4"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
