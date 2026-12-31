@@ -101,6 +101,12 @@ android {
 
     signingConfigs {
         create("release") {
+            // Sign with every scheme Android supports for this minSdk.
+            // 1.0.47 shipped v2-only and some installers rejected it as
+            // "package appears to be invalid"; v1+v2+v3 is the compatible set.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
             if (hasReleaseSigning) {
                 storeFile = releaseStoreFile
                 storePassword = releaseStorePassword

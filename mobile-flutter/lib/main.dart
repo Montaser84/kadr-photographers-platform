@@ -11,7 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:video_player/video_player.dart';
 
-const String kAppVersion = '1.0.47';
+const String kAppVersion = '1.0.48';
 
 /// True when [latest] (from the server: newest published release) is
 /// newer than this installed build. The update button must only show
