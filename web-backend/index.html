@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=4" />
+  <link rel="stylesheet" href="./style.css?v=5" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -152,9 +152,35 @@
       </select>
     </label>
     <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="floating-download-version"><!--APP_VERSION--></span></a>
+    <button type="button" class="drawer-item" id="drawer-support-btn">الدعم الفني</button>
     <button type="button" class="drawer-item" id="open-settings-btn">الإعدادات</button>
     <button type="button" class="drawer-item drawer-logout" id="drawer-logout-btn" hidden>تسجيل الخروج</button>
   </aside>
+
+  <!-- Floating support chat: for guests and signed-in users alike -->
+  <button type="button" class="floating-support" id="floating-support-btn" aria-label="الدعم الفني">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>الدعم الفني</span>
+    <span class="support-unread-badge" id="support-unread-badge" hidden>0</span>
+  </button>
+
+  <!-- Support chat modal -->
+  <div class="modal-backdrop" id="support-modal" hidden>
+    <div class="modal support-modal" role="dialog" aria-modal="true" aria-labelledby="support-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="support-modal-title">الدعم الفني</h2>
+        <button type="button" class="icon-btn" data-close-modal="support-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <p class="support-note">ابعت رسالتك وفريق كادر هيرد عليك هنا. المحادثة خاصة بيك وبفريق الإدارة بس.</p>
+      <div class="support-messages" id="support-messages"></div>
+      <input type="text" id="support-name" class="input" placeholder="اسمك (اختياري)" maxlength="80" hidden>
+      <input type="text" id="support-website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+      <div class="support-compose">
+        <textarea id="support-input" rows="2" maxlength="1000" placeholder="اكتب رسالتك هنا..."></textarea>
+        <button type="button" class="btn btn-primary" id="support-send-btn">إرسال</button>
+      </div>
+    </div>
+  </div>
 
   <!-- About / home intro modal -->
   <div class="modal-backdrop" id="about-modal" hidden>
@@ -380,6 +406,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

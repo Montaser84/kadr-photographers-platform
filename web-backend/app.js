@@ -7,6 +7,7 @@
   const LS_VIEW = "kadr_view_v1";
   const LS_VISITOR = "kadr_visitor_v1";
   const LS_LOCATION = "kadr_location_v1";
+  const LS_SUPPORT_GUEST = "kadr_support_guest_v1";
 
   const LS_LANG = "kadr_lang_v1";
 
@@ -292,6 +293,30 @@
     "المصورون المسجلون": "Registered photographers",
     "إجمالي التقييمات": "Total reviews",
     "الزوار الآن": "Visitors now",
+    "الدعم الفني": "Support",
+    "شات الدعم": "Support chat",
+    "ابعت رسالتك وفريق كادر هيرد عليك هنا. المحادثة خاصة بيك وبفريق الإدارة بس.": "Send your message and the Kadr team will reply here. This chat is private between you and the admin team.",
+    "اسمك (اختياري)": "Your name (optional)",
+    "اكتب رسالتك هنا...": "Type your message...",
+    "إرسال": "Send",
+    "اكتب رسالتك الأول": "Type your message first",
+    "لسه مفيش رسائل، ابعت أول رسالة": "No messages yet — send the first one",
+    "فريق كادر": "Kadr team",
+    "أنت": "You",
+    "تم إرسال رسالتك، هنرد عليك هنا": "Message sent — we will reply here",
+    "رسائل كتير بسرعة، استنى دقيقة وابعت تاني": "Too many messages — wait a minute and try again",
+    "الرسالة دي اتبعتت خلاص": "That message was already sent",
+    "لا توجد محادثات دعم بعد": "No support conversations yet",
+    "غير مقروءة": "unread",
+    "زائر": "Guest",
+    "اختر محادثة للرد عليها": "Pick a conversation to reply",
+    "اكتب الرد هنا...": "Type your reply...",
+    "إرسال الرد": "Send reply",
+    "إغلاق المحادثة": "Close conversation",
+    "فتح المحادثة": "Reopen conversation",
+    "مغلقة": "Closed",
+    "مفتوحة": "Open",
+    "تم إرسال الرد": "Reply sent",
     "إحصائيات الزوار": "Visitor statistics",
     "نشطون في آخر 5 دقائق": "Active in the last 5 minutes",
     "اليوم": "Today",
@@ -690,6 +715,9 @@
     teamData: null,
     accountsData: null,
     visitorsData: null,
+    supportData: null,
+    adminSupportData: null,
+    adminSupportThread: null,
     accountQuery: "",
     favorites: new Set(JSON.parse(localStorage.getItem(LS_FAVS) || "[]")),
     settings: {
@@ -806,6 +834,72 @@
     pingVisit(!started);
     setInterval(() => pingVisit(false), 60000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pingVisit(false); });
+  }
+
+
+  // Support chat: guests get a random on-device id (server stores only
+  // its hash); signed-in users are identified by their account.
+  function supportGuestId() {
+    try {
+      let id = localStorage.getItem(LS_SUPPORT_GUEST);
+      if (!id) {
+        id = (window.crypto?.randomUUID ? window.crypto.randomUUID() : `s${Date.now()}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`).replace(/-/g, "");
+        localStorage.setItem(LS_SUPPORT_GUEST, id);
+      }
+      return id;
+    } catch { return ""; }
+  }
+  function supportMsgHtml(m, mineType) {
+    const mine = m.sender_type === mineType;
+    const when = (m.created_at || "").slice(0, 16).replace("T", " ");
+    return `<div class="support-msg ${mine ? "mine" : "theirs"}">${esc(m.body)}<small>${mine ? tr("أنت") : tr("فريق كادر")} · <span class="ltr-num">${esc(when)}</span></small></div>`;
+  }
+  function renderSupportMessages() {
+    const box = document.getElementById("support-messages");
+    if (!box) return;
+    const msgs = state.supportData?.messages || [];
+    box.innerHTML = msgs.length ? msgs.map((m) => supportMsgHtml(m, "user")).join("")
+      : `<div class="empty-state"><p>${tr("لسه مفيش رسائل، ابعت أول رسالة")}</p></div>`;
+    box.scrollTop = box.scrollHeight;
+    const nameInput = document.getElementById("support-name");
+    if (nameInput) nameInput.hidden = !!state.user || !!state.supportData?.conversation;
+  }
+  async function loadSupport() {
+    try {
+      state.supportData = await api(`/api/support/conversation?guest_id=${encodeURIComponent(supportGuestId())}`);
+    } catch { state.supportData = state.supportData || { conversation: null, messages: [] }; }
+    renderSupportMessages();
+    return state.supportData;
+  }
+  let supportPoll = null;
+  async function openSupport() {
+    openModal("support-modal");
+    await loadSupport();
+    clearInterval(supportPoll);
+    supportPoll = setInterval(() => {
+      if (document.getElementById("support-modal").hidden) { clearInterval(supportPoll); return; }
+      loadSupport();
+    }, 15000);
+    document.getElementById("support-input")?.focus();
+  }
+  async function sendSupport() {
+    const input = document.getElementById("support-input");
+    const body = input.value.trim();
+    if (!body) { toast("اكتب رسالتك الأول"); return; }
+    try {
+      state.supportData = await api("/api/support/messages", {
+        method: "POST",
+        body: {
+          body,
+          guest_id: supportGuestId(),
+          name: document.getElementById("support-name")?.value.trim() || "",
+          website: document.getElementById("support-website")?.value || ""
+        }
+      });
+      input.value = "";
+      renderSupportMessages();
+      toast("تم إرسال رسالتك، هنرد عليك هنا");
+    } catch (err) { toast(err.message); }
   }
 
   function applySettings() {
@@ -1562,6 +1656,7 @@
     `;
 
 
+
     const teamPane = can("team") ? `
       <div class="bookings-list">
         <article class="booking-card">
@@ -1756,11 +1851,12 @@
   }
 
   async function loadAdmin() {
-    if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; state.visitorsData = null; return; }
+    if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; state.visitorsData = null; state.adminSupportData = null; state.adminSupportThread = null; return; }
     state.adminData = await api("/api/admin/overview");
     state.visitorsData = state.adminData.visitors || null;
     state.teamData = can("team") ? await api("/api/admin/members") : null;
     state.accountsData = can("accounts") ? await api("/api/admin/accounts") : null;
+    state.adminSupportData = can("support") ? await api("/api/admin/support/conversations") : null;
   }
 
   function renderAdmin() {
@@ -1902,6 +1998,36 @@
       </div>
       <p style="font-size:0.84rem; color:var(--text-secondary);">الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.</p>
     `;
+    const supportConvs = state.adminSupportData?.conversations || [];
+    const supportThread = state.adminSupportThread;
+    const supportPane = can("support") ? `
+      <h3 style="margin:0 0 10px;">شات الدعم ${state.adminSupportData?.unread_total ? `(<span class="ltr-num">${state.adminSupportData.unread_total}</span> غير مقروءة)` : ""}</h3>
+      <div class="admin-support-layout">
+        <div class="bookings-list">
+          ${supportConvs.map((c) => `
+            <button type="button" class="booking-card support-conv-item ${supportThread?.conversation?.id === c.id ? "active" : ""}" data-support-conv="${c.id}">
+              <span style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <strong>${esc(c.display_name || "زائر")}</strong>
+                ${c.unread_admin ? `<span class="support-unread-badge ltr-num">${c.unread_admin}</span>` : ""}
+              </span>
+              <span style="font-size:0.84rem; color:var(--text-secondary);">${c.is_guest ? "زائر" : esc(ACCOUNT_ROLE_LABELS[c.account_role] || c.account_role || "")} · ${c.status === "closed" ? "مغلقة" : "مفتوحة"}</span>
+              <span style="font-size:0.88rem;">${esc(c.last_body || "")}</span>
+            </button>`).join("") || `<div class="empty-state"><p>لا توجد محادثات دعم بعد</p></div>`}
+        </div>
+        <div>
+          ${supportThread?.conversation ? `
+            <div class="support-messages" id="admin-support-messages">
+              ${(supportThread.messages || []).map((m) => supportMsgHtml(m, "admin")).join("")}
+            </div>
+            <div class="support-compose">
+              <textarea id="admin-support-input" rows="2" maxlength="1000" placeholder="اكتب الرد هنا..."></textarea>
+              <button type="button" class="btn btn-primary" id="admin-support-send">إرسال الرد</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="admin-support-toggle" style="margin-top:8px;">${supportThread.conversation.status === "closed" ? "فتح المحادثة" : "إغلاق المحادثة"}</button>
+          ` : `<div class="empty-state"><p>اختر محادثة للرد عليها</p></div>`}
+        </div>
+      </div>
+    ` : "";
     const teamPane = can("team") ? `
       <div class="bookings-list">
         <article class="booking-card">
@@ -1955,10 +2081,11 @@
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num">${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
+        ${can("support") ? `<button type="button" class="dash-stat ${state.adminTab === "support" ? "active" : ""}" data-atab="support"><strong class="ltr-num">${state.adminSupportData?.unread_total ?? s.support_unread ?? 0}</strong><span>شات الدعم</span></button>` : ""}
         ${can("team") ? `<button type="button" class="dash-stat ${state.adminTab === "team" ? "active" : ""}" data-atab="team"><strong class="ltr-num">${(state.teamData?.members || []).length + (state.teamData?.invites || []).length}</strong><span>فريق الإدارة</span></button>` : ""}
       </div>
 
-      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : state.adminTab === "visitors" ? visitorsPane : reviewsPane}
+      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : state.adminTab === "visitors" ? visitorsPane : state.adminTab === "support" ? supportPane : reviewsPane}
     `;
 
     document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
@@ -1989,8 +2116,41 @@
     document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", async () => {
       state.adminTab = b.dataset.atab;
       if (state.adminTab === "visitors") { try { state.visitorsData = (await api("/api/admin/visitors")).visitors; } catch {} }
+      if (state.adminTab === "support") { try { state.adminSupportData = await api("/api/admin/support/conversations"); } catch {} }
       renderAdmin();
     }));
+
+    document.querySelectorAll("[data-support-conv]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${b.dataset.supportConv}`);
+        state.adminSupportData = await api("/api/admin/support/conversations");
+        renderAdmin();
+        const box = document.getElementById("admin-support-messages");
+        if (box) box.scrollTop = box.scrollHeight;
+      } catch (err) { toast(err.message); }
+    }));
+    document.getElementById("admin-support-send")?.addEventListener("click", async () => {
+      const input = document.getElementById("admin-support-input");
+      const body = input.value.trim();
+      if (!body || !state.adminSupportThread?.conversation) return;
+      try {
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${state.adminSupportThread.conversation.id}/reply`, { method: "POST", body: { body } });
+        state.adminSupportData = await api("/api/admin/support/conversations");
+        toast("تم إرسال الرد");
+        renderAdmin();
+        const box = document.getElementById("admin-support-messages");
+        if (box) box.scrollTop = box.scrollHeight;
+      } catch (err) { toast(err.message); }
+    });
+    document.getElementById("admin-support-toggle")?.addEventListener("click", async () => {
+      const conv = state.adminSupportThread?.conversation;
+      if (!conv) return;
+      try {
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${conv.id}/status`, { method: "PUT", body: { status: conv.status === "closed" ? "open" : "closed" } });
+        state.adminSupportData = await api("/api/admin/support/conversations");
+        renderAdmin();
+      } catch (err) { toast(err.message); }
+    });
     document.getElementById("accounts-search")?.addEventListener("input", (e) => {
       state.accountQuery = e.target.value;
       const pos = e.target.selectionStart;
@@ -2341,6 +2501,12 @@
       setDrawer(false); state.view = "explore"; state.selectedId = null; render(); openModal("about-modal");
     });
     document.getElementById("drawer-download-btn").addEventListener("click", () => setDrawer(false));
+    document.getElementById("drawer-support-btn")?.addEventListener("click", () => { setDrawer(false); openSupport(); });
+    document.getElementById("floating-support-btn")?.addEventListener("click", openSupport);
+    document.getElementById("support-send-btn")?.addEventListener("click", sendSupport);
+    document.getElementById("support-input")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendSupport(); }
+    });
     document.getElementById("open-settings-btn").addEventListener("click", () => setDrawer(false));
     document.getElementById("drawer-logout-btn").addEventListener("click", async () => { setDrawer(false); await handleAuthClick(); });
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", async () => {

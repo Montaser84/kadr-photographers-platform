@@ -659,8 +659,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert index.index('id="drawer-logout-btn"') > index.index('id="open-settings-btn"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=4"' in index
-    assert 'src="./app.js?v=4"' in index
+    assert 'href="./style.css?v=5"' in index
+    assert 'src="./app.js?v=5"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1018,9 +1018,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v4"' in sw
-    assert '"./style.css?v=4"' in sw
-    assert '"./app.js?v=4"' in sw
+    assert 'CACHE_NAME = "kadr-v5"' in sw
+    assert '"./style.css?v=5"' in sw
+    assert '"./app.js?v=5"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1581,3 +1581,101 @@ def test_auto_location_surfaces_web_and_app():
     assert "ACCESS_COARSE_LOCATION" in manifest and "ACCESS_FINE_LOCATION" in manifest
     plist = (root.parent / "mobile-flutter" / "ios" / "Runner" / "Info.plist").read_text(encoding="utf-8")
     assert "NSLocationWhenInUseUsageDescription" in plist
+
+
+# --- Support chat (guests + signed-in users, admin replies) ---
+
+def test_support_chat_guest_user_admin_and_privacy():
+    guest = "guest-support-test-1234567890"
+    other_guest = "other-support-test-0987654321"
+    # Guest sends; thread is private to that guest id.
+    res = client.post("/api/support/messages", json={
+        "body": "عندي مشكلة في الحجز", "guest_id": guest, "name": "زائر تجريبي",
+    })
+    assert res.status_code == 200, res.text
+    conv_id = res.json()["conversation"]["id"]
+    assert res.json()["messages"][-1]["body"] == "عندي مشكلة في الحجز"
+    mine = client.get(f"/api/support/conversation?guest_id={guest}").json()
+    assert [m["body"] for m in mine["messages"]] == ["عندي مشكلة في الحجز"]
+    other = client.get(f"/api/support/conversation?guest_id={other_guest}").json()
+    assert other["conversation"] is None and other["messages"] == []
+    # Only a hash of the guest id is stored, never the raw id.
+    with server.get_db() as conn:
+        row = conn.execute(
+            "SELECT guest_key_hash FROM support_conversations WHERE id = ?", (conv_id,)
+        ).fetchone()
+    assert row[0] and guest not in row[0]
+
+    # Signed-in client has their own thread.
+    token = login("client@kadr.demo", "123456")
+    res = client.post("/api/support/messages", json={"body": "سؤال من عميل مسجل"}, headers=auth(token))
+    assert res.status_code == 200, res.text
+    assert res.json()["conversation"]["is_guest"] is False
+
+    # Admin list needs the support permission: guest 401, client 403.
+    assert client.get("/api/admin/support/conversations").status_code == 401
+    assert client.get("/api/admin/support/conversations", headers=auth(token)).status_code == 403
+    admin = login("admin@kadr.demo", "admin123")
+    listing = client.get("/api/admin/support/conversations", headers=auth(admin))
+    assert listing.status_code == 200, listing.text
+    assert listing.json()["unread_total"] >= 2
+    assert any(c["id"] == conv_id and c["unread_admin"] == 1 for c in listing.json()["conversations"])
+    overview = client.get("/api/admin/overview", headers=auth(admin)).json()
+    assert overview["stats"]["support_unread"] >= 2
+
+    # Opening marks read; reply reaches the guest and bumps unread_user.
+    opened = client.get(f"/api/admin/support/conversations/{conv_id}", headers=auth(admin)).json()
+    assert opened["conversation"]["unread_admin"] == 0
+    res = client.post(
+        f"/api/admin/support/conversations/{conv_id}/reply",
+        json={"body": "أهلاً بيك، المشكلة اتحلت"}, headers=auth(admin),
+    )
+    assert res.status_code == 200, res.text
+    guest_view = client.get(f"/api/support/conversation?guest_id={guest}").json()
+    assert guest_view["messages"][-1]["sender_type"] == "admin"
+    assert guest_view["messages"][-1]["body"] == "أهلاً بيك، المشكلة اتحلت"
+
+    # Close/reopen from the admin side.
+    res = client.put(
+        f"/api/admin/support/conversations/{conv_id}/status",
+        json={"status": "closed"}, headers=auth(admin),
+    )
+    assert res.json()["conversation"]["status"] == "closed"
+
+
+def test_support_chat_spam_protection():
+    guest = "spam-support-test-1234567890ab"
+    # Honeypot filled -> rejected.
+    res = client.post("/api/support/messages", json={
+        "body": "spam", "guest_id": guest, "website": "http://spam.example",
+    })
+    assert res.status_code == 400
+    # Too many links -> rejected.
+    res = client.post("/api/support/messages", json={
+        "body": "a http://x.example http://y.example http://z.example", "guest_id": guest,
+    })
+    assert res.status_code == 400
+    # Invalid guest id -> rejected.
+    res = client.post("/api/support/messages", json={"body": "hi", "guest_id": "short"})
+    assert res.status_code == 400
+    # Duplicate within a minute, then rate limit at 5/minute.
+    assert client.post("/api/support/messages", json={"body": "نفس الرسالة", "guest_id": guest}).status_code == 200
+    assert client.post("/api/support/messages", json={"body": "نفس الرسالة", "guest_id": guest}).status_code == 400
+    for i in range(4):
+        assert client.post("/api/support/messages", json={"body": f"رسالة {i}", "guest_id": guest}).status_code == 200
+    assert client.post("/api/support/messages", json={"body": "رسالة زيادة", "guest_id": guest}).status_code == 429
+
+
+def test_support_chat_surfaces_web_and_app():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    index = (root / "index.html").read_text(encoding="utf-8")
+    assert 'id="floating-support-btn"' in index and 'id="support-modal"' in index
+    assert 'id="drawer-support-btn"' in index and "الدعم الفني" in index
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert 'data-atab="support"' in app_js and "شات الدعم" in app_js
+    assert "/api/admin/support/conversations" in app_js and "/api/support/messages" in app_js
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "SupportChatScreen" in dart and "AdminSupportThreadScreen" in dart
+    assert "statCard('support'" in dart and "شات الدعم" in dart
+    assert "'/api/support/messages'" in dart

@@ -280,10 +280,10 @@ ADMIN_ROLES = ("owner", "admin", "moderator", "editor")
 #   editor      : view + edit photographer content only (no delete,
 #                 no verification, no settings, no team management)
 ROLE_PERMISSIONS = {
-    "owner": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit"},
-    "admin": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit"},
-    "moderator": {"overview", "accounts", "archive", "verify", "delete", "bookings", "edit"},
-    "editor": {"overview", "accounts", "edit"},
+    "owner": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit", "support"},
+    "admin": {"overview", "settings", "team", "accounts", "archive", "delete_account", "verify", "delete", "bookings", "edit", "support"},
+    "moderator": {"overview", "accounts", "archive", "verify", "delete", "bookings", "edit", "support"},
+    "editor": {"overview", "accounts", "edit", "support"},
 }
 
 
@@ -759,6 +759,35 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_visitor_activity_day ON visitor_activity(day);
             CREATE INDEX IF NOT EXISTS idx_visitor_activity_last_seen ON visitor_activity(last_seen);
+
+            -- Support chat: one private thread per account, or per guest
+            -- device (only a hash of the random guest id is stored).
+            CREATE TABLE IF NOT EXISTS support_conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER REFERENCES users(id),
+                guest_key_hash TEXT,
+                display_name TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open',
+                unread_admin INTEGER NOT NULL DEFAULT 0,
+                unread_user INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                last_message_at TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_support_user
+                ON support_conversations(user_id) WHERE user_id IS NOT NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_support_guest
+                ON support_conversations(guest_key_hash) WHERE guest_key_hash IS NOT NULL;
+            CREATE TABLE IF NOT EXISTS support_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER NOT NULL REFERENCES support_conversations(id),
+                sender_type TEXT NOT NULL CHECK(sender_type IN ('user','admin')),
+                sender_user_id INTEGER REFERENCES users(id),
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_support_messages_conv
+                ON support_messages(conversation_id, id);
             """
         )
 
@@ -1482,6 +1511,17 @@ class VisitorPingReq(BaseModel):
     visitor_id: str
     source: str = "web"
     new_visit: bool = False
+
+
+class SupportMessageReq(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+    guest_id: str = ""
+    name: str = Field(default="", max_length=80)
+    website: str = ""  # honeypot: real clients always leave it empty
+
+
+class SupportReplyReq(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
 
 
 class SettingsUpdateReq(BaseModel):
@@ -2359,6 +2399,259 @@ def set_availability(req: AvailabilityReq, user: dict[str, Any] = Depends(requir
 
 
 # ---- Admin Control Panel API ----
+
+# ---- Support chat ----
+SUPPORT_GUEST_RE = re.compile(r"^[A-Za-z0-9_-]{24,80}$")
+
+
+def support_guest_hash(guest_id: str) -> str:
+    return hashlib.sha256(f"kadr-support-guest:{guest_id}".encode()).hexdigest()
+
+
+def support_clean_body(raw: str) -> str:
+    body = re.sub(r"\s+", " ", (raw or "")).strip()
+    if not body:
+        raise HTTPException(status_code=400, detail="اكتب رسالتك الأول")
+    if len(body) > 1000:
+        raise HTTPException(status_code=400, detail="الرسالة طويلة، اختصرها شوية")
+    if len(re.findall(r"https?://|www\.", body, flags=re.I)) > 2:
+        raise HTTPException(status_code=400, detail="روابط كتير في الرسالة، ابعتها من غير روابط")
+    return body
+
+
+def support_find_conversation(conn, user, guest_id: str):
+    if user:
+        return conn.execute(
+            "SELECT * FROM support_conversations WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+    guest_id = (guest_id or "").strip()
+    if not SUPPORT_GUEST_RE.match(guest_id):
+        return None
+    return conn.execute(
+        "SELECT * FROM support_conversations WHERE guest_key_hash = ?",
+        (support_guest_hash(guest_id),),
+    ).fetchone()
+
+
+def support_serialize(conn, conv, include_messages=True):
+    if conv is None:
+        return {"conversation": None, "messages": [], "unread": 0}
+    data = {
+        "id": conv["id"],
+        "display_name": conv["display_name"],
+        "status": conv["status"],
+        "is_guest": conv["user_id"] is None,
+        "unread_admin": conv["unread_admin"],
+        "unread_user": conv["unread_user"],
+        "created_at": conv["created_at"],
+        "last_message_at": conv["last_message_at"],
+    }
+    messages = []
+    if include_messages:
+        messages = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, sender_type, body, created_at FROM support_messages "
+                "WHERE conversation_id = ? ORDER BY id ASC LIMIT 500",
+                (conv["id"],),
+            ).fetchall()
+        ]
+    return {"conversation": data, "messages": messages}
+
+
+@app.get("/api/support/conversation")
+def support_my_conversation(
+    guest_id: str = "",
+    user: Optional[dict[str, Any]] = Depends(get_optional_user),
+):
+    """The caller's own support thread (account or guest device)."""
+    with get_db() as conn:
+        conv = support_find_conversation(conn, user, guest_id)
+        if conv is None:
+            return {"conversation": None, "messages": [], "unread": 0}
+        conn.execute(
+            "UPDATE support_conversations SET unread_user = 0 WHERE id = ?", (conv["id"],)
+        )
+        conv = conn.execute(
+            "SELECT * FROM support_conversations WHERE id = ?", (conv["id"],)
+        ).fetchone()
+        out = support_serialize(conn, conv)
+        out["unread"] = 0
+        return out
+
+
+@app.post("/api/support/messages")
+def support_send_message(
+    req: SupportMessageReq,
+    user: Optional[dict[str, Any]] = Depends(get_optional_user),
+):
+    """Send a support message as a guest or a signed-in user.
+
+    Spam protection: honeypot field, link cap, per-thread rate limits
+    (5/minute, 30/hour) and duplicate suppression. Only a hash of the
+    random guest id is stored; no IP address is kept.
+    """
+    if (req.website or "").strip():
+        raise HTTPException(status_code=400, detail="تعذر إرسال الرسالة")
+    body = support_clean_body(req.body)
+    guest_id = (req.guest_id or "").strip()
+    if not user and not SUPPORT_GUEST_RE.match(guest_id):
+        raise HTTPException(status_code=400, detail="تعذر بدء المحادثة، حدّث الصفحة وحاول تاني")
+    now = datetime.now(timezone.utc)
+    stamp = now.isoformat()
+    with get_db() as conn:
+        conv = support_find_conversation(conn, user, guest_id)
+        if conv is None:
+            name = (user["name"] if user else (req.name or "").strip())[:80] or "زائر"
+            cur = conn.execute(
+                "INSERT INTO support_conversations "
+                "(user_id, guest_key_hash, display_name, created_at, updated_at, last_message_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    user["id"] if user else None,
+                    None if user else support_guest_hash(guest_id),
+                    name, stamp, stamp, stamp,
+                ),
+            )
+            conv_id = cur.lastrowid
+        else:
+            conv_id = conv["id"]
+            if conv["status"] == "closed":
+                conn.execute(
+                    "UPDATE support_conversations SET status = 'open' WHERE id = ?", (conv_id,)
+                )
+        recent = conn.execute(
+            "SELECT body, created_at FROM support_messages WHERE conversation_id = ? "
+            "AND sender_type = 'user' ORDER BY id DESC LIMIT 30",
+            (conv_id,),
+        ).fetchall()
+        minute_ago = (now - timedelta(minutes=1)).isoformat()
+        hour_ago = (now - timedelta(hours=1)).isoformat()
+        if sum(1 for r in recent if r["created_at"] >= minute_ago) >= 5:
+            raise HTTPException(status_code=429, detail="رسائل كتير بسرعة، استنى دقيقة وابعت تاني")
+        if sum(1 for r in recent if r["created_at"] >= hour_ago) >= 30:
+            raise HTTPException(status_code=429, detail="وصلت لحد الرسائل دلوقتي، حاول بعد ساعة")
+        if recent and recent[0]["body"] == body and recent[0]["created_at"] >= minute_ago:
+            raise HTTPException(status_code=400, detail="الرسالة دي اتبعتت خلاص")
+        conn.execute(
+            "INSERT INTO support_messages (conversation_id, sender_type, sender_user_id, body, created_at) "
+            "VALUES (?, 'user', ?, ?, ?)",
+            (conv_id, user["id"] if user else None, body, stamp),
+        )
+        conn.execute(
+            "UPDATE support_conversations SET unread_admin = unread_admin + 1, "
+            "updated_at = ?, last_message_at = ? WHERE id = ?",
+            (stamp, stamp, conv_id),
+        )
+        conv = conn.execute(
+            "SELECT * FROM support_conversations WHERE id = ?", (conv_id,)
+        ).fetchone()
+        return support_serialize(conn, conv)
+
+
+@app.get("/api/admin/support/conversations")
+def admin_support_conversations(user: dict[str, Any] = Depends(require_permission("support"))):
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.*, u.role AS account_role,
+                   (SELECT body FROM support_messages m WHERE m.conversation_id = c.id
+                    ORDER BY m.id DESC LIMIT 1) AS last_body
+            FROM support_conversations c
+            LEFT JOIN users u ON u.id = c.user_id
+            ORDER BY c.unread_admin DESC, c.last_message_at DESC
+            LIMIT 200
+            """
+        ).fetchall()
+        conversations = []
+        for r in rows:
+            conversations.append({
+                "id": r["id"],
+                "display_name": r["display_name"],
+                "is_guest": r["user_id"] is None,
+                "account_role": r["account_role"],
+                "status": r["status"],
+                "unread_admin": r["unread_admin"],
+                "last_message_at": r["last_message_at"],
+                "last_body": (r["last_body"] or "")[:140],
+            })
+        unread = conn.execute(
+            "SELECT COALESCE(SUM(unread_admin),0) FROM support_conversations"
+        ).fetchone()[0]
+        return {"conversations": conversations, "unread_total": unread}
+
+
+@app.get("/api/admin/support/conversations/{conversation_id}")
+def admin_support_conversation(
+    conversation_id: int,
+    user: dict[str, Any] = Depends(require_permission("support")),
+):
+    with get_db() as conn:
+        conv = conn.execute(
+            "SELECT * FROM support_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        if conv is None:
+            raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+        conn.execute(
+            "UPDATE support_conversations SET unread_admin = 0 WHERE id = ?", (conversation_id,)
+        )
+        conv = conn.execute(
+            "SELECT * FROM support_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        return support_serialize(conn, conv)
+
+
+@app.post("/api/admin/support/conversations/{conversation_id}/reply")
+def admin_support_reply(
+    conversation_id: int,
+    req: SupportReplyReq,
+    user: dict[str, Any] = Depends(require_permission("support")),
+):
+    body = support_clean_body(req.body)
+    stamp = datetime.now(timezone.utc).isoformat()
+    with get_db() as conn:
+        conv = conn.execute(
+            "SELECT * FROM support_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        if conv is None:
+            raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+        conn.execute(
+            "INSERT INTO support_messages (conversation_id, sender_type, sender_user_id, body, created_at) "
+            "VALUES (?, 'admin', ?, ?, ?)",
+            (conversation_id, user["id"], body, stamp),
+        )
+        conn.execute(
+            "UPDATE support_conversations SET unread_user = unread_user + 1, unread_admin = 0, "
+            "status = 'open', updated_at = ?, last_message_at = ? WHERE id = ?",
+            (stamp, stamp, conversation_id),
+        )
+        conv = conn.execute(
+            "SELECT * FROM support_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        return support_serialize(conn, conv)
+
+
+@app.put("/api/admin/support/conversations/{conversation_id}/status")
+def admin_support_status(
+    conversation_id: int,
+    req: BookingStatusReq,
+    user: dict[str, Any] = Depends(require_permission("support")),
+):
+    if req.status not in ("open", "closed"):
+        raise HTTPException(status_code=400, detail="حالة غير صحيحة")
+    with get_db() as conn:
+        cur = conn.execute(
+            "UPDATE support_conversations SET status = ? WHERE id = ?",
+            (req.status, conversation_id),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+        conv = conn.execute(
+            "SELECT * FROM support_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        return support_serialize(conn, conv)
+
+
 @app.get("/api/admin/overview")
 def admin_overview(user: dict[str, Any] = Depends(require_permission("overview"))):
     with get_db() as conn:
@@ -2368,6 +2661,12 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
             "bookings_count": conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],
             "pending_bookings": conn.execute("SELECT COUNT(*) FROM bookings WHERE status = 'pending'").fetchone()[0],
             "reviews_count": conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0],
+            "support_unread": conn.execute(
+                "SELECT COALESCE(SUM(unread_admin),0) FROM support_conversations"
+            ).fetchone()[0],
+            "support_conversations": conn.execute(
+                "SELECT COUNT(*) FROM support_conversations"
+            ).fetchone()[0],
         }
         photographers = [
             serialize_photographer(conn, r, include_details=False)

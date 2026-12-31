@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.25';
+const String kAppVersion = '1.0.26';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -345,6 +345,7 @@ class LocalConfigStore {
   static const _kUser = 'kadr_user';
   static const _kTab = 'kadr_tab';
   static const _kVisitor = 'kadr_visitor_id';
+  static const _kSupportGuest = 'kadr_support_guest_id';
   static const _kLocCountry = 'kadr_location_country';
   static const _kLocCity = 'kadr_location_city';
   static const _kLocSource = 'kadr_location_source';
@@ -405,6 +406,23 @@ class LocalConfigStore {
         final rnd = Random.secure();
         id = List.generate(32, (_) => rnd.nextInt(16).toRadixString(16)).join();
         await prefs.setString(_kVisitor, id);
+      }
+      return id;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Random on-device guest id for the support chat thread.
+  /// The server stores only a hash of it.
+  static Future<String> supportGuestId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var id = prefs.getString(_kSupportGuest) ?? '';
+      if (id.isEmpty) {
+        final rnd = Random.secure();
+        id = List.generate(40, (_) => rnd.nextInt(16).toRadixString(16)).join();
+        await prefs.setString(_kSupportGuest, id);
       }
       return id;
     } catch (_) {
@@ -601,6 +619,7 @@ class _HomeShellState extends State<HomeShell> {
   String _category = 'all';
   String _country = 'all';
   String _city = 'الكل';
+  String _locationSource = '';
   bool _detectingLocation = false;
   String _query = '';
   List<Map<String, dynamic>> _photographers = [];
@@ -651,6 +670,7 @@ class _HomeShellState extends State<HomeShell> {
     if (savedLocCountry != null) {
       _country = savedLocCountry;
       _city = cfg['location_city'] as String? ?? 'الكل';
+      _locationSource = cfg['location_source'] as String? ?? '';
     }
     final savedTab = cfg['tab'] as int? ?? 0;
     if (mounted && savedTab >= 0 && savedTab <= 2) setState(() => _tab = savedTab);
@@ -684,6 +704,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _saveLocationChoice(String source) {
+    _locationSource = source;
     LocalConfigStore.save(
       locationCountry: _country,
       locationCity: _city,
@@ -1277,6 +1298,19 @@ class _HomeShellState extends State<HomeShell> {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.support_agent_outlined),
+                title: const Text('الدعم الفني'),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SupportChatScreen(api: widget.api, currentUser: widget.currentUser),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.settings_outlined),
                 title: const Text('الإعدادات'),
                 onTap: () {
@@ -1537,6 +1571,295 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
           onChanged: (v) => widget.onSettingsChanged(dark: v),
         ),
       ],
+    );
+  }
+}
+
+
+Widget supportBubble(Map<String, dynamic> m, String mineType, BuildContext context) {
+  final mine = m['sender_type'] == mineType;
+  final scheme = Theme.of(context).colorScheme;
+  final when = (m['created_at']?.toString() ?? '');
+  return Align(
+    alignment: mine ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+    child: Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
+      decoration: BoxDecoration(
+        color: mine ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(m['body']?.toString() ?? ''),
+          const SizedBox(height: 3),
+          Text(
+            '${mine ? 'أنت' : 'فريق كادر'} · ${when.length >= 16 ? when.substring(0, 16).replaceAll('T', ' ') : when}',
+            style: const TextStyle(fontSize: 11),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Support chat for everyone: guests (random on-device id) and
+/// signed-in users (their account). Replies from the admin team
+/// appear here; the thread is private.
+class SupportChatScreen extends StatefulWidget {
+  final ApiClient api;
+  final Map<String, dynamic>? currentUser;
+  const SupportChatScreen({super.key, required this.api, this.currentUser});
+  @override
+  State<SupportChatScreen> createState() => _SupportChatScreenState();
+}
+
+class _SupportChatScreenState extends State<SupportChatScreen> {
+  final _input = TextEditingController();
+  final _name = TextEditingController();
+  List<dynamic> _messages = [];
+  bool _hasConversation = false;
+  bool _loading = true;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load(silent: true));
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _input.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    try {
+      final guestId = await LocalConfigStore.supportGuestId();
+      final res = await widget.api.request('/api/support/conversation?guest_id=$guestId');
+      if (mounted) {
+        setState(() {
+          _messages = (res['messages'] as List<dynamic>?) ?? [];
+          _hasConversation = res['conversation'] != null;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final body = _input.text.trim();
+    if (body.isEmpty) return;
+    try {
+      final guestId = await LocalConfigStore.supportGuestId();
+      final res = await widget.api.request('/api/support/messages', method: 'POST', body: {
+        'body': body,
+        'guest_id': guestId,
+        'name': _name.text.trim(),
+        'website': '',
+      });
+      _input.clear();
+      if (mounted) {
+        setState(() {
+          _messages = (res['messages'] as List<dynamic>?) ?? [];
+          _hasConversation = true;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إرسال رسالتك، هنرد عليك هنا')),
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('الدعم الفني')),
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text('ابعت رسالتك وفريق كادر هيرد عليك هنا. المحادثة خاصة بيك وبفريق الإدارة بس.'),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _messages.isEmpty
+                    ? const Center(child: Text('لسه مفيش رسائل، ابعت أول رسالة'))
+                    : ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: _messages
+                            .map((raw) => supportBubble(Map<String, dynamic>.from(raw as Map), 'user', context))
+                            .toList(),
+                      ),
+          ),
+          if (widget.currentUser == null && !_hasConversation)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: TextField(
+                controller: _name,
+                maxLength: 80,
+                decoration: const InputDecoration(labelText: 'اسمك (اختياري)', border: OutlineInputBorder()),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    maxLength: 1000,
+                    maxLines: 3,
+                    minLines: 1,
+                    decoration: const InputDecoration(hintText: 'اكتب رسالتك هنا...', border: OutlineInputBorder()),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _send, child: const Text('إرسال')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Admin view of one support conversation: read and reply.
+class AdminSupportThreadScreen extends StatefulWidget {
+  final ApiClient api;
+  final int conversationId;
+  final String title;
+  const AdminSupportThreadScreen({super.key, required this.api, required this.conversationId, required this.title});
+  @override
+  State<AdminSupportThreadScreen> createState() => _AdminSupportThreadScreenState();
+}
+
+class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
+  final _input = TextEditingController();
+  List<dynamic> _messages = [];
+  String _status = 'open';
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.api.request('/api/admin/support/conversations/${widget.conversationId}');
+      if (mounted) {
+        setState(() {
+          _messages = (res['messages'] as List<dynamic>?) ?? [];
+          _status = (res['conversation'] as Map?)?['status']?.toString() ?? 'open';
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _reply() async {
+    final body = _input.text.trim();
+    if (body.isEmpty) return;
+    try {
+      final res = await widget.api.request(
+        '/api/admin/support/conversations/${widget.conversationId}/reply',
+        method: 'POST',
+        body: {'body': body},
+      );
+      _input.clear();
+      if (mounted) {
+        setState(() => _messages = (res['messages'] as List<dynamic>?) ?? []);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الرد')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _toggleStatus() async {
+    try {
+      final res = await widget.api.request(
+        '/api/admin/support/conversations/${widget.conversationId}/status',
+        method: 'PUT',
+        body: {'status': _status == 'closed' ? 'open' : 'closed'},
+      );
+      if (mounted) {
+        setState(() => _status = (res['conversation'] as Map?)?['status']?.toString() ?? _status);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          TextButton(
+            onPressed: _toggleStatus,
+            child: Text(_status == 'closed' ? 'فتح المحادثة' : 'إغلاق المحادثة'),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: _messages
+                        .map((raw) => supportBubble(Map<String, dynamic>.from(raw as Map), 'admin', context))
+                        .toList(),
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    maxLength: 1000,
+                    maxLines: 3,
+                    minLines: 1,
+                    decoration: const InputDecoration(hintText: 'اكتب الرد هنا...', border: OutlineInputBorder()),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _reply, child: const Text('إرسال الرد')),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2112,6 +2435,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _team;
   Map<String, dynamic>? _accounts;
   Map<String, dynamic>? _visitors;
+  Map<String, dynamic>? _support;
   String _accountQuery = '';
   String _adminSection = 'photographers';
   bool _loading = true;
@@ -2149,12 +2473,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         } catch (_) {
           visitors = Map<String, dynamic>.from((res['visitors'] as Map?) ?? {});
         }
+        Map<String, dynamic>? support;
+        if (_can('support')) {
+          try {
+            support = await widget.api.request('/api/admin/support/conversations');
+          } catch (_) {}
+        }
         if (mounted) {
           setState(() {
             _dash = res;
             _team = team;
             _accounts = accounts;
             _visitors = visitors;
+            _support = support;
           });
         }
       } else {
@@ -2426,6 +2757,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 statCard('bookings', stats['bookings_count'], 'كل الحجوزات (${stats['pending_bookings'] ?? 0} جديد)'),
                 statCard('reviews', stats['reviews_count'], 'إجمالي التقييمات'),
                 statCard('visitors', _visitors?['now'] ?? 0, 'الزوار الآن'),
+                if (_can('support')) statCard('support', _support?['unread_total'] ?? stats['support_unread'] ?? 0, 'شات الدعم'),
                 if (_can('team'))
                   statCard('team', ((_team?['members'] as List<dynamic>?) ?? []).length + ((_team?['invites'] as List<dynamic>?) ?? []).length, 'فريق الإدارة'),
               ],
@@ -2457,6 +2789,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
               padding: EdgeInsets.symmetric(vertical: 6),
               child: Text('الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.'),
             ),
+            const SizedBox(height: 14),
+          ],
+          if (_isStaff && _adminSection == 'support') ...[
+            Text('شات الدعم${(_support?['unread_total'] ?? 0) != 0 ? ' (${_support?['unread_total']} غير مقروءة)' : ''}',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (((_support?['conversations'] as List<dynamic>?) ?? []).isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد محادثات دعم بعد')))
+            else
+              ...((_support?['conversations'] as List<dynamic>?) ?? []).map((raw) {
+                final c = Map<String, dynamic>.from(raw as Map);
+                final unread = (c['unread_admin'] as num?)?.toInt() ?? 0;
+                return Card(
+                  child: ListTile(
+                    title: Text('${c['display_name'] ?? 'زائر'}'),
+                    subtitle: Text('${c['is_guest'] == true ? 'زائر' : 'حساب مسجل'} · ${c['status'] == 'closed' ? 'مغلقة' : 'مفتوحة'}\n${c['last_body'] ?? ''}'),
+                    isThreeLine: true,
+                    trailing: unread > 0
+                        ? CircleAvatar(radius: 12, backgroundColor: Colors.red, child: Text('$unread', style: const TextStyle(color: Colors.white, fontSize: 12)))
+                        : null,
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => AdminSupportThreadScreen(
+                            api: widget.api,
+                            conversationId: (c['id'] as num).toInt(),
+                            title: '${c['display_name'] ?? 'زائر'}',
+                          ),
+                        ),
+                      );
+                      await _load();
+                    },
+                  ),
+                );
+              }),
             const SizedBox(height: 14),
           ],
           if (_isStaff && _adminSection == 'photographers') ...[
