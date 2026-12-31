@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=23"' in index
-    assert 'src="./app.js?v=23"' in index
+    assert 'href="./style.css?v=24"' in index
+    assert 'src="./app.js?v=24"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v23"' in sw
-    assert '"./style.css?v=23"' in sw
-    assert '"./app.js?v=23"' in sw
+    assert 'CACHE_NAME = "kadr-v24"' in sw
+    assert '"./style.css?v=24"' in sw
+    assert '"./app.js?v=24"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2465,3 +2465,38 @@ def test_welcome_support_message_and_email_tool_on_registration():
     app_js = (root / "web-backend" / "app.js").read_text(encoding="utf-8")
     assert "data-adm-welcome-a" in app_js
     assert "/api/admin/support/welcome/" in app_js
+
+
+def test_advanced_filters_moved_from_directory_to_dashboard():
+    # Owner 2026-12-31: «مش عاوزها هنا عاوزها في الداش بورد» — the
+    # advanced filters (area/price/rating/verified/alert) must not render
+    # on the photographers page; they live in the admin dashboard and
+    # filter the dashboard photographers list there.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    directory = app_js.split("function renderDirectory() {", 1)[1].split(
+        "function renderProfile(", 1)[0]
+    for needle in ('id="area-filter"', 'id="min-price-filter"',
+                   'id="max-price-filter"', 'id="min-rating-filter"',
+                   'id="verified-only-filter"', 'id="save-alert-btn"',
+                   "filters-advanced", "advancedFiltersHtml"):
+        assert needle not in directory, needle
+    # Basic search stays on the photographers page.
+    for needle in ('id="search-input"', 'id="country-filter"',
+                   'id="city-filter"', 'id="sort-select"', "category-strip"):
+        assert needle in directory, needle
+    admin = app_js.split("function renderAdmin() {", 1)[1]
+    assert "فلاتر البحث المتقدمة" in admin
+    assert "advancedFiltersHtml(d.photographers)" in admin
+    assert "bindAdvancedFilters(renderAdmin)" in admin
+    assert "adminFilteredPhotographers" in admin
+    # The controls themselves still exist exactly once (in the helper).
+    for needle in ('id="area-filter"', 'id="min-price-filter"',
+                   'id="max-price-filter"', 'id="min-rating-filter"',
+                   'id="verified-only-filter"', 'id="save-alert-btn"'):
+        assert app_js.count(needle) == 1, needle
+    # Cache bumped so returning visitors get the moved filters.
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v24"' in sw
+    assert '"./app.js?v=24"' in sw

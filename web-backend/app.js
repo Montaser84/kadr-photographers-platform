@@ -34,6 +34,9 @@
     "الأحدث": "Newest",
     "الأكثر تقييمات": "Most reviewed",
     "موثّق بس": "Verified only",
+    "فلاتر البحث المتقدمة": "Advanced search filters",
+    "الفلاتر دي اتنقلت هنا في الداش بورد، وبتفلتر قائمة المصورين تحت على طول.": "These filters moved here to the dashboard, and filter the photographers list below right away.",
+    "لا توجد نتائج مطابقة للفلاتر المتقدمة": "No results match the advanced filters",
     "نبّهني بمصور جديد هنا": "Alert me about new photographers here",
     "لوحة المصور": "Photographer dashboard",
     "لوحة الإدارة": "Admin panel",
@@ -1144,7 +1147,7 @@
         </span>
         <button type="button" class="btn btn-danger btn-sm" data-del-alert="${a.id}">حذف</button>
       </div>`).join("")
-      : `<div class="empty-state"><p>لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك من الفلاتر ودوس «نبّهني بمصور جديد هنا».</p></div>`;
+      : `<div class="empty-state"><p>لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك ودوس «نبّهني بمصور جديد هنا» من فلاتر الداش بورد.</p></div>`;
     box.querySelectorAll("[data-del-alert]").forEach((b) => b.addEventListener("click", async () => {
       try {
         await api(`/api/alerts/${b.dataset.delAlert}`, { method: "DELETE" });
@@ -1385,6 +1388,37 @@
     `;
   }
 
+  // Advanced search filters (area / price / rating / verified / alert)
+  // live in the admin dashboard now, not on the photographers page
+  // (owner request 2026-12-31: «مش عاوزها هنا عاوزها في الداش بورد»).
+  function advancedFiltersHtml(sourcePhotographers) {
+    return `
+          <div class="filters-advanced">
+            <select id="area-filter" class="select" aria-label="المنطقة">
+              <option value="" ${!state.area ? "selected" : ""}>كل المناطق</option>
+              ${[...new Set((sourcePhotographers || []).map((x) => x.area).filter(Boolean))].map((a) => `<option value="${esc(a)}" ${state.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}
+            </select>
+            <input id="min-price-filter" type="number" min="0" class="input ltr-num" placeholder="السعر من" value="${esc(state.minPrice)}" />
+            <input id="max-price-filter" type="number" min="0" class="input ltr-num" placeholder="السعر لحد" value="${esc(state.maxPrice)}" />
+            <select id="min-rating-filter" class="select" aria-label="أقل تقييم">
+              <option value="" ${!state.minRating ? "selected" : ""}>أي تقييم</option>
+              ${[3, 4, 4.5].map((r) => `<option value="${r}" ${String(state.minRating) === String(r) ? "selected" : ""}>${r}★ فأكثر</option>`).join("")}
+            </select>
+            <label><input type="checkbox" id="verified-only-filter" ${state.verifiedOnly ? "checked" : ""} /> موثّق بس</label>
+            <button type="button" class="btn btn-accent btn-sm" id="save-alert-btn">نبّهني بمصور جديد هنا</button>
+          </div>`;
+  }
+
+  function bindAdvancedFilters(rerender) {
+    document.getElementById("area-filter")?.addEventListener("change", async (e) => { state.area = e.target.value; await loadPhotographers(); rerender(); });
+    document.getElementById("min-rating-filter")?.addEventListener("change", async (e) => { state.minRating = e.target.value; await loadPhotographers(); rerender(); });
+    document.getElementById("verified-only-filter")?.addEventListener("change", async (e) => { state.verifiedOnly = e.target.checked; await loadPhotographers(); rerender(); });
+    for (const [id, key] of [["min-price-filter", "minPrice"], ["max-price-filter", "maxPrice"]]) {
+      document.getElementById(id)?.addEventListener("change", async (e) => { state[key] = e.target.value; await loadPhotographers(); rerender(); });
+    }
+    document.getElementById("save-alert-btn")?.addEventListener("click", saveCurrentAlert);
+  }
+
   function renderDirectory() {
     const isFav = state.view === "favorites";
     const list = isFav ? state.photographers.filter((p) => state.favorites.has(p.id)) : state.photographers;
@@ -1442,20 +1476,6 @@
               <option value="reviews" ${state.sort === "reviews" ? "selected" : ""}>الأكثر تقييمات</option>
             </select>
           </div>
-          <div class="filters-advanced">
-            <select id="area-filter" class="select" aria-label="المنطقة">
-              <option value="" ${!state.area ? "selected" : ""}>كل المناطق</option>
-              ${[...new Set(state.photographers.map((x) => x.area).filter(Boolean))].map((a) => `<option value="${esc(a)}" ${state.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}
-            </select>
-            <input id="min-price-filter" type="number" min="0" class="input ltr-num" placeholder="السعر من" value="${esc(state.minPrice)}" />
-            <input id="max-price-filter" type="number" min="0" class="input ltr-num" placeholder="السعر لحد" value="${esc(state.maxPrice)}" />
-            <select id="min-rating-filter" class="select" aria-label="أقل تقييم">
-              <option value="" ${!state.minRating ? "selected" : ""}>أي تقييم</option>
-              ${[3, 4, 4.5].map((r) => `<option value="${r}" ${String(state.minRating) === String(r) ? "selected" : ""}>${r}★ فأكثر</option>`).join("")}
-            </select>
-            <label><input type="checkbox" id="verified-only-filter" ${state.verifiedOnly ? "checked" : ""} /> موثّق بس</label>
-            <button type="button" class="btn btn-accent btn-sm" id="save-alert-btn">نبّهني بمصور جديد هنا</button>
-          </div>
           <div class="category-strip">
             ${CATEGORIES.map((c) => `<button type="button" class="chip ${state.category === c.id ? "active" : ""}" data-cat="${c.id}">${esc(c.label)}</button>`).join("")}
           </div>
@@ -1490,13 +1510,6 @@
     document.getElementById("city-filter").addEventListener("change", async (e) => { state.city = e.target.value; state.area = ""; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
     document.getElementById("sort-select").addEventListener("change", async (e) => { state.sort = e.target.value; await loadPhotographers(); renderDirectory(); });
     document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", async () => { state.category = b.dataset.cat; await loadPhotographers(); renderDirectory(); }));
-    document.getElementById("area-filter")?.addEventListener("change", async (e) => { state.area = e.target.value; await loadPhotographers(); renderDirectory(); });
-    document.getElementById("min-rating-filter")?.addEventListener("change", async (e) => { state.minRating = e.target.value; await loadPhotographers(); renderDirectory(); });
-    document.getElementById("verified-only-filter")?.addEventListener("change", async (e) => { state.verifiedOnly = e.target.checked; await loadPhotographers(); renderDirectory(); });
-    for (const [id, key] of [["min-price-filter", "minPrice"], ["max-price-filter", "maxPrice"]]) {
-      document.getElementById(id)?.addEventListener("change", async (e) => { state[key] = e.target.value; await loadPhotographers(); renderDirectory(); });
-    }
-    document.getElementById("save-alert-btn")?.addEventListener("click", saveCurrentAlert);
     document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.country = "all"; state.city = "الكل"; state.area = ""; state.minPrice = ""; state.maxPrice = ""; state.verifiedOnly = false; state.minRating = ""; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
     bindCardActions();
   }
@@ -2394,9 +2407,20 @@
     }
     const s = d.stats;
 
+    const adminFilteredPhotographers = d.photographers.filter((p) =>
+      (!state.area || p.area === state.area) &&
+      (!state.minPrice || (p.min_price_egp || 0) >= Number(state.minPrice)) &&
+      (!state.maxPrice || ((p.min_price_egp || 0) > 0 && (p.min_price_egp || 0) <= Number(state.maxPrice))) &&
+      (!state.minRating || (p.rating || 0) >= Number(state.minRating)) &&
+      (!state.verifiedOnly || p.verified));
     const photographersPane = `
+      <div class="panel-card" style="margin-bottom:12px;">
+        <h3 style="margin:0 0 6px;">فلاتر البحث المتقدمة</h3>
+        <p style="font-size:0.88rem; color:var(--text-secondary); margin:0;">الفلاتر دي اتنقلت هنا في الداش بورد، وبتفلتر قائمة المصورين تحت على طول.</p>
+        ${advancedFiltersHtml(d.photographers)}
+      </div>
       <div class="bookings-list">
-        ${d.photographers.map((p) => `
+        ${adminFilteredPhotographers.map((p) => `
           <article class="booking-card">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <strong>${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label)}</strong>
@@ -2414,7 +2438,7 @@
               <button type="button" class="btn btn-danger btn-sm" data-adm-perm-p="${esc(p.id)}" data-adm-name="${esc(p.name)}">حذف نهائي</button>` : ""}
             </div>
           </article>
-        `).join("")}
+        `).join("") || `<div class="empty-state"><p>لا توجد نتائج مطابقة للفلاتر المتقدمة</p></div>`}
       </div>
     `;
 
@@ -2661,6 +2685,7 @@
     `;
 
     document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
+    bindAdvancedFilters(renderAdmin);
     document.getElementById("featured-config-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
