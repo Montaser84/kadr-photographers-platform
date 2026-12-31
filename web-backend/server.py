@@ -872,6 +872,9 @@ def init_db():
                 package_name TEXT NOT NULL,
                 price_egp INTEGER NOT NULL,
                 client_user_id INTEGER,
+                photographer_name TEXT DEFAULT '',
+                client_deleted INTEGER DEFAULT 0,
+                photographer_deleted INTEGER DEFAULT 0,
                 client_name TEXT NOT NULL,
                 client_phone TEXT NOT NULL,
                 booking_date TEXT NOT NULL,
@@ -1131,6 +1134,22 @@ def init_db():
             )
             conn.execute("DROP TABLE bookings_old_archive_migration")
             conn.execute("PRAGMA foreign_keys = ON")
+
+        # Migration: historical bookings keep the photographer's name
+        # after permanent deletion (owner decision: bookings stay as
+        # they were, with the names of the people involved).
+        _bcols = [r[1] for r in conn.execute("PRAGMA table_info(bookings)").fetchall()]
+        if _bcols and "photographer_name" not in _bcols:
+            conn.execute("ALTER TABLE bookings ADD COLUMN photographer_name TEXT DEFAULT ''")
+
+        # Migration: bookings show a «حساب محذوف» label beside the
+        # kept name when either side's account is deleted (archived
+        # accounts are detected live; permanent deletion sets a flag
+        # because the account row itself is gone).
+        _bcols = [r[1] for r in conn.execute("PRAGMA table_info(bookings)").fetchall()]
+        for _col in ("client_deleted", "photographer_deleted"):
+            if _bcols and _col not in _bcols:
+                conn.execute(f"ALTER TABLE bookings ADD COLUMN {_col} INTEGER DEFAULT 0")
 
         # Migration: support-chat contact details (account email for
         # signed-in users; mandatory mobile + personal email for guests).
@@ -3042,8 +3061,8 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
         booking_id = cur.lastrowid
         b = conn.execute(
             """
-            SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
-            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
+            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
             WHERE b.id = ?
             """,
             (booking_id,),
@@ -3059,8 +3078,8 @@ def list_my_bookings(user: dict[str, Any] = Depends(get_current_user)):
         # bookings sent to their photographer profile.
         rows = conn.execute(
             """
-            SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
-            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
+            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
             WHERE b.client_user_id = ? OR b.photographer_id = ?
             ORDER BY b.id DESC
             """,
@@ -3372,8 +3391,8 @@ def get_my_photographer(user: dict[str, Any] = Depends(require_photographer)):
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (user["photographer_id"],)).fetchone()
         bookings = conn.execute(
             """
-            SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
-            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
+            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+            FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
             WHERE b.photographer_id = ?
             ORDER BY b.id DESC
             """,
@@ -4430,8 +4449,8 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
             dict(r)
             for r in conn.execute(
                 """
-                SELECT b.*, COALESCE(p.name, 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw
-                FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id
+                SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+                FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
                 ORDER BY b.id DESC
                 """
             ).fetchall()
@@ -4647,16 +4666,72 @@ def admin_restore_photographer(photographer_id: str, user: dict[str, Any] = Depe
 
 
 def _permanently_delete_profile(conn, photographer_id: str) -> int:
-    """Erase a profile; historical bookings stay, anonymized."""
+    """Erase a profile; historical bookings stay with names kept."""
     preserved = conn.execute(
         "SELECT COUNT(*) FROM bookings WHERE photographer_id = ?", (photographer_id,)
     ).fetchone()[0]
     conn.execute(
-        "UPDATE bookings SET photographer_id = NULL, package_id = NULL WHERE photographer_id = ?",
+        "UPDATE bookings SET photographer_name = COALESCE("
+        "(SELECT name FROM photographers WHERE id = ?), photographer_name), "
+        "photographer_id = NULL, package_id = NULL, photographer_deleted = 1 WHERE photographer_id = ?",
+        (photographer_id, photographer_id),
+    )
+    # Direct chats and saved-alert notifications reference the profile
+    # without ON DELETE CASCADE, so they must go first or the profile
+    # delete fails with a foreign-key error.
+    conn.execute(
+        "DELETE FROM chat_messages WHERE conversation_id IN "
+        "(SELECT id FROM chat_conversations WHERE photographer_id = ?)",
         (photographer_id,),
+    )
+    conn.execute(
+        "DELETE FROM chat_conversations WHERE photographer_id = ?", (photographer_id,)
+    )
+    conn.execute(
+        "DELETE FROM alert_notifications WHERE photographer_id = ?", (photographer_id,)
     )
     conn.execute("DELETE FROM photographers WHERE id = ?", (photographer_id,))
     return preserved
+
+
+def _delete_account_linked_rows(conn, user_id: int) -> None:
+    """Erase rows that reference the account without ON DELETE CASCADE.
+
+    Every registrant gets a welcome support conversation, and accounts
+    can also hold direct chats and saved alerts; leaving any of those
+    behind made permanent deletion fail with a foreign-key error
+    (shown to the admin as an unexpected error). Historical bookings
+    and reviews are anonymized by the caller, not deleted here.
+    """
+    conn.execute(
+        "DELETE FROM support_messages WHERE conversation_id IN "
+        "(SELECT id FROM support_conversations WHERE user_id = ?)",
+        (user_id,),
+    )
+    conn.execute("DELETE FROM support_conversations WHERE user_id = ?", (user_id,))
+    # Messages this account sent in other people's support threads
+    # (e.g. admin replies) stay, just without the sender link.
+    conn.execute(
+        "UPDATE support_messages SET sender_user_id = NULL WHERE sender_user_id = ?",
+        (user_id,),
+    )
+    conn.execute(
+        "DELETE FROM chat_messages WHERE conversation_id IN "
+        "(SELECT id FROM chat_conversations "
+        "WHERE client_user_id = ? OR photographer_user_id = ?) "
+        "OR sender_user_id = ?",
+        (user_id, user_id, user_id),
+    )
+    conn.execute(
+        "DELETE FROM chat_conversations "
+        "WHERE client_user_id = ? OR photographer_user_id = ?",
+        (user_id, user_id),
+    )
+    conn.execute("DELETE FROM alert_notifications WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM saved_alerts WHERE user_id = ?", (user_id,))
+    # People this account invited keep their accounts; only the
+    # referral link to the erased account is dropped.
+    conn.execute("UPDATE users SET referred_by = NULL WHERE referred_by = ?", (user_id,))
 
 
 @app.delete("/api/admin/archive/accounts/{user_id}")
@@ -4664,7 +4739,7 @@ def admin_permanently_delete_account(user_id: int, user: dict[str, Any] = Depend
     """Permanent deletion, from the archive only (owner/admin).
 
     Erases the account, its photographer profile, packages, portfolio
-    and sessions. Historical bookings are preserved anonymized.
+    and sessions. Historical bookings are preserved with the names as booked.
     """
     with get_db() as conn:
         row = conn.execute(
@@ -4681,8 +4756,11 @@ def admin_permanently_delete_account(user_id: int, user: dict[str, Any] = Depend
         preserved = conn.execute(
             "SELECT COUNT(*) FROM bookings WHERE client_user_id = ?", (user_id,)
         ).fetchone()[0]
+        # Historical bookings stay exactly as booked, with the
+        # client's name and phone (owner decision); only the account
+        # link is dropped.
         conn.execute(
-            "UPDATE bookings SET client_user_id = NULL, client_name = 'عميل محذوف', client_phone = '' WHERE client_user_id = ?",
+            "UPDATE bookings SET client_user_id = NULL, client_deleted = 1 WHERE client_user_id = ?",
             (user_id,),
         )
         conn.execute(
@@ -4693,6 +4771,7 @@ def admin_permanently_delete_account(user_id: int, user: dict[str, Any] = Depend
         ).fetchone()
         if profile:
             preserved += _permanently_delete_profile(conn, profile["id"])
+        _delete_account_linked_rows(conn, user_id)
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM admin_invites WHERE email = ?", (row["email"],))
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))

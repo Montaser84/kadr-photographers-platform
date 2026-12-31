@@ -360,6 +360,8 @@
     "الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.": "Counts start when statistics were enabled and use a random on-device id, with no IP or personal data stored.",
     // Toasts & common errors (incl. server messages)
     "حدث خطأ غير متوقع": "An unexpected error occurred",
+    "حساب محذوف مؤقت": "Temporarily deleted account",
+    "حساب محذوف نهائي": "Permanently deleted account",
     "تم حفظ تقييمك!": "Your review was saved!",
     "تم تحديث حالة الحجز!": "Booking status updated!",
     "تم حفظ بيانات بروفايلك بنجاح!": "Your profile details were saved successfully!",
@@ -1760,7 +1762,7 @@
                   <span class="status-pill ${st.cls}">${st.label}</span>
                   <span class="ltr-num" style="font-size:0.78rem; color:var(--text-muted);">${esc(b.created_at)}</span>
                 </div>
-                <h2 style="margin:0; font-size:1.05rem;">${esc(isPhotog ? b.client_name : b.photographer_name)} — ${esc(b.package_name)}</h2>
+                <h2 style="margin:0; font-size:1.05rem;">${esc(isPhotog ? b.client_name : b.photographer_name)} — ${esc(b.package_name)} ${(isPhotog ? b.client_account_deleted : b.photographer_account_deleted) ? `<span style="color:#e5484d; font-size:0.78rem; font-weight:700;">${tr((isPhotog ? b.client_account_deleted : b.photographer_account_deleted) === 2 ? "حساب محذوف نهائي" : "حساب محذوف مؤقت")}</span>` : ""}</h2>
                 <div style="font-size:0.88rem; color:var(--text-secondary);">
                   <div>السعر: <strong>${fmtPriceHtml(b.price_egp)}</strong></div>
                   <div>التاريخ: <strong class="ltr-num">${esc(b.booking_date)}</strong> ${b.location ? "· " + esc(b.location) : ""}</div>
@@ -2488,7 +2490,7 @@
                 <span class="status-pill ${st.cls}">${st.label}</span>
                 <span class="ltr-num" style="font-size:0.78rem; color:var(--text-muted);">${esc(b.booking_date)}</span>
               </div>
-              <strong>${esc(b.client_name)} ← ${esc(b.photographer_name)}</strong>
+              <strong>${esc(b.client_name)} ← ${esc(b.photographer_name)}</strong> ${(b.client_account_deleted || b.photographer_account_deleted) ? `<span style="color:#e5484d; font-size:0.78rem; font-weight:700;">${tr(Math.max(b.client_account_deleted || 0, b.photographer_account_deleted || 0) === 2 ? "حساب محذوف نهائي" : "حساب محذوف مؤقت")}</span>` : ""}
               <div style="font-size:0.85rem; color:var(--text-secondary);">${esc(b.package_name)} · ${fmtPriceHtml(b.price_egp)}</div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 ${can("bookings") && b.status !== "confirmed" ? `<button type="button" class="btn btn-accent btn-sm" data-adm-bk="${b.id}" data-adm-st="confirmed">تأكيد</button>` : ""}

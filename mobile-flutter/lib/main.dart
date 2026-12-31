@@ -5291,7 +5291,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               final b = Map<String, dynamic>.from(raw as Map);
               return Card(
                 child: ListTile(
-                  title: Text('${b['client_name'] ?? b['photographer_name']} — ${b['package_name']}'),
+                  title: Text('${b['client_name'] ?? b['photographer_name']} — ${b['package_name']}${((b['client_account_deleted'] ?? 0) != 0 || (b['photographer_account_deleted'] ?? 0) != 0) ? ((b['client_account_deleted'] == 2 || b['photographer_account_deleted'] == 2) ? ' · حساب محذوف نهائي' : ' · حساب محذوف مؤقت') : ''}'),
                   subtitle: Text('${b['booking_date']} · ${widget.formatPrice((b['price_egp'] as num).toInt())} · ${b['status']}'),
                   trailing: isPhotog && b['status'] == 'pending'
                       ? TextButton(

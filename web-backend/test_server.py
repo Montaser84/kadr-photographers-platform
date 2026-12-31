@@ -1459,6 +1459,11 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
     # Delete again, then permanent deletion erases but keeps the booking
     # anonymized.
     assert client.delete(f"/api/admin/accounts/{victim_id}", headers=owner_h).status_code == 200
+    # Temporary deletion: booking keeps the names, labelled deleted.
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    temp = [b for b in overview["bookings"] if b["client_name"] == "عميل الحذف النهائي"]
+    assert temp and all(b["photographer_account_deleted"] == 1 for b in temp)
+    assert all(b["photographer_name"] == "Monto" for b in temp)
     res = client.delete(f"/api/admin/archive/accounts/{victim_id}", headers=owner_h)
     assert res.status_code == 200 and res.json()["deleted"] is True
     assert res.json()["preserved_bookings"] >= 1
@@ -1467,7 +1472,7 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
     overview = client.get("/api/admin/overview", headers=owner_h).json()
     assert pid not in [p["id"] for p in overview["photographers"]]
     anon = [b for b in overview["bookings"] if b["photographer_id"] is None]
-    assert anon and all(b["photographer_name"] == "مصور محذوف" for b in anon)
+    assert anon and all(b["photographer_name"] == "مصور هيتحذف" for b in anon)
 
     # Profile-only soft delete + restore, permanent only from deleted.
     solo = client.post("/api/auth/register", json={
@@ -3037,3 +3042,85 @@ def test_review_client_only_not_self_no_duplicates():
                       json={"author": "يوسف", "rating": 5, "comment": "أنا"},
                       headers=auth(own))
     assert res.status_code == 400
+
+
+def test_permanent_delete_account_with_support_chat_alerts_and_booking():
+    # Owner session (created by earlier tests in a full run).
+    res = client.post("/api/auth/login", json={
+        "email": "montosasa84@gmail.com", "password": "secret123"})
+    if res.status_code != 200:
+        res = client.post("/api/auth/register", json={
+            "name": "المالك", "email": "montosasa84@gmail.com",
+            "password": "secret123", "role": "client", "phone": "01000000001"})
+    assert res.status_code == 200, res.text
+    owner_h = auth(res.json()["token"])
+
+    # A photographer: registration alone gives them a welcome support
+    # conversation, which used to block permanent deletion (FK error
+    # shown as «حدث خطأ غير متوقع»).
+    victim = client.post("/api/auth/register", json={
+        "name": "Monto", "email": "perm-delete@kadr.test",
+        "password": "secret123", "role": "photographer", "phone": "01055551237",
+        "national_id": "29001011234006",
+        "specialty": "weddings", "country": "EG", "city": "القاهرة",
+    })
+    assert victim.status_code == 200, victim.text
+    victim_h = auth(victim.json()["token"])
+    pid = client.get("/api/me/photographer", headers=victim_h).json()["photographer"]["id"]
+
+    # A client who books, chats with the photographer and saves an alert.
+    guest = client.post("/api/auth/register", json={
+        "name": "عميل الحذف النهائي", "email": "perm-delete-client@kadr.test",
+        "password": "secret123", "role": "client", "phone": "01055551238",
+    })
+    assert guest.status_code == 200, guest.text
+    guest_h = auth(guest.json()["token"])
+    booking = client.post("/api/bookings", json={
+        "photographer_id": pid, "package_name": "طلب حجز مخصص", "price_egp": 0,
+        "client_name": "عميل الحذف النهائي", "client_phone": "01055551238",
+        "booking_date": future(),
+    }, headers=guest_h)
+    assert booking.status_code == 200, booking.text
+    conv = client.post("/api/chat/start", json={"photographer_id": pid}, headers=guest_h)
+    assert conv.status_code == 200, conv.text
+    conv_id = conv.json()["conversation"]["id"]
+    assert client.post(f"/api/chat/conversations/{conv_id}/messages",
+                       json={"body": "أهلاً"}, headers=guest_h).status_code == 200
+    assert client.post("/api/alerts", json={
+        "country": "EG", "city": "القاهرة", "area": "", "specialty": "weddings",
+    }, headers=victim_h).status_code == 200
+
+    accounts = client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]
+    victim_id = next(a["id"] for a in accounts if a["email"] == "perm-delete@kadr.test")
+    guest_id = next(a["id"] for a in accounts if a["email"] == "perm-delete-client@kadr.test")
+
+    # Archive, then permanent deletion must succeed despite the welcome
+    # support thread, the direct chat and the saved alert.
+    assert client.delete(f"/api/admin/accounts/{victim_id}", headers=owner_h).status_code == 200
+    res = client.delete(f"/api/admin/archive/accounts/{victim_id}", headers=owner_h)
+    assert res.status_code == 200 and res.json()["deleted"] is True, res.text
+    assert res.json()["preserved_bookings"] >= 1
+    assert victim_id not in [a["id"] for a in
+                             client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]]
+    # Historical booking stays as booked, with both names kept.
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    anon = [b for b in overview["bookings"]
+            if b["photographer_id"] is None and b["client_name"] == "عميل الحذف النهائي"]
+    assert anon and all(b["photographer_name"] == "Monto" for b in anon)
+    assert all(b["photographer_account_deleted"] == 2 for b in anon)
+    assert all(b["client_phone"].replace(" ", "").endswith("55551238") for b in anon)
+    # The client account itself is untouched and can still sign in.
+    assert client.post("/api/auth/login", json={
+        "email": "perm-delete-client@kadr.test", "password": "secret123"}).status_code == 200
+
+    # Same for a client account (welcome support + chat + booking as client).
+    assert client.delete(f"/api/admin/accounts/{guest_id}", headers=owner_h).status_code == 200
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    temp = [b for b in overview["bookings"] if b["client_name"] == "عميل الحذف النهائي"]
+    assert temp and all(b["client_account_deleted"] == 1 for b in temp)
+    res = client.delete(f"/api/admin/archive/accounts/{guest_id}", headers=owner_h)
+    assert res.status_code == 200 and res.json()["deleted"] is True, res.text
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    kept = [b for b in overview["bookings"] if b["client_name"] == "عميل الحذف النهائي"]
+    assert kept and all(b["client_phone"].replace(" ", "").endswith("55551238") for b in kept)
+    assert all(b["client_account_deleted"] == 2 for b in kept)
