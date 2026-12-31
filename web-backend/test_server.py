@@ -699,8 +699,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=28"' in index
-    assert 'src="./app.js?v=28"' in index
+    assert 'href="./style.css?v=29"' in index
+    assert 'src="./app.js?v=29"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1075,9 +1075,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v28"' in sw
-    assert '"./style.css?v=28"' in sw
-    assert '"./app.js?v=28"' in sw
+    assert 'CACHE_NAME = "kadr-v29"' in sw
+    assert '"./style.css?v=29"' in sw
+    assert '"./app.js?v=29"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2547,7 +2547,7 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
     assert "welcome-channel-modal" in app_js
     assert "body: { channel }" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v28"' in sw
+    assert 'CACHE_NAME = "kadr-v29"' in sw
 
 
 
@@ -2583,8 +2583,8 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v28"' in sw
-    assert '"./app.js?v=28"' in sw
+    assert 'CACHE_NAME = "kadr-v29"' in sw
+    assert '"./app.js?v=29"' in sw
 
 
 def test_new_photographer_alert_saved_on_total_accounts_square():
@@ -2615,8 +2615,8 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v28"' in sw
-    assert '"./app.js?v=28"' in sw
+    assert 'CACHE_NAME = "kadr-v29"' in sw
+    assert '"./app.js?v=29"' in sw
 
 
 def test_support_compose_text_clear_in_light_and_dark():
@@ -2638,8 +2638,8 @@ def test_support_compose_text_clear_in_light_and_dark():
     assert css.count("--text:") == 2
     # Cache bumped so returning visitors get the clearer box.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v28"' in sw
-    assert '"./style.css?v=28"' in sw
+    assert 'CACHE_NAME = "kadr-v29"' in sw
+    assert '"./style.css?v=29"' in sw
 
 
 def test_photographer_qr_code_auto_generated_and_profile_button():
@@ -2685,5 +2685,78 @@ def test_photographer_qr_code_auto_generated_and_profile_button():
     assert 'id="qr-modal"' in index and 'id="qr-profile-img"' in index
     assert "تنزيل الباركود" in index
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v28"' in sw
-    assert '"./app.js?v=28"' in sw
+    assert 'CACHE_NAME = "kadr-v29"' in sw
+    assert '"./app.js?v=29"' in sw
+
+
+def test_five_colour_strength_badge_levels():
+    # Five colours only, weakest to strongest, by successful invite signups.
+    cases = [
+        (0, 0, "", "زائر متعاون", 5, 5),
+        (4, 0, "", "زائر متعاون", 5, 1),
+        (5, 1, "yellow", "زائر متعاون", 10, 5),
+        (9, 1, "yellow", "زائر متعاون", 10, 1),
+        (10, 2, "green", "زائر نشيط", 20, 10),
+        (19, 2, "green", "زائر نشيط", 20, 1),
+        (20, 3, "blue", "زائر مؤثر", 50, 30),
+        (49, 3, "blue", "زائر مؤثر", 50, 1),
+        (50, 4, "purple", "زائر قوي", 100, 50),
+        (99, 4, "purple", "زائر قوي", 100, 1),
+        (100, 5, "gold", "زائر أسطورة", None, 0),
+        (250, 5, "gold", "زائر أسطورة", None, 0),
+    ]
+    for count, level, color, label, next_goal, remaining in cases:
+        info = server.cooperative_info_from_count(count, "client")
+        assert info["cooperative_level"] == level, (count, info)
+        assert info["cooperative_color"] == color, (count, info)
+        assert info["cooperative"] is (level > 0)
+        assert info["cooperative_label"] == label
+        assert info["referral_next_goal"] == next_goal
+        assert info["referral_remaining"] == remaining
+    assert server.cooperative_info_from_count(100, "photographer")[
+        "cooperative_label"] == "مصور أسطورة"
+    assert [t["color"] for t in server.BADGE_TIERS] == [
+        "yellow", "green", "blue", "purple", "gold"]
+
+    # End to end: crossing 5 -> 10 turns yellow into green on /me.
+    res = client.post("/api/auth/register", json={
+        "name": "زائر مستويات", "email": "levels-visitor@example.com",
+        "password": "secret123", "role": "client", "phone": "01001119901",
+        "country": "EG",
+    })
+    assert res.status_code == 200, res.text
+    code = res.json()["user"]["referral_code"]
+    token = res.json()["token"]
+    for i in range(10):
+        r = client.post("/api/auth/register", json={
+            "name": f"صديق مستويات {i}",
+            "email": f"levels-friend{i}@example.com",
+            "password": "secret123", "role": "client",
+            "phone": f"0100111991{i}", "country": "EG",
+            "referral_code": code,
+        })
+        assert r.status_code == 200, r.text
+        if i == 4:
+            me = client.get("/api/auth/me", headers=auth(token)).json()["user"]
+            assert me["cooperative_color"] == "yellow"
+            assert me["cooperative_level"] == 1
+    me = client.get("/api/auth/me", headers=auth(token)).json()["user"]
+    assert me["referral_count"] == 10
+    assert me["cooperative_color"] == "green"
+    assert me["cooperative_color_label"] == "أخضر"
+    assert me["cooperative_label"] == "زائر نشيط"
+    assert me["referral_next_goal"] == 20 and me["referral_remaining"] == 10
+
+    # Website surfaces carry the colour; cache bumped.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    css = (root / "style.css").read_text(encoding="utf-8")
+    for color in ("yellow", "green", "blue", "purple", "gold"):
+        assert f"badge-{color}" in css
+        assert color in app_js
+    assert "cooperative_color" in app_js
+    assert "other_cooperative_color" in app_js
+    assert "author_cooperative_color" in app_js
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v29"' in sw

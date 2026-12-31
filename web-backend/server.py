@@ -1572,8 +1572,8 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         ]
         data["reviews"] = [
             {"id": x["id"], "author": x["author"], "rating": int(x["rating"]), "comment": x["comment"], "date": x["created_at"],
-             "author_cooperative": int(x["author_referrals"] or 0) >= REFERRAL_GOAL,
-             "author_cooperative_label": cooperative_label("client")}
+             **{"author_" + k: v for k, v in cooperative_info_from_count(
+                 int(x["author_referrals"] or 0), "client").items()}}
             for x in revs
         ]
         data["availability"] = [
@@ -1939,12 +1939,25 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
 
 
 # ---------------------------------------------------------------------------
-# Invite codes + yellow cooperative badge (visitors AND photographers).
-# Every account gets a code; when 5 friends register with it, the owner
-# earns the yellow badge: «مصور متعاون» for photographers and
-# «زائر متعاون» for visitors/clients.
+# Invite codes + five-colour strength badge (visitors AND photographers).
+# Every account gets a code; as more friends register with it, the badge
+# grows like a tree through five colours, weakest to strongest:
+# yellow (5) -> green (10) -> blue (20) -> purple (50) -> gold (100).
+# The colour shows how strong the photographer/visitor is on Kadr.
 # ---------------------------------------------------------------------------
 REFERRAL_GOAL = 5
+BADGE_TIERS = [
+    {"level": 1, "goal": 5, "color": "yellow", "color_label": "أصفر",
+     "emoji": "🟡", "title": "متعاون"},
+    {"level": 2, "goal": 10, "color": "green", "color_label": "أخضر",
+     "emoji": "🟢", "title": "نشيط"},
+    {"level": 3, "goal": 20, "color": "blue", "color_label": "أزرق",
+     "emoji": "🔵", "title": "مؤثر"},
+    {"level": 4, "goal": 50, "color": "purple", "color_label": "بنفسجي",
+     "emoji": "🟣", "title": "قوي"},
+    {"level": 5, "goal": 100, "color": "gold", "color_label": "دهبي",
+     "emoji": "🟠", "title": "أسطورة"},
+]
 
 
 def make_referral_code(conn: sqlite3.Connection) -> str:
@@ -1966,18 +1979,43 @@ def referral_count(conn: sqlite3.Connection, user_id) -> int:
     return int(row["c"]) if row else 0
 
 
-def cooperative_label(role: str) -> str:
-    return "مصور متعاون" if role == "photographer" else "زائر متعاون"
+def cooperative_label(role: str, title: str = "متعاون") -> str:
+    return f"مصور {title}" if role == "photographer" else f"زائر {title}"
+
+
+def badge_tier(count: int) -> dict[str, Any] | None:
+    tier = None
+    for candidate in BADGE_TIERS:
+        if count >= candidate["goal"]:
+            tier = candidate
+    return tier
+
+
+def cooperative_info_from_count(count: int, role: str) -> dict[str, Any]:
+    count = max(0, int(count or 0))
+    tier = badge_tier(count)
+    next_tier = next((t for t in BADGE_TIERS if count < t["goal"]), None)
+    return {
+        "cooperative": tier is not None,
+        "cooperative_label": cooperative_label(
+            role, tier["title"] if tier else BADGE_TIERS[0]["title"]),
+        "cooperative_level": tier["level"] if tier else 0,
+        "cooperative_color": tier["color"] if tier else "",
+        "cooperative_color_label": tier["color_label"] if tier else "",
+        "cooperative_emoji": tier["emoji"] if tier else "",
+        "referral_count": count,
+        "referral_goal": REFERRAL_GOAL,
+        "referral_next_goal": next_tier["goal"] if next_tier else None,
+        "referral_next_color": next_tier["color"] if next_tier else "",
+        "referral_next_color_label": (
+            next_tier["color_label"] if next_tier else ""),
+        "referral_remaining": (
+            next_tier["goal"] - count if next_tier else 0),
+    }
 
 
 def cooperative_info(conn: sqlite3.Connection, user_id, role: str) -> dict[str, Any]:
-    count = referral_count(conn, user_id)
-    return {
-        "cooperative": count >= REFERRAL_GOAL,
-        "cooperative_label": cooperative_label(role),
-        "referral_count": count,
-        "referral_goal": REFERRAL_GOAL,
-    }
+    return cooperative_info_from_count(referral_count(conn, user_id), role)
 
 
 # ---------------------------------------------------------------------------
@@ -2022,7 +2060,7 @@ def build_welcome_email(name: str, email: str, role: str, referral_code: str = "
             f"\nكود الدعوة بتاعك: {referral_code}\n"
             f"رابط الدعوة: {invite_link}\n"
             f"ابعت الكود أو الرابط لخمسة من صحابك، ولو سجلوا بيه هتاخد "
-            f"علامة التوثيق الصفرا ومعناها إنك {badge_label} على كادر.\n"
+            f"علامة التوثيق الصفرا ومعناها إنك {badge_label} على كادر. وكل ما دعواتك تزيد لون العلامة يكبر: أصفر ثم أخضر ثم أزرق ثم بنفسجي ثم دهبي، واللون يدل على قوتك.\n"
         )
         invite_html = (
             '<div style="margin:20px 0 0;background:#2a2113;border:1px solid #8a6a1f;'
@@ -2031,7 +2069,7 @@ def build_welcome_email(name: str, email: str, role: str, referral_code: str = "
             f'🟡 كود الدعوة بتاعك: <strong dir="ltr">{html_lib.escape(referral_code)}</strong></p>'
             '<p style="margin:0 0 10px;font-size:14px;line-height:1.9;color:#d8cbb2">'
             f'ابعت الكود أو رابط الدعوة لخمسة من صحابك، ولو سجلوا بيه هتاخد '
-            f'علامة التوثيق الصفرا ومعناها إنك {badge_label} على كادر.</p>'
+            f'علامة التوثيق الصفرا ومعناها إنك {badge_label} على كادر. وكل ما دعواتك تزيد لون العلامة يكبر: أصفر ثم أخضر ثم أزرق ثم بنفسجي ثم دهبي.</p>'
             f'<a href="{invite_link}" dir="ltr" style="color:#e8b25c;font-size:13px">{invite_link}</a></div>'
         )
     msg = EmailMessage()
@@ -2128,7 +2166,7 @@ def welcome_support_body(name: str, role: str, referral_code: str = "") -> str:
             f"\n🟡 كود الدعوة بتاعك: {referral_code}\n"
             f"رابط الدعوة: {site_url}/?ref={referral_code}\n"
             f"ابعت الكود أو الرابط لخمسة من صحابك، ولو سجلوا بيه هتاخد "
-            f"علامة التوثيق الصفرا ومعناها إنك {cooperative_label(role)} على كادر.\n"
+            f"علامة التوثيق الصفرا ومعناها إنك {cooperative_label(role)} على كادر. وكل ما دعواتك تزيد لون العلامة يكبر: أصفر ثم أخضر ثم أزرق ثم بنفسجي ثم دهبي، واللون يدل على قوتك.\n"
         )
     return (
         f"{WELCOME_SUPPORT_PREFIX} يا {safe_name} 🎉\n"
@@ -4066,10 +4104,8 @@ def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] 
             "created_at": r["created_at"],
             "archived": bool(r["archived_at"]),
             "archived_at": r["archived_at"],
-            "cooperative": int(r["referral_count"] or 0) >= REFERRAL_GOAL,
-            "cooperative_label": cooperative_label(r["role"]),
-            "referral_count": int(r["referral_count"] or 0),
-            "referral_goal": REFERRAL_GOAL,
+            **cooperative_info_from_count(
+                int(r["referral_count"] or 0), r["role"]),
         })
     return {"accounts": accounts, "total": len(accounts), "contact_details": full,
             "section": section, "counts": counts}

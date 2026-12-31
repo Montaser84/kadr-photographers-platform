@@ -205,6 +205,11 @@ a { color: inherit; text-decoration: none; }
 .verified-icon { color: var(--accent); flex-shrink: 0; }
 .cooperative-icon { flex-shrink: 0; vertical-align: -2px; }
 .cooperative-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(245,197,24,.16); color: #b8860b; border: 1px solid rgba(245,197,24,.55); border-radius: 999px; padding: 1px 8px; font-size: .78rem; font-weight: 800; vertical-align: middle; }
+.cooperative-badge.badge-yellow { background: rgba(245,197,24,.16); color: #9a7208; border-color: rgba(245,197,24,.6); }
+.cooperative-badge.badge-green { background: rgba(34,163,85,.14); color: #14703a; border-color: rgba(34,163,85,.55); }
+.cooperative-badge.badge-blue { background: rgba(47,127,224,.14); color: #1c5ca8; border-color: rgba(47,127,224,.55); }
+.cooperative-badge.badge-purple { background: rgba(139,79,216,.15); color: #6530a8; border-color: rgba(139,79,216,.55); }
+.cooperative-badge.badge-gold { background: linear-gradient(135deg, rgba(217,154,22,.28), rgba(245,197,24,.18)); color: #8a5d05; border-color: rgba(217,154,22,.8); box-shadow: 0 0 0 1px rgba(217,154,22,.25), 0 2px 8px rgba(217,154,22,.25); }
 .card-location { font-size: 0.82rem; color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; }
 .rating-pill { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); padding: 3px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 800; shrink: 0; }
 .rating-pill svg { color: var(--star); }

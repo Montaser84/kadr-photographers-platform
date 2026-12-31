@@ -748,10 +748,12 @@
     qr: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h3v3h-3z"/></svg>`,
     cooperative: `<svg class="cooperative-icon" width="16" height="16" viewBox="0 0 24 24" fill="#f5c518" aria-label="علامة صفرا"><path d="M12 2 14.8 4.2l3.5-.1 1 3.4 2.9 2-1.1 3.3 1.1 3.3-2.9 2-1 3.4-3.5-.1L12 22l-2.8-2.2-3.5.1-1-3.4-2.9-2L2.9 11.2 1.8 7.9l2.9-2 1-3.4 3.5.1L12 2Zm-1.1 13.7 5.2-5.2-1.4-1.4-3.8 3.8-1.9-1.9-1.4 1.4 3.3 3.3Z"/></svg>`
   };
-  // Yellow cooperative badge: visitors and photographers alike earn it
-  // after 5 friends register with their invite code.
-  const coopBadge = (on, label) => on
-    ? `<span class="cooperative-badge" title="${esc(label || "متعاون")}">${ICONS.cooperative} ${esc(label || "متعاون")}</span>` : "";
+  // Five-colour strength badge: yellow -> green -> blue -> purple -> gold
+  // as more friends register with the invite code (5/10/20/50/100).
+  const BADGE_COLORS = { yellow: "#f5c518", green: "#22a355", blue: "#2f7fe0", purple: "#8b4fd8", gold: "#d99a16" };
+  const coopIcon = (color) => ICONS.cooperative.replace("#f5c518", BADGE_COLORS[color] || BADGE_COLORS.yellow);
+  const coopBadge = (on, label, color) => on
+    ? `<span class="cooperative-badge badge-${esc(color || "yellow")}" title="${esc(label || "متعاون")}">${coopIcon(color)} ${esc(label || "متعاون")}</span>` : "";
 
   const savedViewState = (() => { try { return JSON.parse(localStorage.getItem(LS_VIEW) || "{}"); } catch { return {}; } })();
   // Saved country/city choice (auto-detected or manual). Only the chosen
@@ -1061,7 +1063,7 @@
     const items = state.chatData?.conversations || [];
     box.innerHTML = items.length ? items.map((c) => `
       <button type="button" class="chat-list-item" data-open-chat="${c.id}">
-        <span class="ph-name-row">${avatarHtml(c.other_name, c.photographer_avatar)}<span><strong>${esc(c.other_name)}</strong> ${coopBadge(c.other_cooperative, c.other_cooperative_label)}<small>${esc(c.last_body || "ابدأ المحادثة")}</small></span></span>
+        <span class="ph-name-row">${avatarHtml(c.other_name, c.photographer_avatar)}<span><strong>${esc(c.other_name)}</strong> ${coopBadge(c.other_cooperative, c.other_cooperative_label, c.other_cooperative_color)}<small>${esc(c.last_body || "ابدأ المحادثة")}</small></span></span>
         ${c.unread ? `<span class="support-unread-badge">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}
       </button>`).join("")
       : `<div class="empty-state"><p>لسه مفيش محادثات. افتح بروفايل أي مصور ودوس «مراسلة».</p></div>`;
@@ -1365,7 +1367,7 @@
             <div class="ph-name-row">
               ${avatarHtml(p.name, p.avatar_url)}
               <div style="flex:1; min-width:0;">
-                <h2 class="card-name" data-open-profile="${esc(p.id)}">${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label)}</h2>
+                <h2 class="card-name" data-open-profile="${esc(p.id)}">${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label, p.cooperative_color)}</h2>
                 <div class="card-location">${ICONS.pin}<span>${esc(locationLabel(p))}</span></div>
               </div>
             </div>
@@ -1598,7 +1600,7 @@
           ${(p.reviews || []).map((r) => `
             <article class="review-item">
               <div class="review-head">
-                <div><strong>${esc(r.author)}</strong> ${coopBadge(r.author_cooperative, r.author_cooperative_label)}<div class="stars-row" style="display:flex; margin-top:2px;">${[1,2,3,4,5].map((s) => `<span style="opacity:${s <= r.rating ? 1 : 0.2}">${ICONS.star}</span>`).join("")}</div></div>
+                <div><strong>${esc(r.author)}</strong> ${coopBadge(r.author_cooperative, r.author_cooperative_label, r.author_cooperative_color)}<div class="stars-row" style="display:flex; margin-top:2px;">${[1,2,3,4,5].map((s) => `<span style="opacity:${s <= r.rating ? 1 : 0.2}">${ICONS.star}</span>`).join("")}</div></div>
                 <span class="ltr-num" style="font-size:0.78rem; color:var(--text-muted);">${esc(r.date)}</span>
               </div>
               <p style="margin:0; font-size:0.9rem; color:var(--text-secondary);">${esc(r.comment)}</p>
@@ -1623,7 +1625,7 @@
             <div class="profile-cover"><img src="${esc(p.cover)}" alt="${esc(p.name)}" /></div>
             <div class="profile-info">
               <div class="profile-title-row">
-                <span class="ph-name-row" style="gap:12px;">${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}<h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label)}</h1></span>
+                <span class="ph-name-row" style="gap:12px;">${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}<h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label, p.cooperative_color)}</h1></span>
                 <span class="profile-specialty">${p.is_featured ? "⭐ مصور مميز · " : ""}${esc(specialtiesLabel(p))}${p.is_showcase ? " · بروفايل عرض مبدئي مؤقت" : ""}</span>
               </div>
               <div class="profile-meta-list">
@@ -2430,7 +2432,7 @@
         ${adminFilteredPhotographers.map((p) => `
           <article class="booking-card">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label)}</strong>
+              <strong>${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label, p.cooperative_color)}</strong>
               ${p.archived ? `<span class="status-pill" style="background:#c0392b;color:#fff;">محذوف</span>` : `<span class="status-pill ${p.verified ? "status-confirmed" : "status-pending"}">${p.verified ? "موثّق" : "غير موثّق"}</span>`}
             </div>
             <div style="font-size:0.86rem; color:var(--text-secondary);">
@@ -2523,7 +2525,7 @@
         ${shownAccounts.map((a) => `
           <article class="booking-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <strong>${esc(a.name)}</strong> ${coopBadge(a.cooperative, a.cooperative_label)}
+              <strong>${esc(a.name)}</strong> ${coopBadge(a.cooperative, a.cooperative_label, a.cooperative_color)}
               <span style="display:flex;gap:6px;align-items:center;">
                 ${a.archived ? `<span class="status-pill" style="background:#c0392b;color:#fff;">محذوف</span>` : ""}
                 <span class="status-pill status-pending">${esc(ACCOUNT_ROLE_LABELS[a.account_role] || a.account_role)}${a.admin_role ? " · " + esc(ADMIN_ROLE_LABELS[a.admin_role] || a.admin_role) : ""}</span>
@@ -2633,7 +2635,7 @@
           </article>`).join("") || `<div class="empty-state"><p>لا توجد طلبات تمييز بعد</p></div>`}
       </div>
       ${(afd.active || []).length ? `<h4>المميزون حاليًا</h4><div class="bookings-list">${afd.active.map((a) => `
-        <article class="booking-card"><strong>${esc(a.name)}</strong> ${coopBadge(a.cooperative, a.cooperative_label)}
+        <article class="booking-card"><strong>${esc(a.name)}</strong> ${coopBadge(a.cooperative, a.cooperative_label, a.cooperative_color)}
           <div style="font-size:0.86rem;">حتى <span class="ltr-num">${esc(a.featured_until.slice(0, 10))}</span></div>
           <button type="button" class="btn btn-danger btn-sm" data-featured-revoke="${esc(a.id)}">إلغاء التمييز</button>
         </article>`).join("")}</div>` : ""}
@@ -3224,9 +3226,12 @@
       const code = u.referral_code || "";
       const link = `${location.origin}${location.pathname}?ref=${encodeURIComponent(code)}`;
       const label = u.cooperative_label || (u.role === "photographer" ? "مصور متعاون" : "زائر متعاون");
+      const nextText = u.referral_next_goal
+        ? ` فاضل ${u.referral_remaining} على العلامة ال${u.referral_next_color_label} (${u.referral_count || 0}/${u.referral_next_goal}).`
+        : " إنت في أعلى مستوى: العلامة الدهبي!";
       const text = u.cooperative
-        ? `🟡 مبروك! معاك العلامة الصفرا: ${label}. كود الدعوة بتاعك ${code}`
-        : `كود الدعوة بتاعك: ${code} — ابعته لخمسة من صحابك، ولو سجلوا بيه هتاخد العلامة الصفرا (${label}). سجلت ${u.referral_count || 0} من ${u.referral_goal || 5} لحد دلوقتي.`;
+        ? `${u.cooperative_emoji || "🟡"} مبروك! معاك العلامة ال${u.cooperative_color_label || "صفرا"}: ${label}. كود الدعوة بتاعك ${code}.${nextText}`
+        : `كود الدعوة بتاعك: ${code} — ابعته لخمسة من صحابك، ولو سجلوا بيه هتاخد العلامة الصفرا (${label})، وكل ما دعواتك تزيد اللون يكبر: أخضر ثم أزرق ثم بنفسجي ثم دهبي.${nextText}`;
       try { await navigator.clipboard.writeText(link); toast(`${text} — اتنسخ رابط الدعوة`); }
       catch { toast(text); }
     });
