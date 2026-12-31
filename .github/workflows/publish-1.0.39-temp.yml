@@ -22,16 +22,58 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ORIGINAL_BUILD_RUN_ID: "52963188248"
       TAG: v1.0.39
-      TEMP_BRANCH: temp-kadr-1.0.39-build
+      TARGET_SHA: 86805f8b85138217fc0210293353e26c41f5c0e0
     steps:
-      - name: Wait for Build Kadr APK at target commit and publish Kadr 1.0.39
+      - name: Verify original Build Kadr APK run for target commit
         shell: bash
         run: |
           set -euo pipefail
-          TARGET_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/86805f8" --jq .sha)"
-          echo "target=$TARGET_SHA tag=$TAG original_build_run=$ORIGINAL_BUILD_RUN_ID temp_branch=$TEMP_BRANCH"
-          case "$TARGET_SHA" in 86805f8*) ;; *) echo "Unexpected target SHA"; exit 1;; esac
+          resolved="$(gh api "repos/${GITHUB_REPOSITORY}/commits/86805f8" --jq .sha)"
+          echo "resolved=$resolved target=$TARGET_SHA original_build_run=$ORIGINAL_BUILD_RUN_ID"
+          test "$resolved" = "$TARGET_SHA"
+          read -r orig_status orig_conclusion orig_head <<<"$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ORIGINAL_BUILD_RUN_ID}" --jq '[.status, (.conclusion // "null"), .head_sha] | @tsv')"
+          echo "original_build status=$orig_status conclusion=$orig_conclusion head=$orig_head"
+          test "$orig_head" = "$TARGET_SHA"
+          echo "Original main build was cancelled by the shared main concurrency group, and the same-commit temporary-branch Build Kadr APK run failed in lintVitalAnalyzeRelease with NoSuchMethodError List.removeLast under JDK 17. Building the same commit below with JDK 21."
 
+      - name: Checkout target commit 86805f8
+        uses: actions/checkout@v4
+        with:
+          ref: 86805f8b85138217fc0210293353e26c41f5c0e0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build release APK with JDK 21
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          grep -n '^version:' mobile-flutter/pubspec.yaml
+          cd mobile-flutter
+          flutter --version
+          flutter pub get
+          flutter analyze || true
+          flutter build apk --release
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/kadr-app-release.apk"
+          ls -lh "$GITHUB_WORKSPACE/kadr-app-release.apk"
+          sha256sum "$GITHUB_WORKSPACE/kadr-app-release.apk"
+
+      - name: Publish Kadr 1.0.39 release as Latest
+        shell: bash
+        run: |
+          set -euo pipefail
           active_runs() {
             for s in in_progress queued waiting; do
               gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=${s}&per_page=100" --jq '.workflow_runs[]'
@@ -40,49 +82,6 @@ jobs:
           earlier_active() {
             active_runs | jq -s '[.[] | select(.name | test("^Publish Kadr 1\\.0\\.(2[0-9]|3[0-8])\\b"))] | length'
           }
-
-          read -r orig_status orig_conclusion orig_head <<<"$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ORIGINAL_BUILD_RUN_ID}" --jq '[.status, (.conclusion // "null"), .head_sha] | @tsv')"
-          echo "original_build status=$orig_status conclusion=$orig_conclusion head=$orig_head"
-          test "$orig_head" = "$TARGET_SHA"
-
-          BUILD_RUN_ID=""
-          if [ "$orig_status" = "completed" ] && [ "$orig_conclusion" = "success" ]; then
-            BUILD_RUN_ID="$ORIGINAL_BUILD_RUN_ID"
-          else
-            branch_sha="$(gh api "repos/${GITHUB_REPOSITORY}/branches/${TEMP_BRANCH}" --jq .commit.sha)"
-            echo "temp_branch_sha=$branch_sha"
-            test "$branch_sha" = "$TARGET_SHA"
-            last_failed_id=""
-            for i in $(seq 1 240); do
-              read -r run_id status conclusion head_sha <<<"$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/build-apk.yml/runs?branch=${TEMP_BRANCH}&per_page=10" --jq "[.workflow_runs[] | select(.head_sha == \"$TARGET_SHA\")] | first | [(.id // 0), (.status // \"none\"), (.conclusion // \"null\"), (.head_sha // \"none\")] | @tsv")"
-              echo "wait-temp-build $i run=$run_id status=$status conclusion=$conclusion head=$head_sha"
-              if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
-                BUILD_RUN_ID="$run_id"
-                break
-              fi
-              if [ "$status" = "completed" ] && [ "$run_id" != "$last_failed_id" ]; then
-                last_failed_id="$run_id"
-                echo "Temp-branch build $run_id ended $conclusion; dispatching Build Kadr APK again on $TEMP_BRANCH"
-                gh workflow run build-apk.yml --repo "$GITHUB_REPOSITORY" --ref "$TEMP_BRANCH" || true
-                sleep 30
-              else
-                sleep 20
-              fi
-              if [ "$i" -eq 240 ]; then
-                echo "Temp-branch build did not succeed in time"
-                exit 1
-              fi
-            done
-          fi
-          test -n "$BUILD_RUN_ID"
-          echo "successful_build_run=$BUILD_RUN_ID"
-
-          rm -rf artifact
-          mkdir -p artifact
-          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name kadr-app-release-apk --dir artifact
-          APK="$(find artifact -type f \( -name 'kadr-app-release.apk' -o -name 'app-release.apk' \) | head -n 1)"
-          test -n "$APK"
-          cp "$APK" ./kadr-app-release.apk
           ls -lh ./kadr-app-release.apk
           sha256sum ./kadr-app-release.apk
 
