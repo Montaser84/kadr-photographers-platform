@@ -1,0 +1,76 @@
+name: Publish Kadr 1.0.32 release (temporary)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-1.0.32-temp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: fb4ae5d17d3540498a1d9c351f3c89b2de0dabf4
+      BUILD_RUN_ID: "52960371704"
+    steps:
+      - name: Check out target commit
+        uses: actions/checkout@v4
+        with:
+          ref: fb4ae5d17d3540498a1d9c351f3c89b2de0dabf4
+      - name: Verify target version
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          grep -E '^version: 1\.0\.32\+' mobile-flutter/pubspec.yaml
+      - name: Wait for Build Kadr APK success, rerunning if cancelled
+        run: |
+          for attempt in $(seq 1 30); do
+            status=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.status')
+            conclusion=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.conclusion // ""')
+            head_sha=$(gh api "repos/${{ github.repository }}/actions/runs/$BUILD_RUN_ID" --jq '.head_sha')
+            echo "attempt=$attempt status=$status conclusion=$conclusion head_sha=$head_sha"
+            test "$head_sha" = "$TARGET_SHA"
+            if [ "$conclusion" = "success" ]; then
+              exit 0
+            fi
+            if [ "$status" = "completed" ]; then
+              gh run rerun "$BUILD_RUN_ID" --repo "${{ github.repository }}" || true
+              sleep 20
+            fi
+            gh run watch "$BUILD_RUN_ID" --repo "${{ github.repository }}" --interval 20 --exit-status || true
+            sleep $(( (RANDOM % 20) + 10 ))
+          done
+          echo "Build Kadr APK did not succeed"
+          exit 1
+      - name: Download APK artifact from successful build
+        run: |
+          rm -rf artifact kadr-app-release.apk
+          gh run download "$BUILD_RUN_ID" --repo "${{ github.repository }}" -n kadr-app-release-apk --dir artifact
+          apk=$(find artifact -name '*.apk' | head -n 1)
+          test -n "$apk"
+          cp "$apk" kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+          sha256sum kadr-app-release.apk
+      - name: Create or update GitHub Release v1.0.32 as Latest
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## كادر 1.0.32
+
+          - علامة مشاركة في بروفايل كل مصور في الموقع والتطبيق: زر «مشاركة» واضح في البروفايل يفتح مشاركة النظام برابط البروفايل، وإذا لم تكن المشاركة متاحة يُنسخ الرابط.
+          - دُمج زر المشاركة مع علامة شعار كادر على صورة البروفايل.
+
+          ملف التثبيت: `kadr-app-release.apk`
+          EOF
+          if gh release view v1.0.32 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.0.32 kadr-app-release.apk --repo "${{ github.repository }}" --clobber
+            gh release edit v1.0.32 --repo "${{ github.repository }}" --title "كادر 1.0.32" --notes-file release-notes.md --latest
+          else
+            gh release create v1.0.32 kadr-app-release.apk --repo "${{ github.repository }}" --target "$TARGET_SHA" --title "كادر 1.0.32" --notes-file release-notes.md --latest
+          fi
+          gh release view v1.0.32 --repo "${{ github.repository }}"
