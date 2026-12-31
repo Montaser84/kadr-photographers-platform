@@ -26,6 +26,7 @@
     "المصورون": "Photographers",
     "المفضلة": "Favorites",
     "الحجوزات": "Bookings",
+    "أعمالي": "My work",
     "لوحة المصور": "Photographer dashboard",
     "لوحة الإدارة": "Admin panel",
     "اختيار العملة": "Choose currency",

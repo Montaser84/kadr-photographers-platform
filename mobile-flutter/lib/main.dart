@@ -1437,10 +1437,16 @@ class _HomeShellState extends State<HomeShell> {
           setState(() => _tab = i);
           LocalConfigStore.save(tab: i);
         },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.camera_alt_outlined), label: 'المصورون'),
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'حسابي ولوحتي'),
-          NavigationDestination(icon: Icon(Icons.palette_outlined), label: 'الهوية والعملة'),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.camera_alt_outlined), label: 'المصورون'),
+          NavigationDestination(
+            icon: const Icon(Icons.dashboard_outlined),
+            // Staff keep «لوحة الإدارة»; photographer/visitor/client see «أعمالي».
+            label: (widget.currentUser?['admin_role'] != null || widget.currentUser?['role'] == 'admin')
+                ? 'لوحة الإدارة'
+                : 'أعمالي',
+          ),
+          const NavigationDestination(icon: Icon(Icons.palette_outlined), label: 'الهوية والعملة'),
         ],
       ),
     );

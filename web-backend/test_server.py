@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=12"' in index
-    assert 'src="./app.js?v=12"' in index
+    assert 'href="./style.css?v=13"' in index
+    assert 'src="./app.js?v=13"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v12"' in sw
-    assert '"./style.css?v=12"' in sw
-    assert '"./app.js?v=12"' in sw
+    assert 'CACHE_NAME = "kadr-v13"' in sw
+    assert '"./style.css?v=13"' in sw
+    assert '"./app.js?v=13"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1774,3 +1774,23 @@ def test_photographer_profile_share_button_web_and_app():
     assert '"kadr/share"' in kotlin and "ACTION_SEND" in kotlin
     swift = (root.parent / "mobile-flutter" / "ios" / "Runner" / "AppDelegate.swift").read_text(encoding="utf-8")
     assert '"kadr/share"' in swift and "UIActivityViewController" in swift
+
+
+def test_bottom_bar_tidy_and_my_work_label():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    index_html = (root / "index.html").read_text(encoding="utf-8")
+    # Photographer/visitor/client tab is «أعمالي»; admin tab stays staff-only.
+    assert 'id="nav-dashboard-btn" hidden>أعمالي</button>' in index_html
+    assert '<span>أعمالي</span>' in index_html
+    assert '<span>لوحة الإدارة</span>' in index_html
+    assert 'id="mob-admin-btn" hidden' in index_html
+    css = (root / "style.css").read_text(encoding="utf-8")
+    # Visible bottom-bar buttons share the width evenly (no empty slot
+    # left where «خروج» used to be).
+    assert "grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);" in css
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert '"أعمالي": "My work"' in app_js
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "'لوحة الإدارة'" in dart and "'أعمالي'" in dart
+    assert "حسابي ولوحتي" not in dart
