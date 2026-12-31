@@ -3389,12 +3389,21 @@
     document.getElementById("theme-icon-sun").hidden = false;
   }
 
-  const urlLang = new URLSearchParams(location.search).get("lang");
-  if (urlLang === "en" || urlLang === "ar") localStorage.setItem(LS_LANG, urlLang);
+  // A saved user choice always wins over the ?lang= URL parameter
+  // (e.g. Google's English result link); the URL only seeds the
+  // language for a first visit with no saved choice yet.
+  const savedLang = localStorage.getItem(LS_LANG);
+  if (savedLang !== "en" && savedLang !== "ar") {
+    const urlLang = new URLSearchParams(location.search).get("lang");
+    if (urlLang === "en" || urlLang === "ar") localStorage.setItem(LS_LANG, urlLang);
+  }
 
   document.getElementById("lang-toggle-btn")?.addEventListener("click", () => {
-    localStorage.setItem(LS_LANG, currentLang() === "en" ? "ar" : "en");
-    location.reload();
+    const nextLang = currentLang() === "en" ? "ar" : "en";
+    localStorage.setItem(LS_LANG, nextLang);
+    const url = new URL(location.href);
+    url.searchParams.set("lang", nextLang);
+    location.replace(url.toString());
   });
   applyLanguage();
   initEvents();
