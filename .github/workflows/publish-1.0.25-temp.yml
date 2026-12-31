@@ -46,14 +46,10 @@ jobs:
       - name: Analyze
         working-directory: mobile-flutter
         run: flutter analyze --no-fatal-infos
-      - name: Generate brand icons if tool exists at this commit
+      - name: Generate brand icons (launcher + splash)
         run: |
-          if [ -f tools/make_brand_icons.py ]; then
-            python3 -m pip install --quiet pillow
-            python3 tools/make_brand_icons.py
-          else
-            echo "No brand icon tool at 9b8801c; using committed icons"
-          fi
+          python3 -m pip install --quiet pillow
+          python3 tools/generate_brand_icons.py
       - name: Build release APK
         working-directory: mobile-flutter
         run: flutter build apk --release
