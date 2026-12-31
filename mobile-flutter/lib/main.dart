@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.26';
+const String kAppVersion = '1.0.27';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -1224,6 +1224,7 @@ class _HomeShellState extends State<HomeShell> {
                 child: Text('القائمة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               ),
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: const Icon(Icons.home_outlined),
                 title: const Text('الصفحة الرئيسية'),
                 onTap: () {
@@ -1249,27 +1250,43 @@ class _HomeShellState extends State<HomeShell> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: DropdownButtonFormField<String>(
-                  initialValue: widget.currencyCode,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'نوع العملة', border: OutlineInputBorder()),
-                  items: kCurrencies.values
-                      .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.label} (${c.symbol})')))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) widget.onSettingsChanged(currency: v);
-                  },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('نوع العملة', style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: widget.currencyCode,
+                      isExpanded: true,
+                      decoration: const InputDecoration(border: OutlineInputBorder()),
+                      items: kCurrencies.values
+                          .map((c) => DropdownMenuItem(value: c.code, child: Text('${c.label} (${c.symbol})')))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) widget.onSettingsChanged(currency: v);
+                      },
+                    ),
+                  ],
                 ),
               ),
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: const Icon(Icons.download_outlined),
-                title: const Text('حدّث التطبيق $kAppVersion'),
+                title: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('حدّث التطبيق'),
+                    SizedBox(width: 8),
+                    Text(kAppVersion, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  ],
+                ),
                 onTap: () => launchUrl(
                   Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
                   mode: LaunchMode.externalApplication,
                 ),
               ),
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: const Icon(Icons.gavel_outlined),
                 title: const Text('شروط الاستخدام وحقوق الملكية'),
                 onTap: () {
@@ -1295,6 +1312,7 @@ class _HomeShellState extends State<HomeShell> {
                 },
               ),
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: const Icon(Icons.support_agent_outlined),
                 title: const Text('الدعم الفني'),
                 onTap: () {
@@ -1308,6 +1326,7 @@ class _HomeShellState extends State<HomeShell> {
                 },
               ),
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: const Icon(Icons.settings_outlined),
                 title: const Text('الإعدادات'),
                 onTap: () {
@@ -1322,6 +1341,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
               if (widget.currentUser != null)
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                   leading: const Icon(Icons.logout, color: Colors.redAccent),
                   title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.redAccent)),
                   onTap: () async {

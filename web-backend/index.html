@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=6" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -98,16 +98,12 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div><strong id="footer-brand-name">كادر</strong> — منصة مجانية<br><span id="copyright-notice">© 2026 كادر — كل الحقوق محفوظة</span></div>
-      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
-        <a href="./privacy" class="btn btn-outline btn-sm">سياسة الخصوصية</a>
-        <a href="./terms" class="btn btn-outline btn-sm">شروط الاستخدام وحقوق الملكية</a>
-        <span class="download-box">
-          <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="btn btn-outline btn-sm">تحميل تطبيق Android (APK)</a>
-          <span class="app-version" id="app-version-label">نسخة التطبيق <!--APP_VERSION--></span>
-          <span class="download-compat" id="download-compat-note">يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari</span>
-        </span>
-      </div>
+      <div class="footer-brand"><strong id="footer-brand-name">كادر</strong> — منصة مجانية<br><span id="copyright-notice">© 2026 كادر — كل الحقوق محفوظة</span></div>
+      <a href="./privacy" class="btn btn-outline btn-sm footer-link">سياسة الخصوصية</a>
+      <a href="./terms" class="btn btn-outline btn-sm footer-link">شروط الاستخدام وحقوق الملكية</a>
+      <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="btn btn-outline btn-sm footer-link">تحميل تطبيق Android (APK)</a>
+      <span class="app-version" id="app-version-label">نسخة التطبيق <!--APP_VERSION--></span>
+      <span class="download-compat" id="download-compat-note">يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari</span>
     </div>
   </footer>
 
@@ -151,7 +147,7 @@
         <option value="AED">د.إ</option>
       </select>
     </label>
-    <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="floating-download-version"><!--APP_VERSION--></span></a>
+    <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="drawer-download-version"><!--APP_VERSION--></span></a>
     <button type="button" class="drawer-item" id="drawer-support-btn">الدعم الفني</button>
     <button type="button" class="drawer-item" id="open-settings-btn">الإعدادات</button>
     <button type="button" class="drawer-item drawer-logout" id="drawer-logout-btn" hidden>تسجيل الخروج</button>
@@ -406,6 +402,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

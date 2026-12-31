@@ -657,10 +657,25 @@ def test_english_language_switcher_and_download_compatibility():
     assert 'id="drawer-logout-btn"' in index
     assert index.index('id="header-currency"') > index.index('id="side-drawer"')
     assert index.index('id="drawer-logout-btn"') > index.index('id="open-settings-btn"')
+    # Menu + footer layout (reported messy on mobile): every item on its
+    # own line with unified alignment, currency selector under its title,
+    # version next to the download text, footer stacked top to bottom.
+    css = client.get("/style.css").text
+    assert "justify-content: space-between" not in css.split(".drawer-item {")[1].split("}")[0]
+    assert ".drawer-currency { cursor: default; flex-direction: column;" in css
+    assert ".drawer-currency .currency-select { width: 100% !important;" in css
+    assert 'class="drawer-download-version"' in index
+    assert ".footer-inner { display: flex; flex-direction: column; align-items: center;" in css
+    assert 'class="download-box"' not in index
+    footer = index.split('<footer class="site-footer">')[1].split("</footer>")[0]
+    assert footer.index("سياسة الخصوصية") < footer.index("شروط الاستخدام وحقوق الملكية")
+    assert footer.index("شروط الاستخدام وحقوق الملكية") < footer.index("تحميل تطبيق Android")
+    assert footer.index("تحميل تطبيق Android") < footer.index('id="app-version-label"')
+    assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=5"' in index
-    assert 'src="./app.js?v=5"' in index
+    assert 'href="./style.css?v=6"' in index
+    assert 'src="./app.js?v=6"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1018,9 +1033,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v5"' in sw
-    assert '"./style.css?v=5"' in sw
-    assert '"./app.js?v=5"' in sw
+    assert 'CACHE_NAME = "kadr-v6"' in sw
+    assert '"./style.css?v=6"' in sw
+    assert '"./app.js?v=6"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():

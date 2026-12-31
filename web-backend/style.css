@@ -357,9 +357,11 @@ button.dash-stat:hover { border-color: var(--accent); }
 .toast.show { opacity: 1; }
 
 .site-footer { border-top: 1px solid var(--border); padding: 22px 0; color: var(--text-muted); font-size: 0.85rem; }
-.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+.footer-inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.footer-brand { line-height: 1.9; }
+.footer-link { min-width: min(280px, 100%); justify-content: center; text-align: center; }
 .lang-toggle-btn { font-weight: 800; white-space: nowrap; }
-.download-box { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.download-compat { max-width: 420px; line-height: 1.8; }
 .app-version { font-size: 0.8rem; color: var(--accent); font-weight: 800; white-space: nowrap; }
 .download-compat { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
 .mobile-bottom-nav { display: none; }
@@ -450,9 +452,11 @@ html.session-restoring #boot-overlay {
 .side-drawer { position: fixed; top: 0; left: 0; height: 100dvh; width: min(300px, 85vw); z-index: 81; background: var(--surface, #1e1d1a); color: var(--text, #f5f0e6); box-shadow: 8px 0 32px rgba(0,0,0,.4); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
 .side-drawer[hidden] { display: none; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 1.05rem; }
-.drawer-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 12px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: start; text-decoration: none; cursor: pointer; }
+.drawer-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; padding: 13px 12px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: start; text-decoration: none; cursor: pointer; box-sizing: border-box; }
 .drawer-item:hover { background: rgba(184,124,50,.15); }
-.drawer-currency { cursor: default; }
+.drawer-currency { cursor: default; flex-direction: column; align-items: stretch; gap: 8px; }
+.drawer-currency .currency-select { width: 100% !important; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; font-size: 0.95rem; }
+.drawer-download-version { font-size: .8rem; font-weight: 700; opacity: .7; direction: ltr; }
 .drawer-logout { margin-top: auto; color: #e0655a; }
 .hamburger-btn { flex: none; }
 
