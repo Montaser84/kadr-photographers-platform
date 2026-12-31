@@ -53,9 +53,14 @@ jobs:
         working-directory: mobile-flutter
         run: flutter pub get
 
-      - name: Generate launcher icons
+      - name: Analyze
         working-directory: mobile-flutter
-        run: dart run flutter_launcher_icons
+        run: flutter analyze --no-fatal-infos
+
+      - name: Generate brand icons
+        run: |
+          pip install Pillow
+          python3 tools/generate_brand_icons.py
 
       - name: Apply previous lintVital workaround
         run: |
