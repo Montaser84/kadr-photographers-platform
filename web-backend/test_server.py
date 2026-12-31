@@ -417,7 +417,7 @@ def test_apk_download_redirects_to_latest_release(monkeypatch):
     assert res.status_code in (302, 307)
     assert res.headers["location"] == (
         "https://github.com/Montaser84/kadr-photographers-platform"
-        "/releases/download/v1.0.22/kadr-app-release.apk"
+        "/releases/download/v1.0.23/kadr-app-release.apk"
     )
 
 
@@ -642,12 +642,12 @@ def test_english_language_switcher_and_download_compatibility():
     # App version label next to the download button, from the same
     # APP_VERSION source as the download redirect.
     assert 'id="app-version-label"' in index
-    assert "نسخة التطبيق 1.0.22" in index
+    assert "نسخة التطبيق 1.0.23" in index
     # Floating download pill: reachable without scrolling to the footer,
     # shows the same published version, dismissible, hidden in the PWA.
     assert 'id="floating-download-btn"' in index
     assert "نزّل التطبيق" in index
-    assert 'class="floating-download-version">1.0.22<' in index
+    assert 'class="floating-download-version">1.0.23<' in index
     assert "kadr_hide_download" in index
     # Three-line menu top-left: home/about, currency moved there,
     # download, settings, logout last; currency no longer in header.
