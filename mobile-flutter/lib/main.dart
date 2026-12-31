@@ -8,8 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:video_player/video_player.dart';
 
-const String kAppVersion = '1.0.39';
+const String kAppVersion = '1.0.46';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -360,23 +362,36 @@ class VerifiedBadge extends StatelessWidget {
 
 bool isVerified(Map<String, dynamic> p) => p['verified'] == true;
 
-/// Yellow cooperative badge: visitors and photographers alike earn it
-/// after 5 friends register with their invite code.
+/// Five-colour strength badge: yellow -> green -> blue -> purple ->
+/// gold as more friends register with the invite code
+/// (5 / 10 / 20 / 50 / 100 invites). The colour shows how strong the
+/// photographer or visitor is. The server sends cooperative_color.
+const Map<String, Color> kBadgeColors = {
+  'yellow': Color(0xFFF5C518),
+  'green': Color(0xFF22A355),
+  'blue': Color(0xFF2F7FE0),
+  'purple': Color(0xFF8B4FD8),
+  'gold': Color(0xFFD99A16),
+};
+
 class CooperativeBadge extends StatelessWidget {
   final String label;
+  final String color;
   final double size;
-  const CooperativeBadge({super.key, this.label = 'متعاون', this.size = 18});
+  const CooperativeBadge(
+      {super.key, this.label = 'متعاون', this.color = 'yellow', this.size = 18});
 
   @override
   Widget build(BuildContext context) {
+    final c = kBadgeColors[color] ?? kBadgeColors['yellow']!;
     return Tooltip(
-      message: 'علامة التوثيق الصفرا: $label',
+      message: 'علامة التوثيق: $label',
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.verified, size: size, color: const Color(0xFFF5C518)),
+        Icon(Icons.verified, size: size, color: c),
         const SizedBox(width: 3),
         Text(label,
-            style: const TextStyle(
-                color: Color(0xFFB8860B), fontWeight: FontWeight.w800, fontSize: 12)),
+            style: TextStyle(
+                color: c, fontWeight: FontWeight.w800, fontSize: 12)),
       ]),
     );
   }
@@ -385,6 +400,33 @@ class CooperativeBadge extends StatelessWidget {
 bool isCooperative(Map<String, dynamic> p) => p['cooperative'] == true;
 String cooperativeLabel(Map<String, dynamic> p) =>
     (p['cooperative_label'] ?? 'متعاون').toString();
+String cooperativeColor(Map<String, dynamic> p) =>
+    (p['cooperative_color'] ?? 'yellow').toString();
+
+/// Online / last-seen label for the admin accounts list (admin only;
+/// the server only sends these fields to the admin team).
+String presenceLabel(Map<String, dynamic> a) {
+  if (a['online'] == true) return '🟢 أونلاين';
+  final raw = a['last_seen_at']?.toString() ?? '';
+  if (raw.isEmpty) return '⚪ أوف — لسه ما فتحش';
+  final seen = DateTime.tryParse(raw)?.toUtc();
+  if (seen == null) return '⚪ أوف';
+  final diff = DateTime.now().toUtc().difference(seen);
+  String ago;
+  if (diff.inMinutes < 60) {
+    ago = 'من ${diff.inMinutes} دقيقة';
+  } else if (diff.inHours < 24) {
+    ago = 'من ${diff.inHours} ساعة';
+  } else {
+    ago = 'من ${diff.inDays} يوم';
+  }
+  final cairo = seen.add(const Duration(hours: 2));
+  final hh = cairo.hour % 12 == 0 ? 12 : cairo.hour % 12;
+  final mm = cairo.minute.toString().padLeft(2, '0');
+  final ampm = cairo.hour < 12 ? 'صباحًا' : 'مساءً';
+  return '⚪ أوف $ago · آخر نشاط ${cairo.day}/${cairo.month}/${cairo.year} $hh:$mm $ampm';
+}
+
 bool isShowcase(Map<String, dynamic> p) => p['is_showcase'] == true;
 /// Paid featured badge; the server only sends true after the owner
 /// activates the feature (it ships disabled).
@@ -559,7 +601,12 @@ class ApiClient {
   }
 
   /// Uploads one image file to /api/upload (multipart) and returns its URL.
-  Future<String> uploadImage(List<int> bytes, String filename) async {
+  Future<String> uploadImage(List<int> bytes, String filename) async =>
+      (await uploadMedia(bytes, filename))['url']?.toString() ?? '';
+
+  /// Uploads a photo (up to 8 MB) or a portfolio video (up to 50 MB)
+  /// to /api/upload and returns {url, media_type}.
+  Future<Map<String, dynamic>> uploadMedia(List<int> bytes, String filename) async {
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 20);
     try {
@@ -579,9 +626,9 @@ class ApiClient {
       final text = await resp.transform(utf8.decoder).join();
       final data = text.isNotEmpty ? jsonDecode(text) as Map<String, dynamic> : <String, dynamic>{};
       if (resp.statusCode >= 400) {
-        throw ApiException(resp.statusCode, data['detail']?.toString() ?? 'تعذر رفع الصورة');
+        throw ApiException(resp.statusCode, data['detail']?.toString() ?? 'تعذر رفع الملف');
       }
-      return data['url']?.toString() ?? '';
+      return data;
     } finally {
       client.close();
     }
@@ -1359,7 +1406,7 @@ class _HomeShellState extends State<HomeShell> {
                                               ],
                                               if (isCooperative(p)) ...[
                                                 const SizedBox(width: 4),
-                                                CooperativeBadge(label: cooperativeLabel(p)),
+                                                CooperativeBadge(label: cooperativeLabel(p), color: cooperativeColor(p)),
                                               ],
                                               if (isFeatured(p)) ...[
                                                 const SizedBox(width: 6),
@@ -1649,11 +1696,11 @@ class _HomeShellState extends State<HomeShell> {
               if (widget.currentUser != null)
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.verified, color: Color(0xFFF5C518))]),
-                  title: const Text('🟡 كود الدعوة والعلامة الصفرا'),
+                  leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), Icon(Icons.verified, color: kBadgeColors[cooperativeColor(widget.currentUser!)] ?? const Color(0xFFF5C518))]),
+                  title: const Text('كود الدعوة ومستوى العلامة'),
                   subtitle: Text(widget.currentUser!['cooperative'] == true
-                      ? 'معاك العلامة الصفرا: ${widget.currentUser!['cooperative_label'] ?? 'متعاون'} · كودك ${widget.currentUser!['referral_code'] ?? ''}'
-                      : 'كودك ${widget.currentUser!['referral_code'] ?? ''} · سجل ${widget.currentUser!['referral_count'] ?? 0} من ${widget.currentUser!['referral_goal'] ?? 5} — ابعته لخمسة صحابك وخد العلامة الصفرا'),
+                      ? '${widget.currentUser!['cooperative_emoji'] ?? '🟡'} معاك العلامة ال${widget.currentUser!['cooperative_color_label'] ?? 'صفرا'}: ${widget.currentUser!['cooperative_label'] ?? 'متعاون'} · دعواتك ${widget.currentUser!['referral_count'] ?? 0} · كودك ${widget.currentUser!['referral_code'] ?? ''}${widget.currentUser!['referral_next_goal'] != null ? ' · فاضل ${widget.currentUser!['referral_remaining'] ?? 0} للعلامة ال${widget.currentUser!['referral_next_color_label'] ?? ''}' : ' · إنت في أعلى مستوى'}'
+                      : 'كودك ${widget.currentUser!['referral_code'] ?? ''} · سجل ${widget.currentUser!['referral_count'] ?? 0} من ${widget.currentUser!['referral_goal'] ?? 5} — ابعته لخمسة صحابك وخد العلامة الصفرا، وكل ما دعواتك تزيد اللون يكبر: أخضر ثم أزرق ثم بنفسجي ثم دهبي'),
                   onTap: () {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -2101,7 +2148,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
                             if (c['other_cooperative'] == true) ...[
                               const SizedBox(width: 4),
                               CooperativeBadge(
-                                  label: (c['other_cooperative_label'] ?? 'متعاون').toString()),
+                                  label: (c['other_cooperative_label'] ?? 'متعاون').toString(),
+                                  color: (c['other_cooperative_color'] ?? 'yellow').toString()),
                             ],
                           ]),
                           subtitle: Text(
@@ -2757,6 +2805,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  /// QR barcode for this photographer: scanning it opens the profile.
+  /// Generated from the profile link, so it exists from account creation.
+  void _showQr() {
+    final base = widget.api.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final url = '$base/?photographer=${_data['id']}';
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('باركود ${_data['name']}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(12),
+              child: QrImageView(data: url, size: 220),
+            ),
+            const SizedBox(height: 10),
+            const Text('امسح الباركود بكاميرا الموبايل وهيفتح بروفايل المصور على كادر.',
+                textAlign: TextAlign.center),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+          FilledButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _shareProfile();
+            },
+            icon: const Icon(Icons.share),
+            label: const Text('مشاركة الرابط'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _messagePhotographer() async {
     if (widget.currentUser == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2903,6 +2988,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(
         actions: [
           IconButton(
+            onPressed: _showQr,
+            icon: const Icon(Icons.qr_code_2),
+            tooltip: 'الباركود',
+          ),
+          IconButton(
             onPressed: _shareProfile,
             icon: const Icon(Icons.share),
             tooltip: 'مشاركة',
@@ -2941,7 +3031,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     if (isCooperative(_data)) ...[
                       const SizedBox(width: 5),
-                      CooperativeBadge(label: cooperativeLabel(_data), size: 22),
+                      CooperativeBadge(label: cooperativeLabel(_data), color: cooperativeColor(_data), size: 22),
                     ],
                     if (isVerified(_data)) ...[
                       const SizedBox(width: 5),
@@ -2958,13 +3048,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 6),
                 Text(_data['bio']?.toString() ?? '', style: const TextStyle(fontSize: 15)),
                 const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _shareProfile,
-                    icon: const Icon(Icons.share),
-                    label: const Text('مشاركة البروفايل'),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _shareProfile,
+                        icon: const Icon(Icons.share),
+                        label: const Text('مشاركة البروفايل'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _showQr,
+                        icon: const Icon(Icons.qr_code_2),
+                        label: const Text('الباركود'),
+                      ),
+                    ),
+                  ],
                 ),
                 if (!isShowcase(_data)) ...[
                   const SizedBox(height: 8),
@@ -3001,6 +3102,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       itemBuilder: (_, idx) {
                         final item = Map<String, dynamic>.from(portfolio[idx] as Map);
                         final url = widget.api.resolveMediaUrl(item['src']?.toString());
+                        final isVideo = item['media_type'] == 'video' ||
+                            RegExp(r'\.(mp4|webm|mov)(\?|$)', caseSensitive: false)
+                                .hasMatch(url);
+                        if (isVideo) {
+                          return GestureDetector(
+                            onTap: () => showDialog<void>(
+                              context: context,
+                              builder: (_) => PortfolioVideoDialog(url: url),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Container(
+                                width: 200,
+                                height: 150,
+                                color: const Color(0xFF181816),
+                                child: const Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.play_circle_fill,
+                                        size: 52, color: Color(0xFFD9A056)),
+                                    SizedBox(height: 6),
+                                    Text('▶ فيديو',
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
                         return ClipRRect(
                           borderRadius: BorderRadius.circular(14),
                           child: Image.network(
@@ -3086,13 +3218,99 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   final r = Map<String, dynamic>.from(raw as Map);
                   return Card(
                     child: ListTile(
-                      title: Text('${r['author']} (${r['rating']} ★)'),
+                      title: Row(children: [
+                        Flexible(child: Text('${r['author']} (${r['rating']} ★)')),
+                        if (r['author_cooperative'] == true) ...[
+                          const SizedBox(width: 6),
+                          CooperativeBadge(
+                            label: (r['author_cooperative_label'] ?? 'متعاون').toString(),
+                            color: (r['author_cooperative_color'] ?? 'yellow').toString(),
+                          ),
+                        ],
+                      ]),
                       subtitle: Text(r['comment'].toString()),
                     ),
                   );
                 }),
               ],
             ),
+    );
+  }
+}
+
+/// Plays one portfolio video inside the app.
+class PortfolioVideoDialog extends StatefulWidget {
+  final String url;
+  const PortfolioVideoDialog({super.key, required this.url});
+
+  @override
+  State<PortfolioVideoDialog> createState() => _PortfolioVideoDialogState();
+}
+
+class _PortfolioVideoDialogState extends State<PortfolioVideoDialog> {
+  late final VideoPlayerController _controller;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+      ..initialize().then((_) {
+        if (!mounted) return;
+        setState(() => _ready = true);
+        _controller.play();
+      }).catchError((_) {
+        if (mounted) setState(() => _ready = false);
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      contentPadding: const EdgeInsets.all(12),
+      content: _ready
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AspectRatio(
+                  aspectRatio: _controller.value.aspectRatio == 0
+                      ? 16 / 9
+                      : _controller.value.aspectRatio,
+                  child: VideoPlayer(_controller),
+                ),
+                VideoProgressIndicator(_controller, allowScrubbing: true),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      icon: Icon(_controller.value.isPlaying
+                          ? Icons.pause
+                          : Icons.play_arrow),
+                      onPressed: () => setState(() {
+                        _controller.value.isPlaying
+                            ? _controller.pause()
+                            : _controller.play();
+                      }),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : const SizedBox(
+              height: 160,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إغلاق')),
+      ],
     );
   }
 }
@@ -3577,6 +3795,103 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  /// Upload a portfolio photo (8 MB) or video (50 MB) beside the photos.
+  Future<void> _uploadPortfolioMedia({required bool video}) async {
+    try {
+      final picker = ImagePicker();
+      final picked = video
+          ? await picker.pickVideo(source: ImageSource.gallery)
+          : await picker.pickImage(source: ImageSource.gallery);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final cap = video ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
+      if (bytes.length > cap) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(video
+                  ? 'حجم الفيديو يجب ألا يتجاوز 50 ميجابايت'
+                  : 'حجم الصورة يجب ألا يتجاوز 8 ميجابايت')));
+        }
+        return;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('جاري الرفع…')));
+      }
+      final name = picked.name.isEmpty
+          ? (video ? 'video.mp4' : 'photo.jpg')
+          : picked.name;
+      final up = await widget.api.uploadMedia(bytes, name);
+      await widget.api.request('/api/me/portfolio', method: 'POST', body: {
+        'image_url': up['url'],
+        'title': video ? 'فيديو من أعمالي' : 'عمل جديد',
+        'media_type': up['media_type'] ?? (video ? 'video' : 'photo'),
+      });
+      await _load();
+      await widget.onRefreshCatalog();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(video ? 'تم رفع الفيديو في معرضك!' : 'تم رفع الصورة في معرضك!')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  /// Admin welcome message with channel choice: email / support / both.
+  Future<void> _sendWelcome(Map<String, dynamic> a) async {
+    final channel = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('رسالة ترحيب لـ ${a['name']}'),
+        content: const Text('تبعتها إزاي؟'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, 'email'),
+              child: const Text('📧 على الإيميل بس')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, 'support'),
+              child: const Text('💬 رسالة دعم بس')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, 'both'),
+              child: const Text('📧💬 على الاتنين')),
+        ],
+      ),
+    );
+    if (channel == null) return;
+    try {
+      final res = await widget.api.request(
+          '/api/admin/support/welcome/${a['id']}',
+          method: 'POST',
+          body: {'channel': channel});
+      final emailOk = res['email_queued'] == true;
+      final msg = channel == 'email'
+          ? (emailOk
+              ? 'اتبعتت رسالة الترحيب على الإيميل'
+              : 'الإيميل لسه مش مفعّل على السيرفر')
+          : channel == 'support'
+              ? 'اتبعتت رسالة الترحيب في الدعم'
+              : emailOk
+                  ? 'اتبعتت رسالة الترحيب على الإيميل والدعم'
+                  : 'اتبعتت في الدعم، والإيميل لسه مش مفعّل';
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }
@@ -4095,7 +4410,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   myStatCard(
                       'photos',
                       '${((me['portfolio'] as List<dynamic>?) ?? []).length}',
-                      'صور المعرض',
+                      'أعمال المعرض',
                       openMyProfile),
                   myStatCard('bookings', '$pending', 'حجوزات بانتظار التأكيد',
                       () => scrollToKey(_myBookingsKey)),
@@ -4153,6 +4468,115 @@ class _DashboardScreenState extends State<DashboardScreen> {
               icon: const Icon(Icons.add),
               label: const Text('إضافة باقة سعرية (تظهر فوراً على الموقع)'),
             ),
+            const SizedBox(height: 14),
+            const Text('رفع وإدارة الصور والفيديو',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const Text('الفيديو لحد 50 ميجابايت، والصورة لحد 8 ميجابايت',
+                style: TextStyle(fontSize: 12)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _uploadPortfolioMedia(video: false),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('رفع صورة'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _uploadPortfolioMedia(video: true),
+                  icon: const Icon(Icons.video_library_outlined),
+                  label: const Text('رفع فيديو'),
+                ),
+              ),
+            ]),
+            Builder(builder: (context) {
+              final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
+              final items = (me['portfolio'] as List<dynamic>?) ?? [];
+              if (items.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('لسه ما رفعتش صور أو فيديو في معرضك.'),
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: items.map((raw) {
+                    final item = Map<String, dynamic>.from(raw as Map);
+                    final url = widget.api.resolveMediaUrl(item['src']?.toString());
+                    final isVideo = item['media_type'] == 'video' ||
+                        RegExp(r'\.(mp4|webm|mov)(\?|$)', caseSensitive: false)
+                            .hasMatch(url);
+                    return Stack(
+                      children: [
+                        GestureDetector(
+                          onTap: isVideo
+                              ? () => showDialog<void>(
+                                    context: context,
+                                    builder: (_) => PortfolioVideoDialog(url: url),
+                                  )
+                              : null,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: isVideo
+                                ? Container(
+                                    width: 104,
+                                    height: 84,
+                                    color: const Color(0xFF181816),
+                                    child: const Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.play_circle_fill,
+                                            color: Color(0xFFD9A056), size: 34),
+                                        Text('▶ فيديو',
+                                            style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800)),
+                                      ],
+                                    ),
+                                  )
+                                : Image.network(url,
+                                    width: 104,
+                                    height: 84,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(
+                                          width: 104,
+                                          height: 84,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          child: const Icon(Icons.image),
+                                        )),
+                          ),
+                        ),
+                        Positioned(
+                          top: 2,
+                          left: 2,
+                          child: IconButton(
+                            icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                            tooltip: 'حذف',
+                            onPressed: () async {
+                              if (await _confirmDialog('حذف من المعرض',
+                                  'تحذف ${isVideo ? 'الفيديو' : 'الصورة'} دي من معرضك؟', 'حذف')) {
+                                await _accountAction(
+                                    '/api/me/portfolio/${item['id']}',
+                                    'DELETE',
+                                    'تم الحذف من المعرض');
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList(),
+                ),
+              );
+            }),
             const SizedBox(height: 14),
             Text('إدارة نشر بروفايلك وباقاتك',
                 key: _myPackagesKey,
@@ -4569,7 +4993,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: ListTile(
                   title: Row(
                     children: [
-                      Expanded(child: Text('${a['name']}')),
+                      Expanded(
+                        child: Row(children: [
+                          Flexible(child: Text('${a['name']}')),
+                          if (a['cooperative'] == true) ...[
+                            const SizedBox(width: 6),
+                            CooperativeBadge(
+                              label: (a['cooperative_label'] ?? 'متعاون').toString(),
+                              color: (a['cooperative_color'] ?? 'yellow').toString(),
+                            ),
+                          ],
+                        ]),
+                      ),
                       if (deleted)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -4586,6 +5021,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(parts.join(' · ')),
+                      Text(presenceLabel(a),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: a['online'] == true
+                                  ? const Color(0xFF1E9E57)
+                                  : null)),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          if (_can('support') && !deleted)
+                            TextButton(
+                              onPressed: () => _sendWelcome(a),
+                              child: const Text('رسالة ترحيب'),
+                            ),
+                        ],
+                      ),
                       if (canDelete)
                         Wrap(
                           spacing: 6,
