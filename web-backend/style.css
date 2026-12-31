@@ -255,10 +255,11 @@ a { color: inherit; text-decoration: none; }
 .fact-cell span { font-size: 0.76rem; color: var(--text-muted); }
 
 /* Tabs */
-.tabs-bar { display: flex; gap: 4px; max-width: 100%; border-bottom: 1px solid var(--border); margin: 24px 0 18px; overflow-x: auto; scrollbar-width: none; }
-.tabs-bar::-webkit-scrollbar { display: none; }
-.tab-btn { padding: 11px 16px; border: 0; background: none; color: var(--text-muted); font-weight: 700; font-size: 0.94rem; border-bottom: 2px solid transparent; white-space: nowrap; }
-.tab-btn.active { color: var(--text); border-bottom-color: var(--accent); }
+.tabs-bar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-width: 100%; margin: 24px 0 18px; }
+@media (min-width: 720px) { .tabs-bar { grid-template-columns: repeat(4, 1fr); } }
+.tab-btn { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text-muted); font-weight: 800; font-size: 0.94rem; cursor: pointer; text-align: center; }
+.tab-btn:hover { border-color: var(--accent); }
+.tab-btn.active { color: var(--text); border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 
 /* Gallery, Pricing, Reviews, Availability */
 .gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -300,8 +301,9 @@ a { color: inherit; text-decoration: none; }
 /* Dashboard */
 .panel-card { padding: 20px; margin-bottom: 18px; }
 .panel-title { margin: 0 0 12px; font-size: 1.1rem; font-weight: 800; }
-.dash-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
-.dash-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; }
+.dash-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+@media (min-width: 720px) { .dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.dash-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
 .dash-stat { position: relative; }
 .dash-stat-badge { position: absolute; top: 8px; inset-inline-end: 8px; }
 button.dash-stat { font: inherit; color: inherit; text-align: start; cursor: pointer; width: 100%; }

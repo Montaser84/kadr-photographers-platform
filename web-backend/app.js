@@ -2125,7 +2125,7 @@
             <h1 class="hero-title">لوحة تحكم المصور — ${esc(p.name)}</h1>
             <p class="hero-desc">عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.</p>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة بروفايلي العام</button>
+          <span style="display:inline-flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-qr-profile="${esc(p.id)}" data-qr-name="${esc(p.name)}" aria-label="الباركود">${ICONS.qr}<span>الباركود</span></button><button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة بروفايلي العام</button></span>
         </div>
       </section>
 
@@ -2175,7 +2175,7 @@
         await loadDashboard(); renderDashboard();
       } catch (err) { toast(err.message); }
     });
-    document.querySelector("[data-open-profile]")?.addEventListener("click", async () => { await openProfile(p.id); });
+    bindCardActions();
 
     document.getElementById("dp-detect-location-btn")?.addEventListener("click", () => detectProfileLocation("dp"));
     document.getElementById("dp-country")?.addEventListener("change", (e) => {

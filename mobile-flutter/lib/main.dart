@@ -3665,6 +3665,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _mySection = '';
   final GlobalKey _myPackagesKey = GlobalKey();
   final GlobalKey _myBookingsKey = GlobalKey();
+  final GlobalKey _myProfileKey = GlobalKey();
+  final GlobalKey _myPhotosKey = GlobalKey();
+  final GlobalKey _myAvailabilityKey = GlobalKey();
   bool _loading = true;
   Timer? _visitorsLiveTimer;
 
@@ -4382,6 +4385,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
+    Widget mySectionSquare(String section, String label, IconData icon, GlobalKey key) {
+      final active = _mySection == section;
+      final scheme = Theme.of(context).colorScheme;
+      return Card(
+        color: active ? scheme.primaryContainer : null,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: active ? scheme.primary : scheme.outlineVariant, width: active ? 2 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            setState(() => _mySection = section);
+            scrollToKey(key);
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: active ? scheme.primary : null),
+                const SizedBox(height: 6),
+                Text(label, textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: active ? FontWeight.w800 : FontWeight.w600)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     void scrollToKey(GlobalKey key) {
       final ctx = key.currentContext;
       if (ctx != null) {
@@ -4425,7 +4459,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                childAspectRatio: 1.9,
+                childAspectRatio: 1,
                 children: [
                   myStatCard(
                       'reviews',
@@ -4445,6 +4479,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   myStatCard('bookings', '$pending', 'حجوزات بانتظار التأكيد',
                       () => scrollToKey(_myBookingsKey)),
                 ],
+              );
+            }),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 1,
+              children: [
+                mySectionSquare('profile', 'البيانات الأساسية', Icons.badge_outlined, _myProfileKey),
+                mySectionSquare('packages', 'الباقات والأسعار', Icons.sell_outlined, _myPackagesKey),
+                mySectionSquare('photos', 'رفع وإدارة الصور', Icons.photo_library_outlined, _myPhotosKey),
+                mySectionSquare('availability', 'مواعيد التوفر', Icons.event_available_outlined, _myAvailabilityKey),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Builder(builder: (context) {
+              final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
+              return OutlinedButton.icon(
+                onPressed: me.isEmpty ? null : () {
+                  final base = widget.api.baseUrl.replaceAll(RegExp(r'/+$'), '');
+                  final url = '$base/?photographer=${me['id']}';
+                  showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text('باركود ${me['name']}'),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            color: Colors.white,
+                            padding: const EdgeInsets.all(12),
+                            child: QrImageView(data: url, size: 220),
+                          ),
+                          const SizedBox(height: 10),
+                          const Text('امسح الباركود بكاميرا الموبايل وهيفتح بروفايلك على كادر.',
+                              textAlign: TextAlign.center),
+                        ],
+                      ),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+                      ],
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.qr_code_2),
+                label: const Text('الباركود'),
               );
             }),
             const SizedBox(height: 12),
@@ -4487,10 +4570,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ]);
             }),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
+            KeyedSubtree(
+              key: _myProfileKey,
+              child: OutlinedButton.icon(
               onPressed: _editProfileDialog,
               icon: const Icon(Icons.edit_outlined),
               label: const Text('تعديل التخصصات والمنطقة'),
+              ),
             ),
             const SizedBox(height: 8),
             FilledButton.icon(
@@ -4499,8 +4585,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               label: const Text('إضافة باقة سعرية (تظهر فوراً على الموقع)'),
             ),
             const SizedBox(height: 14),
-            const Text('رفع وإدارة الصور والفيديو',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text('رفع وإدارة الصور والفيديو', key: _myPhotosKey,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const Text('الفيديو لحد 50 ميجابايت، والصورة لحد 8 ميجابايت',
                 style: TextStyle(fontSize: 12)),
             const SizedBox(height: 8),
@@ -4716,6 +4802,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               );
             }),
+            const SizedBox(height: 14),
+            Text('مواعيد التوفر', key: _myAvailabilityKey,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Builder(builder: (context) {
+              final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
+              final avails = (me['availability'] as List<dynamic>?) ?? [];
+              if (avails.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('كل الأيام القادمة متاحة للحجز.'),
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: avails.map((raw) {
+                    final a = Map<String, dynamic>.from(raw as Map);
+                    return Chip(label: Text('${a['date']} · ${a['status'] == 'booked' ? 'محجوز' : 'مشغول'}'));
+                  }).toList(),
+                ),
+              );
+            }),
             if (_featured?['enabled'] == true) ...[
               const SizedBox(height: 8),
               Card(
@@ -4756,7 +4866,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 1.9,
+              childAspectRatio: 1,
               children: [
                 if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات', badge: (stats['new_accounts'] as num?)?.toInt() ?? 0),
                 statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),
