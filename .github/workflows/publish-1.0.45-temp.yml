@@ -38,12 +38,24 @@ jobs:
           else
             gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${TEMP_BRANCH}" -f sha="${FULL_SHA}"
           fi
-          run_id=""
+          run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${TEMP_BRANCH}" --limit 20 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .status == \"completed\" and .conclusion == \"success\")][0].databaseId // empty")"
           conclusion=""
-          for attempt in 1 2 3 4; do
+          if [ -n "${run_id}" ]; then
+            echo "Reusing successful Build Kadr APK run ${run_id} for ${FULL_SHA}"
+            conclusion="success"
+          fi
+          for attempt in 1 2 3 4 5 6; do
+            if [ "${conclusion}" = "success" ]; then break; fi
             before="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             sleep 2
-            gh workflow run build-apk.yml --repo "${GITHUB_REPOSITORY}" --ref "${TEMP_BRANCH}"
+            dispatched=0
+            for d in 1 2 3 4 5; do
+              if gh workflow run build-apk.yml --repo "${GITHUB_REPOSITORY}" --ref "${TEMP_BRANCH}"; then dispatched=1; break; fi
+              echo "Dispatch attempt ${d} failed; retrying"
+              sleep 30
+            done
+            test "${dispatched}" -eq 1
+            run_id=""
             for i in $(seq 1 30); do
               sleep 10
               run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${TEMP_BRANCH}" --event workflow_dispatch --limit 20 --json databaseId,headSha,createdAt --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .createdAt >= \"${before}\")][0].databaseId // empty")"
@@ -62,13 +74,8 @@ jobs:
               sleep 30
             done
             if [ "${conclusion}" = "success" ]; then break; fi
-            if [ "${attempt}" -lt 4 ] && { [ "${conclusion}" = "cancelled" ] || [ "${conclusion}" = "failure" ]; }; then
-              echo "Re-running build on same commit via temp branch"
-              sleep 20
-              continue
-            fi
-            echo "Build did not succeed: ${conclusion}"
-            exit 1
+            echo "Build attempt ${attempt} ended: ${conclusion}; retrying on same commit"
+            sleep 20
           done
           test "${conclusion}" = "success"
           rm -rf artifact
@@ -104,7 +111,7 @@ jobs:
               echo "A newer release exists; leaving Latest to it"
               break
             fi
-            earlier_active="$( { gh run list --repo "${GITHUB_REPOSITORY}" --limit 100 --status in_progress --json workflowName; gh run list --repo "${GITHUB_REPOSITORY}" --limit 100 --status queued --json workflowName; } | jq -s '[.[][] | select(.workflowName | test("^publish-kadr-1\\.0\\.(2[0-9]|3[0-9]|4[0-4])-temp$"))] | length')"
+            earlier_active="$( { gh run list --repo "${GITHUB_REPOSITORY}" --limit 100 --status in_progress --json workflowName; gh run list --repo "${GITHUB_REPOSITORY}" --limit 100 --status queued --json workflowName; } | jq -s '[.[][] | select(.workflowName | test("^(Publish Kadr |publish-kadr-)1\\.0\\.(2[0-9]|3[0-9]|4[0-4])( temp|-temp)$"))] | length')"
             latest_tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || echo none)"
             echo "Latest=${latest_tag} earlier_active=${earlier_active} quiet=$((SECONDS - quiet_since))s"
             if [ "${latest_tag}" != "v1.0.45" ]; then
