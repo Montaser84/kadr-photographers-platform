@@ -21,6 +21,10 @@ import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+try:
+    from zoneinfo import ZoneInfo
+except Exception:  # pragma: no cover
+    ZoneInfo = None
 from pathlib import Path
 from typing import Any, List, Optional
 
@@ -493,6 +497,75 @@ def national_id_masked(normalized: str) -> str:
     return ("•" * max(0, len(normalized) - 4) + normalized[-4:]) if normalized else ""
 
 
+
+# ---- Visitor statistics (privacy-light) ----
+CAIRO_TZ = ZoneInfo("Africa/Cairo") if ZoneInfo else timezone(timedelta(hours=2))
+VISITOR_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+VISITOR_ACTIVE_MINUTES = 5
+
+
+def cairo_now() -> datetime:
+    return datetime.now(CAIRO_TZ)
+
+
+def visitor_hash(visitor_id: str) -> str:
+    return hashlib.sha256(f"kadr-visitor:{visitor_id}".encode()).hexdigest()
+
+
+def record_visit(conn, visitor_id: str, source: str, new_visit: bool, now: Optional[datetime] = None):
+    now = now or cairo_now()
+    day = now.date().isoformat()
+    stamp = now.isoformat()
+    vhash = visitor_hash(visitor_id)
+    row = conn.execute(
+        "SELECT visits FROM visitor_activity WHERE visitor_hash = ? AND day = ? AND source = ?",
+        (vhash, day, source),
+    ).fetchone()
+    if row is None:
+        conn.execute(
+            "INSERT INTO visitor_activity (visitor_hash, day, source, visits, first_seen, last_seen) VALUES (?, ?, ?, 1, ?, ?)",
+            (vhash, day, source, stamp, stamp),
+        )
+    else:
+        conn.execute(
+            "UPDATE visitor_activity SET visits = visits + ?, last_seen = ? WHERE visitor_hash = ? AND day = ? AND source = ?",
+            (1 if new_visit else 0, stamp, vhash, day, source),
+        )
+    # Keep just over a year so the yearly figure stays complete.
+    cutoff = (now.date() - timedelta(days=400)).isoformat()
+    conn.execute("DELETE FROM visitor_activity WHERE day < ?", (cutoff,))
+
+
+def visitor_stats(conn, now: Optional[datetime] = None) -> dict[str, Any]:
+    now = now or cairo_now()
+    today = now.date()
+    active_since = (now - timedelta(minutes=VISITOR_ACTIVE_MINUTES)).isoformat()
+    now_count = conn.execute(
+        "SELECT COUNT(DISTINCT visitor_hash) FROM visitor_activity WHERE last_seen >= ?",
+        (active_since,),
+    ).fetchone()[0]
+    periods = {}
+    for key, days in (("today", 1), ("week", 7), ("month", 30), ("year", 365)):
+        start = (today - timedelta(days=days - 1)).isoformat()
+        row = conn.execute(
+            """
+            SELECT COUNT(DISTINCT visitor_hash) AS unique_visitors,
+                   COALESCE(SUM(visits), 0) AS visits
+            FROM visitor_activity WHERE day >= ?
+            """,
+            (start,),
+        ).fetchone()
+        periods[key] = {"unique_visitors": row[0], "visits": row[1]}
+    return {
+        "now": now_count,
+        "active_minutes": VISITOR_ACTIVE_MINUTES,
+        "today": periods["today"],
+        "week": periods["week"],
+        "month": periods["month"],
+        "year": periods["year"],
+    }
+
+
 def init_db():
     with get_db() as conn:
         conn.executescript(
@@ -613,6 +686,21 @@ def init_db():
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            -- Privacy-light visitor stats: only a hash of a random
+            -- on-device visitor id, the Cairo day, and first/last seen.
+            -- No raw IP addresses and no personal data are stored.
+            CREATE TABLE IF NOT EXISTS visitor_activity (
+                visitor_hash TEXT NOT NULL,
+                day TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'web',
+                visits INTEGER NOT NULL DEFAULT 1,
+                first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
+                PRIMARY KEY (visitor_hash, day, source)
+            );
+            CREATE INDEX IF NOT EXISTS idx_visitor_activity_day ON visitor_activity(day);
+            CREATE INDEX IF NOT EXISTS idx_visitor_activity_last_seen ON visitor_activity(last_seen);
             """
         )
 
@@ -1332,6 +1420,12 @@ class AdminPhotographerEditReq(BaseModel):
     response_time: Optional[str] = None
 
 
+class VisitorPingReq(BaseModel):
+    visitor_id: str
+    source: str = "web"
+    new_visit: bool = False
+
+
 class SettingsUpdateReq(BaseModel):
     brand_name: Optional[str] = None
     brand_subtitle: Optional[str] = None
@@ -1343,6 +1437,24 @@ class SettingsUpdateReq(BaseModel):
 @app.get("/api/health")
 def health():
     return {"status": "ok", "service": "kadr-api"}
+
+
+@app.post("/api/visit")
+def visitor_ping(req: VisitorPingReq):
+    """Count a site/app visit without storing IPs or personal data.
+
+    The client keeps a random visitor id on the device and pings on
+    arrival (new_visit=True once per session) and then about once a
+    minute while the page/app is open, which powers "visitors now".
+    Internal API traffic is never counted; only this explicit ping is.
+    """
+    visitor_id = (req.visitor_id or "").strip()
+    source = (req.source or "web").strip().lower()
+    if not VISITOR_ID_RE.match(visitor_id) or source not in ("web", "app"):
+        raise HTTPException(status_code=400, detail="بيانات زيارة غير صحيحة")
+    with get_db() as conn:
+        record_visit(conn, visitor_id, source, bool(req.new_visit))
+    return {"ok": True}
 
 
 @app.get("/api/settings")
@@ -2223,7 +2335,19 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
                 """
             ).fetchall()
         ]
-        return {"stats": stats, "photographers": photographers, "bookings": bookings, "reviews": reviews}
+        return {"stats": stats, "visitors": visitor_stats(conn), "photographers": photographers, "bookings": bookings, "reviews": reviews}
+
+
+@app.get("/api/admin/visitors")
+def admin_visitors(user: dict[str, Any] = Depends(require_permission("overview"))):
+    """Visitor counts for the admin dashboard (admin team only).
+
+    now = active in the last 5 minutes; today/week/month/year are
+    unique visitors and visits for today and the last 7/30/365 days
+    (Africa/Cairo days).
+    """
+    with get_db() as conn:
+        return {"visitors": visitor_stats(conn)}
 
 
 @app.get("/api/admin/accounts")

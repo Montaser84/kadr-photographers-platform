@@ -5,6 +5,7 @@
   const LS_CURRENCY = "kadr_currency_v1";
   const LS_USER = "kadr_user_v1";
   const LS_VIEW = "kadr_view_v1";
+  const LS_VISITOR = "kadr_visitor_v1";
 
   const LS_LANG = "kadr_lang_v1";
 
@@ -268,6 +269,16 @@
     "لا توجد حسابات مطابقة": "No matching accounts",
     "المصورون المسجلون": "Registered photographers",
     "إجمالي التقييمات": "Total reviews",
+    "الزوار الآن": "Visitors now",
+    "إحصائيات الزوار": "Visitor statistics",
+    "نشطون في آخر 5 دقائق": "Active in the last 5 minutes",
+    "اليوم": "Today",
+    "الأسبوع (آخر 7 أيام)": "Week (last 7 days)",
+    "الشهر (آخر 30 يوم)": "Month (last 30 days)",
+    "السنة (آخر 365 يوم)": "Year (last 365 days)",
+    "زائر فريد": "unique visitors",
+    "زيارة": "visits",
+    "الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.": "Counts start when statistics were enabled and use a random on-device id, with no IP or personal data stored.",
     // Toasts & common errors (incl. server messages)
     "حدث خطأ غير متوقع": "An unexpected error occurred",
     "تم حفظ تقييمك!": "Your review was saved!",
@@ -586,6 +597,7 @@
     adminData: null,
     teamData: null,
     accountsData: null,
+    visitorsData: null,
     accountQuery: "",
     favorites: new Set(JSON.parse(localStorage.getItem(LS_FAVS) || "[]")),
     settings: {
@@ -678,6 +690,32 @@
     return data;
   }
 
+  // Privacy-light visitor counting: a random id kept on this device,
+  // pinged on arrival (once per session as a new visit) and about once
+  // a minute while the page is visible. The server stores only a hash.
+  function visitorId() {
+    try {
+      let id = localStorage.getItem(LS_VISITOR);
+      if (!id) {
+        id = (window.crypto?.randomUUID ? window.crypto.randomUUID() : `v${Date.now()}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`).replace(/-/g, "");
+        localStorage.setItem(LS_VISITOR, id);
+      }
+      return id;
+    } catch { return ""; }
+  }
+  async function pingVisit(newVisit) {
+    const id = visitorId();
+    if (!id || document.visibilityState !== "visible") return;
+    try { await api("/api/visit", { method: "POST", body: { visitor_id: id, source: "web", new_visit: !!newVisit } }); } catch {}
+  }
+  function startVisitorPing() {
+    let started = false;
+    try { started = sessionStorage.getItem("kadr_visit_started") === "1"; sessionStorage.setItem("kadr_visit_started", "1"); } catch {}
+    pingVisit(!started);
+    setInterval(() => pingVisit(false), 60000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pingVisit(false); });
+  }
+
   function applySettings() {
     const isDark = document.documentElement.classList.contains("dark");
     const theme = state.settings.themes?.[state.settings.theme] || { accent: "#b87c32", accent_dark: "#d9a056" };
@@ -740,6 +778,7 @@
   }
 
   async function loadInitial() {
+    startVisitorPing();
     // Restore the session BEFORE the first render: while a saved token is
     // being revalidated the boot overlay stays up, so a refresh never
     // flashes the logged-out UI or the wrong dashboard.
@@ -1608,8 +1647,9 @@
   }
 
   async function loadAdmin() {
-    if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; return; }
+    if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; state.visitorsData = null; return; }
     state.adminData = await api("/api/admin/overview");
+    state.visitorsData = state.adminData.visitors || null;
     state.teamData = can("team") ? await api("/api/admin/members") : null;
     state.accountsData = can("accounts") ? await api("/api/admin/accounts") : null;
   }
@@ -1731,6 +1771,28 @@
         `).join("") || `<div class="empty-state"><p>لا توجد حسابات مطابقة</p></div>`}
       </div>
     `;
+    const v = state.visitorsData || d.visitors || { now: 0, today: {}, week: {}, month: {}, year: {} };
+    const visitorCard = (label, period) => `
+      <div class="dash-stat">
+        <strong class="ltr-num">${period?.unique_visitors ?? 0}</strong>
+        <span>${label}</span>
+        <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;"><span class="ltr-num">${period?.visits ?? 0}</span> زيارة</div>
+      </div>`;
+    const visitorsPane = `
+      <h3 style="margin:0 0 10px;">إحصائيات الزوار</h3>
+      <div class="dash-stats">
+        <div class="dash-stat active">
+          <strong class="ltr-num">${v.now ?? 0}</strong>
+          <span>الزوار الآن</span>
+          <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;">نشطون في آخر 5 دقائق</div>
+        </div>
+        ${visitorCard("اليوم", v.today)}
+        ${visitorCard("الأسبوع (آخر 7 أيام)", v.week)}
+        ${visitorCard("الشهر (آخر 30 يوم)", v.month)}
+        ${visitorCard("السنة (آخر 365 يوم)", v.year)}
+      </div>
+      <p style="font-size:0.84rem; color:var(--text-secondary);">الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.</p>
+    `;
     const teamPane = can("team") ? `
       <div class="bookings-list">
         <article class="booking-card">
@@ -1783,10 +1845,11 @@
         <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
+        <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num">${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
         ${can("team") ? `<button type="button" class="dash-stat ${state.adminTab === "team" ? "active" : ""}" data-atab="team"><strong class="ltr-num">${(state.teamData?.members || []).length + (state.teamData?.invites || []).length}</strong><span>فريق الإدارة</span></button>` : ""}
       </div>
 
-      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : reviewsPane}
+      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : state.adminTab === "visitors" ? visitorsPane : reviewsPane}
     `;
 
     document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
@@ -1814,7 +1877,11 @@
         toast("تمت إزالة عضو الإدارة"); renderAdmin();
       } catch (err) { toast(err.message); }
     }));
-    document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => { state.adminTab = b.dataset.atab; renderAdmin(); }));
+    document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", async () => {
+      state.adminTab = b.dataset.atab;
+      if (state.adminTab === "visitors") { try { state.visitorsData = (await api("/api/admin/visitors")).visitors; } catch {} }
+      renderAdmin();
+    }));
     document.getElementById("accounts-search")?.addEventListener("input", (e) => {
       state.accountQuery = e.target.value;
       const pos = e.target.selectionStart;

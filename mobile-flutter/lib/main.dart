@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -307,6 +309,7 @@ class LocalConfigStore {
   static const _kDarkMode = 'kadr_dark_mode';
   static const _kUser = 'kadr_user';
   static const _kTab = 'kadr_tab';
+  static const _kVisitor = 'kadr_visitor_id';
 
   static Future<Map<String, dynamic>> load() async {
     try {
@@ -346,6 +349,23 @@ class LocalConfigStore {
       return out;
     } catch (_) {}
     return <String, dynamic>{'dark_mode': false};
+  }
+
+  /// Random on-device visitor id for privacy-light visitor counting.
+  /// The server stores only a hash of it; no IP/personal data.
+  static Future<String> visitorId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var id = prefs.getString(_kVisitor) ?? '';
+      if (id.isEmpty) {
+        final rnd = Random.secure();
+        id = List.generate(32, (_) => rnd.nextInt(16).toRadixString(16)).join();
+        await prefs.setString(_kVisitor, id);
+      }
+      return id;
+    } catch (_) {
+      return '';
+    }
   }
 
   static Future<void> save({String? baseUrl, String? token, bool? darkMode, Map<String, dynamic>? user, bool clearUser = false, int? tab}) async {
@@ -535,6 +555,33 @@ class _HomeShellState extends State<HomeShell> {
   String _city = 'الكل';
   String _query = '';
   List<Map<String, dynamic>> _photographers = [];
+  Timer? _visitorTimer;
+  bool _visitorPingStarted = false;
+
+  Future<void> _pingVisit(bool newVisit) async {
+    try {
+      final id = await LocalConfigStore.visitorId();
+      if (id.isEmpty) return;
+      await widget.api.request('/api/visit', method: 'POST', body: {
+        'visitor_id': id,
+        'source': 'app',
+        'new_visit': newVisit,
+      });
+    } catch (_) {}
+  }
+
+  void _startVisitorPing() {
+    if (_visitorPingStarted) return;
+    _visitorPingStarted = true;
+    _pingVisit(true);
+    _visitorTimer = Timer.periodic(const Duration(seconds: 60), (_) => _pingVisit(false));
+  }
+
+  @override
+  void dispose() {
+    _visitorTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -553,6 +600,7 @@ class _HomeShellState extends State<HomeShell> {
     }
     final savedTab = cfg['tab'] as int? ?? 0;
     if (mounted && savedTab >= 0 && savedTab <= 2) setState(() => _tab = savedTab);
+    _startVisitorPing();
     if (savedToken != null && savedToken.isNotEmpty) {
       widget.api.token = savedToken;
       // Show the cached profile immediately; revalidate in the background
@@ -1785,6 +1833,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _dash;
   Map<String, dynamic>? _team;
   Map<String, dynamic>? _accounts;
+  Map<String, dynamic>? _visitors;
   String _accountQuery = '';
   String _adminSection = 'photographers';
   bool _loading = true;
@@ -1815,11 +1864,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (_can('accounts')) {
           accounts = await widget.api.request('/api/admin/accounts');
         }
+        Map<String, dynamic>? visitors;
+        try {
+          visitors = Map<String, dynamic>.from(
+              ((await widget.api.request('/api/admin/visitors'))['visitors'] as Map?) ?? {});
+        } catch (_) {
+          visitors = Map<String, dynamic>.from((res['visitors'] as Map?) ?? {});
+        }
         if (mounted) {
           setState(() {
             _dash = res;
             _team = team;
             _accounts = accounts;
+            _visitors = visitors;
           });
         }
       } else {
@@ -2090,9 +2147,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),
                 statCard('bookings', stats['bookings_count'], 'كل الحجوزات (${stats['pending_bookings'] ?? 0} جديد)'),
                 statCard('reviews', stats['reviews_count'], 'إجمالي التقييمات'),
+                statCard('visitors', _visitors?['now'] ?? 0, 'الزوار الآن'),
                 if (_can('team'))
                   statCard('team', ((_team?['members'] as List<dynamic>?) ?? []).length + ((_team?['invites'] as List<dynamic>?) ?? []).length, 'فريق الإدارة'),
               ],
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_isStaff && _adminSection == 'visitors') ...[
+            const Text('إحصائيات الزوار', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                title: Text('الزوار الآن: ${_visitors?['now'] ?? 0}'),
+                subtitle: const Text('نشطون في آخر 5 دقائق'),
+              ),
+            ),
+            for (final period in const [
+              ['today', 'اليوم'],
+              ['week', 'الأسبوع (آخر 7 أيام)'],
+              ['month', 'الشهر (آخر 30 يوم)'],
+              ['year', 'السنة (آخر 365 يوم)'],
+            ])
+              Card(
+                child: ListTile(
+                  title: Text('${period[1]}: ${((_visitors?[period[0]] as Map?)?['unique_visitors']) ?? 0} زائر فريد'),
+                  subtitle: Text('عدد الزيارات: ${((_visitors?[period[0]] as Map?)?['visits']) ?? 0}'),
+                ),
+              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text('الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.'),
             ),
             const SizedBox(height: 14),
           ],

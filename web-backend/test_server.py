@@ -1417,3 +1417,81 @@ def test_session_survives_refresh_without_logged_out_flash():
     assert "class ApiException" in dart and "e.statusCode == 401" in dart
     assert "kadr_user" in dart and "kadr_tab" in dart
     assert "_restoringSession" in dart
+
+
+def test_visitor_statistics_now_and_periods_privacy_light():
+    """Visitors now (last 5 min) + today/week/month/year unique & visits.
+
+    Only a hash of a random on-device id is stored (no IP/personal
+    data), internal API calls are not counted, and the stats endpoint
+    is admin-team only.
+    """
+    from datetime import datetime, timedelta
+
+    admin = login("admin@kadr.demo", "admin123")
+    before = client.get("/api/admin/visitors", headers=auth(admin)).json()["visitors"]
+
+    # Internal API traffic alone must not create visitors.
+    client.get("/api/photographers")
+    client.get("/api/settings")
+    after_api = client.get("/api/admin/visitors", headers=auth(admin)).json()["visitors"]
+    assert after_api == before
+
+    # Two visitors arrive; one returns in a new session, then heartbeats.
+    for vid, new_visit in [
+        ("visitor-alpha-0001", True),
+        ("visitor-beta-00002", True),
+        ("visitor-alpha-0001", True),
+        ("visitor-alpha-0001", False),
+    ]:
+        res = client.post("/api/visit", json={"visitor_id": vid, "source": "web", "new_visit": new_visit})
+        assert res.status_code == 200, res.text
+    # Invalid ids/sources are rejected and not counted.
+    assert client.post("/api/visit", json={"visitor_id": "x", "source": "web"}).status_code == 400
+    assert client.post("/api/visit", json={"visitor_id": "visitor-gamma-0003", "source": "bot"}).status_code == 400
+
+    stats = client.get("/api/admin/visitors", headers=auth(admin)).json()["visitors"]
+    assert stats["now"] == before["now"] + 2
+    for period in ("today", "week", "month", "year"):
+        assert stats[period]["unique_visitors"] == before[period]["unique_visitors"] + 2
+        assert stats[period]["visits"] == before[period]["visits"] + 3
+
+    # Older activity lands only in the wider periods, and a visitor last
+    # seen 10 minutes ago is no longer "now".
+    now = server.cairo_now()
+    with server.get_db() as conn:
+        server.record_visit(conn, "visitor-old-week-04", "app", True, now - timedelta(days=3))
+        server.record_visit(conn, "visitor-old-month-5", "web", True, now - timedelta(days=20))
+        server.record_visit(conn, "visitor-old-year-06", "web", True, now - timedelta(days=200))
+        server.record_visit(conn, "visitor-stale-now-7", "web", True, now - timedelta(minutes=10))
+        # Only hashes are stored: the raw id never appears in the table.
+        rows = conn.execute("SELECT visitor_hash FROM visitor_activity").fetchall()
+        assert rows and all("visitor-" not in r[0] for r in rows)
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(visitor_activity)").fetchall()]
+        assert "ip" not in cols and "email" not in cols and "name" not in cols
+    stats = client.get("/api/admin/visitors", headers=auth(admin)).json()["visitors"]
+    assert stats["now"] == before["now"] + 2  # stale visitor not counted
+    assert stats["today"]["unique_visitors"] == before["today"]["unique_visitors"] + 3  # + stale (today)
+    assert stats["week"]["unique_visitors"] == before["week"]["unique_visitors"] + 4
+    assert stats["month"]["unique_visitors"] == before["month"]["unique_visitors"] + 5
+    assert stats["year"]["unique_visitors"] == before["year"]["unique_visitors"] + 6
+
+    # Overview embeds the same stats for the dashboard cards.
+    overview = client.get("/api/admin/overview", headers=auth(admin)).json()
+    assert overview["visitors"]["now"] == stats["now"]
+
+    # Admin-team only: guests 401, ordinary clients 403.
+    assert client.get("/api/admin/visitors").status_code == 401
+    client_token = login("client@kadr.demo", "123456")
+    assert client.get("/api/admin/visitors", headers=auth(client_token)).status_code == 403
+
+    # Web + app surfaces: ping, card and period section.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert 'api("/api/visit"' in app_js and "startVisitorPing" in app_js
+    assert 'data-atab="visitors"' in app_js and "الزوار الآن" in app_js
+    assert "الأسبوع (آخر 7 أيام)" in app_js and "السنة (آخر 365 يوم)" in app_js
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "'/api/visit'" in dart and "_startVisitorPing" in dart
+    assert "statCard('visitors'" in dart and "إحصائيات الزوار" in dart
