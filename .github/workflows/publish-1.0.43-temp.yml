@@ -37,35 +37,58 @@ jobs:
           later_releases() {
             gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | awk -F. '$1=="v1" && $2==0 && ($3+0)>43 {c++} END {print c+0}'
           }
-          echo "Waiting Build Kadr APK run $BUILD_RUN_ID for $TARGET_SHA"
-          reruns=0
-          ok=0
-          for i in $(seq 1 900); do
+          USE_RUN=""
+          echo "Checking original Build Kadr APK run $BUILD_RUN_ID for $TARGET_SHA (already rerun many times, repeatedly cancelled by newer main builds)"
+          for i in $(seq 1 45); do
             info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" --jq '.status+" "+(.conclusion//"none")+" "+.head_sha')
-            echo "build check $i: $info"
+            echo "original build check $i: $info"
             set -- $info
             test "$3" = "$TARGET_SHA"
-            if [ "$1" = "completed" ] && [ "$2" = "success" ]; then ok=1; break; fi
-            if [ "$1" = "completed" ]; then
-              reruns=$((reruns+1))
-              if [ "$reruns" -gt 90 ]; then echo "build rerun limit reached"; exit 1; fi
-              delay=$((RANDOM % 90 + 15))
-              echo "build ended without success ($2); waiting ${delay}s then rerunning same run on same commit, rerun $reruns"
-              sleep "$delay"
-              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/rerun" || true
-              sleep 30
-            else
-              sleep 20
-            fi
+            if [ "$1" = "completed" ] && [ "$2" = "success" ]; then USE_RUN="$BUILD_RUN_ID"; break; fi
+            if [ "$1" = "completed" ]; then break; fi
+            sleep 20
           done
-          test "$ok" = "1"
+          if [ -z "$USE_RUN" ]; then
+            BRANCH=temp-build-kadr-1.0.43
+            echo "Building same commit $TARGET_SHA on temp branch $BRANCH"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$TARGET_SHA"
+            for attempt in $(seq 1 30); do
+              prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.head_sha==\"$TARGET_SHA\") | .id] | max // 0")
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/dispatches" -f ref="$BRANCH"
+              run_id=""
+              for i in $(seq 1 30); do
+                sleep 10
+                run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.head_sha==\"$TARGET_SHA\")] | sort_by(.id) | last | .id // empty")
+                if [ -n "$run_id" ] && [ "$run_id" -gt "$prev" ]; then break; fi
+                run_id=""
+              done
+              test -n "$run_id"
+              echo "temp branch build attempt $attempt run $run_id"
+              ok=0
+              for i in $(seq 1 180); do
+                info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.status+" "+(.conclusion//"none")+" "+.head_sha')
+                echo "temp build check $i: $info"
+                set -- $info
+                test "$3" = "$TARGET_SHA"
+                if [ "$1" = "completed" ] && [ "$2" = "success" ]; then ok=1; break; fi
+                if [ "$1" = "completed" ]; then break; fi
+                sleep 20
+              done
+              if [ "$ok" = "1" ]; then USE_RUN="$run_id"; break; fi
+              sleep $((RANDOM % 60 + 15))
+            done
+          fi
+          test -n "$USE_RUN"
+          echo "Using successful build run $USE_RUN for $TARGET_SHA"
           rm -rf artifact
-          gh run download "$BUILD_RUN_ID" --name kadr-app-release-apk --dir artifact
+          gh run download "$USE_RUN" --name kadr-app-release-apk --dir artifact
           APK=$(find artifact -name kadr-app-release.apk -print -quit)
           test -n "$APK"
           ls -l "$APK"
           sha256sum "$APK"
           test "$(stat -c%s "$APK")" -gt 10000000
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/temp-build-kadr-1.0.43" || true
           stable=0
           done_wait=0
           for i in $(seq 1 600); do
