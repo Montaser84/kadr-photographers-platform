@@ -1,0 +1,104 @@
+name: Publish Kadr 1.0.46 (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-kadr-1.0.46
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: 3038ad93ca824461526b54f4a781eec7e43f9afd
+    steps:
+      - name: Checkout Kadr 1.0.46 commit
+        uses: actions/checkout@v4
+        with:
+          ref: 3038ad93ca824461526b54f4a781eec7e43f9afd
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet Pillow
+          python3 tools/generate_brand_icons.py
+          cd mobile-flutter
+          flutter --version
+          flutter pub get
+          mkdir -p android/app/src/main/kotlin/com/kadr/kadr_app
+          # Android Lint crashes on JDK 17 in image_picker_android
+          # (NoSuchMethodError: List.removeLast). Disable only the
+          # release lint check, as in the 1.0.41-1.0.45 publishers.
+          if ! grep -q "checkReleaseBuilds" android/app/build.gradle.kts; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/build.gradle.kts')
+          s = p.read_text()
+          s = s.replace('android {', 'android {\n    lint { checkReleaseBuilds = false }', 1)
+          p.write_text(s)
+          PY
+          fi
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../kadr-app-release.apk
+          ls -lh ../kadr-app-release.apk
+
+      - name: Publish GitHub Release v1.0.46 as Latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.0.46 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if gh release view v1.0.46 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx 'kadr-app-release.apk'; then
+              echo "Release v1.0.46 already has kadr-app-release.apk"
+            else
+              gh release upload v1.0.46 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
+            fi
+            gh release edit v1.0.46 --repo "$GITHUB_REPOSITORY" --latest
+          else
+            cat > /tmp/kadr-1.0.46-notes.md <<'EOF'
+          ## كادر 1.0.46
+
+          - التطبيق بقى زي الموقع: رمز QR للرابط، شارة ملونة خمس ألوان، وفيديو أعمال حتى 50 ميجا.
+          - تحميل صورة الغلاف عند الرفع، ورفع فيديو الأعمال من التطبيق، وأسعار الباقات زي الموقع.
+          - زر نسخ رابط البروفايل في المشاركة، وشكل أيقونة الكاميرا في الرئيسية زي الموقع.
+
+          ملف التثبيت: kadr-app-release.apk
+          EOF
+            gh release create v1.0.46 kadr-app-release.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "كادر 1.0.46" \
+              --notes-file /tmp/kadr-1.0.46-notes.md \
+              --latest
+          fi
+          gh release view v1.0.46 --repo "$GITHUB_REPOSITORY" --json tagName,name,isDraft,isPrerelease,url,assets
+
+      - name: Remove temporary publisher workflow
+        shell: bash
+        run: |
+          set -u
+          FILE_SHA="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/publish-1.0.46-temp.yml?ref=main" --jq .sha 2>/dev/null || true)"
+          if [ -n "$FILE_SHA" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/contents/.github/workflows/publish-1.0.46-temp.yml" \
+              -f message="Remove temporary Kadr 1.0.46 publisher" \
+              -f sha="$FILE_SHA" \
+              -f branch=main || true
+          fi
