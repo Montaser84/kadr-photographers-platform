@@ -1,0 +1,106 @@
+name: Publish Kadr 1.0.37 temp
+
+on:
+  push:
+    paths:
+      - '.github/workflows/publish-1.0.37-temp.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN_ID: '52962334944'
+      TARGET_SHA: '9c72f5161f47b3756a9f5257240b319cc6d88190'
+      TAG: 'v1.0.37'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for Build Kadr APK success and publish release
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 270); do
+            build_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // ""), .head_sha, .name] | @tsv') || { echo "build api retry $i"; sleep 20; continue; }
+            read -r status conclusion head_sha workflow_name <<< "$build_info"
+            echo "attempt $i build status=$status conclusion=$conclusion sha=$head_sha name=$workflow_name"
+            test "$workflow_name" = "Build Kadr APK"
+            test "$head_sha" = "$TARGET_SHA"
+            if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
+              break
+            fi
+            if [ "$status" = "completed" ]; then
+              others=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | select(.status != "completed") | select(.name | test("^Publish Kadr 1\\.0\\.(2[8-9]|3[0-6]) temp$"))] | length' || echo 1)
+              builds=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.BUILD_RUN_ID | tonumber)) | select(.name == "Build Kadr APK") | select(.status != "completed")] | length' || echo 1)
+              echo "earlier publish workflows active=$others other builds active=$builds"
+              if [ "$others" -eq 0 ] && [ "$builds" -eq 0 ]; then
+                echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA"
+                gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/rerun" || true
+              fi
+            fi
+            if [ "$i" -eq 270 ]; then
+              echo "Build did not succeed in time" >&2
+              exit 1
+            fi
+            sleep 20
+          done
+          rm -rf artifact
+          mkdir -p artifact
+          gh run download "$BUILD_RUN_ID" --name kadr-app-release-apk --dir artifact
+          apk=$(find artifact -type f -name '*.apk' | head -n 1)
+          test -n "$apk"
+          cp "$apk" kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+          sha256sum kadr-app-release.apk
+          cat > notes.md <<'EOF'
+          ## ما الجديد في كادر 1.0.37
+
+          - أصبحت مربعات الإحصائيات في صفحة «أعمالي» وصفحة المصور قابلة للضغط، وكل مربع يفتح القسم المرتبط به.
+          - مربع التقييم يفتح التقييمات والملف، ومربع الباقات المنشورة يفتح الباقات، ومربع صور المعرض يفتح المعرض، ومربع الحجوزات المعلقة يفتح الحجوزات.
+          - يشمل ذلك الموقع والتطبيق.
+          - كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
+
+          ## التثبيت
+
+          نزّل ملف `kadr-app-release.apk` المرفق وثبّته على جهاز Android.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" kadr-app-release.apk --clobber
+            gh release edit "$TAG" --title "كادر 1.0.37" --notes-file notes.md --draft=false --prerelease=false --latest
+          else
+            gh release create "$TAG" kadr-app-release.apk --target "$TARGET_SHA" --title "كادر 1.0.37" --notes-file notes.md --latest
+          fi
+          tag_info=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '[.object.type, .object.sha] | @tsv')
+          read -r tag_type tag_sha <<< "$tag_info"
+          if [ "$tag_type" = "tag" ]; then
+            tag_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${tag_sha}" --jq '.object.sha')
+          fi
+          echo "tag $TAG type=$tag_type sha=$tag_sha target=$TARGET_SHA"
+          test "$tag_sha" = "$TARGET_SHA"
+          gh release view "$TAG" --json tagName,name,isDraft,isPrerelease,url,assets
+          for i in $(seq 1 80); do
+            latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name' || echo none)
+            echo "latest check $i: $latest"
+            if [ "$latest" != "$TAG" ]; then
+              gh release edit "$TAG" --latest || true
+            fi
+            others=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | select(.status != "completed") | select(.name | test("^Publish Kadr 1\\.0\\.(2[8-9]|3[0-6]) temp$"))] | length' || echo 1)
+            echo "earlier publish workflows still active=$others"
+            if [ "$i" -ge 20 ] && [ "$others" -eq 0 ]; then
+              break
+            fi
+            sleep 15
+          done
+          latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name')
+          echo "final latest=$latest"
+          if [ "$latest" != "$TAG" ]; then
+            gh release edit "$TAG" --latest
+            latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name')
+            echo "final latest after fix=$latest"
+          fi
+          test "$latest" = "$TAG"
