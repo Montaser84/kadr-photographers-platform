@@ -64,6 +64,7 @@
     "إخفاء زر تحميل التطبيق": "Hide the app download button",
     "فعّل موقعك عشان نعرضلك مصورين قريبين منك تلقائيًا": "Turn on your location to automatically see photographers near you",
     "حدد موقعي": "Detect my location",
+    "حدد مكاني تلقائيًا": "Detect my place automatically",
     "مش دلوقتي": "Not now",
     "تحديث موقعي": "Update my location",
     "جاري تحديد موقعك…": "Detecting your location…",
@@ -661,6 +662,47 @@
     } finally {
       state.detectingLocation = false;
       if (state.view === "explore" || state.view === "favorites") renderDirectory();
+    }
+  }
+  function nearestSupportedArea(countryCode, city, lat, lng, maxKm = 60) {
+    let best = null;
+    for (const [area, coords] of Object.entries(countryByCode(countryCode)?.area_coords?.[city] || {})) {
+      const p1 = lat * Math.PI / 180, p2 = coords[0] * Math.PI / 180;
+      const dp = (coords[0] - lat) * Math.PI / 180;
+      const dl = (coords[1] - lng) * Math.PI / 180;
+      const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+      const km = 6371 * 2 * Math.asin(Math.sqrt(a));
+      if (!best || km < best.km) best = { area, km };
+    }
+    return best && best.km <= maxKm ? best.area : "";
+  }
+  // Profile-form location button: one tap fills country + city + area
+  // in the form (prefix "dp" = edit profile, "cp" = create profile).
+  // Coordinates are matched on this device only, never sent anywhere;
+  // nothing is saved until the photographer presses save.
+  async function detectProfileLocation(prefix) {
+    const btn = document.getElementById(`${prefix}-detect-location-btn`);
+    if (!navigator.geolocation) { toast("تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا"); return; }
+    if (btn) { btn.disabled = true; btn.textContent = "جاري تحديد موقعك…"; }
+    try {
+      const pos = await new Promise((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 600000 }));
+      const hit = nearestSupportedCity(pos.coords.latitude, pos.coords.longitude);
+      if (!hit) { toast("موقعك بعيد عن الدول المتاحة حاليًا، اختر دولتك ومدينتك يدويًا"); return; }
+      const countrySel = document.getElementById(`${prefix}-country`);
+      const citySel = document.getElementById(`${prefix}-city`);
+      countrySel.value = hit.country;
+      citySel.innerHTML = countryByCode(hit.country).cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="__other__">مدينة أخرى…</option>`;
+      citySel.value = hit.city;
+      const cityOther = document.getElementById(`${prefix}-city-other`);
+      if (cityOther) cityOther.hidden = true;
+      const area = nearestSupportedArea(hit.country, hit.city, pos.coords.latitude, pos.coords.longitude);
+      fillAreaSelect(`${prefix}-area`, `${prefix}-area-other`, hit.country, hit.city, area);
+      toast(`تم تحديد مكانك: ${area ? area + "، " : ""}${hit.city}، ${countryByCode(hit.country).name}`);
+    } catch {
+      toast("تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "📍 حدد مكاني تلقائيًا"; }
     }
   }
   async function initLocationPrompt() {
@@ -1701,6 +1743,7 @@
             <div class="form-field"><label>الاسم / الاستوديو</label><input id="cp-name" class="input" value="${esc(state.user.name)}" required /></div>
             <div class="form-field"><label>رقم الموبايل</label><input id="cp-phone" class="input ltr-num" value="${esc(state.user.phone || "")}" required /></div>
             <div class="form-field"><label>التخصصات (اختر واحدًا أو أكثر)</label>${specialtyPicker("cp-spec")}</div>
+            <div class="form-field" style="justify-content:end;"><button type="button" class="btn btn-outline" id="cp-detect-location-btn">📍 حدد مكاني تلقائيًا</button></div>
             <div class="form-field"><label>الدولة</label><select id="cp-country" class="select">${countries().map((c) => `<option value="${esc(c.code)}" ${c.code === "EG" ? "selected" : ""}>${esc(c.name)} (+${esc(c.dial_code)})</option>`).join("")}</select></div>
             <div class="form-field"><label>المدينة</label><select id="cp-city" class="select"></select><input id="cp-city-other" class="input" placeholder="اكتب اسم مدينتك" hidden style="margin-top:6px;" /></div>
             <div class="form-field"><label>المنطقة</label><select id="cp-area" class="select"></select><input id="cp-area-other" class="input" placeholder="اكتب اسم منطقتك" hidden style="margin-top:6px;" /></div>
@@ -1778,6 +1821,7 @@
         fillAreaSelect("cp-area", "cp-area-other", cpCountry.value, cpCity.value);
       };
       fillCpCities();
+      document.getElementById("cp-detect-location-btn")?.addEventListener("click", () => detectProfileLocation("cp"));
       cpCountry.addEventListener("change", fillCpCities);
       cpCity.addEventListener("change", () => {
         document.getElementById("cp-city-other").hidden = cpCity.value !== "__other__";
@@ -1853,6 +1897,7 @@
           <div class="form-field"><label>الاسم / الاستوديو</label><input id="dp-name" class="input" value="${esc(p.name)}" required /></div>
           <div class="form-field"><label>رقم الموبايل</label><input id="dp-phone" class="input ltr-num" value="${esc(p.phone_display)}" required /></div>
           <div class="form-field"><label>التخصصات (اختر واحدًا أو أكثر)</label>${specialtyPicker("dp-spec", p.specialties?.length ? p.specialties : [p.specialty])}</div>
+          <div class="form-field" style="justify-content:end;"><button type="button" class="btn btn-outline" id="dp-detect-location-btn">📍 حدد مكاني تلقائيًا</button></div>
           <div class="form-field"><label>الدولة</label><select id="dp-country" class="select">${countries().map((c) => `<option value="${esc(c.code)}" ${(p.country || "EG") === c.code ? "selected" : ""}>${esc(c.name)} (+${esc(c.dial_code)})</option>`).join("")}</select></div>
           <div class="form-field"><label>المدينة</label><select id="dp-city" class="select">${[...new Set([p.city, ...countryByCode(p.country || "EG").cities])].map((c) => `<option value="${esc(c)}" ${p.city === c ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__other__">مدينة أخرى…</option></select><input id="dp-city-other" class="input" placeholder="اكتب اسم مدينتك" hidden style="margin-top:6px;" /></div>
           <div class="form-field"><label>المنطقة</label><select id="dp-area" class="select"></select><input id="dp-area-other" class="input" placeholder="اكتب اسم منطقتك" hidden style="margin-top:6px;" /></div>
@@ -2057,6 +2102,7 @@
     });
     document.querySelector("[data-open-profile]")?.addEventListener("click", async () => { await openProfile(p.id); });
 
+    document.getElementById("dp-detect-location-btn")?.addEventListener("click", () => detectProfileLocation("dp"));
     document.getElementById("dp-country")?.addEventListener("change", (e) => {
       const citySel = document.getElementById("dp-city");
       citySel.innerHTML = countryByCode(e.target.value).cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="__other__">مدينة أخرى…</option>`;
@@ -2782,6 +2828,7 @@
       fillRegCities();
     };
     refreshRegCountries();
+    document.getElementById("reg-detect-location-btn")?.addEventListener("click", () => detectProfileLocation("reg"));
     regCountry.addEventListener("change", fillRegCities);
     regCity.addEventListener("change", () => {
       document.getElementById("reg-city-other").hidden = regCity.value !== "__other__";

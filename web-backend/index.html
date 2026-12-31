@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=15" />
+  <link rel="stylesheet" href="./style.css?v=16" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -305,6 +305,9 @@
               <label>التخصصات (اختر واحدًا أو أكثر)</label>
               <select id="reg-spec" class="select"></select>
             </div>
+            <div class="form-field" style="justify-content:end;">
+              <button type="button" class="btn btn-outline" id="reg-detect-location-btn">📍 حدد مكاني تلقائيًا</button>
+            </div>
             <div class="form-field">
               <label for="reg-country">الدولة</label>
               <select id="reg-country" class="select"></select>
@@ -438,6 +441,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=15"></script>
+  <script src="./app.js?v=16"></script>
 </body>
 </html>

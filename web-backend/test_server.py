@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=15"' in index
-    assert 'src="./app.js?v=15"' in index
+    assert 'href="./style.css?v=16"' in index
+    assert 'src="./app.js?v=16"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v15"' in sw
-    assert '"./style.css?v=15"' in sw
-    assert '"./app.js?v=15"' in sw
+    assert 'CACHE_NAME = "kadr-v16"' in sw
+    assert '"./style.css?v=16"' in sw
+    assert '"./app.js?v=16"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1646,6 +1646,40 @@ def test_auto_location_surfaces_web_and_app():
     assert "ACCESS_COARSE_LOCATION" in manifest and "ACCESS_FINE_LOCATION" in manifest
     plist = (root.parent / "mobile-flutter" / "ios" / "Runner" / "Info.plist").read_text(encoding="utf-8")
     assert "NSLocationWhenInUseUsageDescription" in plist
+
+
+
+def test_profile_location_button_fills_country_city_area():
+    import pathlib
+    import server as srv
+    # Nearest area inside the detected city (on-device data, public coords).
+    assert srv.nearest_area("EG", "القاهرة", 30.051, 31.365)[0] == "مدينة نصر"
+    assert srv.nearest_area("EG", "الجيزة", 30.053, 31.200)[0] == "المهندسين"
+    assert srv.nearest_area("EG", "الإسكندرية", 31.210, 29.947)[0] == "سموحة"
+    assert srv.nearest_area("EG", "المنصورة", 31.041, 31.378) is None
+    # Area coordinates travel with the countries payload for the web UI.
+    settings = client.get("/api/settings").json()
+    eg = next(c for c in settings["countries"] if c["code"] == "EG")
+    assert eg["area_coords"]["القاهرة"]["مدينة نصر"] == [30.051, 31.365]
+    # Every area with coordinates is a real selectable area of that city.
+    for code, cities in srv.AREA_COORDS.items():
+        for city, areas in cities.items():
+            for area in areas:
+                assert area in srv.AREAS_BY_CITY[code][city], (code, city, area)
+
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    index = (root / "index.html").read_text(encoding="utf-8")
+    # Button in edit-profile, create-profile and registration forms.
+    for btn in ("dp-detect-location-btn", "cp-detect-location-btn"):
+        assert btn in app_js
+    assert "reg-detect-location-btn" in index and "reg-detect-location-btn" in app_js
+    assert "detectProfileLocation" in app_js and "nearestSupportedArea" in app_js
+    assert "حدد مكاني تلقائيًا" in app_js and "حدد مكاني تلقائيًا" in index
+
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "kAreaCoords" in dart and "nearestSupportedArea" in dart
+    assert dart.count("حدد مكاني تلقائيًا") >= 2  # edit profile + registration
 
 
 # --- Support chat (guests + signed-in users, admin replies) ---

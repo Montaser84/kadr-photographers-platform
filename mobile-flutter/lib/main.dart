@@ -250,6 +250,31 @@ List<String> areasFor(String country, String city) => kAreasByCity[country]?[cit
 /// purpose: auto-detection lands on the concrete city.
 const Map<String, Map<String, List<double>>> kCityCoords = {"EG": {"القاهرة": [30.044, 31.236], "الجيزة": [30.013, 31.209], "الإسكندرية": [31.2, 29.919], "المنصورة": [31.041, 31.378], "طنطا": [30.786, 31.0], "الزقازيق": [30.588, 31.502], "بنها": [30.466, 31.184], "بورسعيد": [31.265, 32.302], "الإسماعيلية": [30.596, 32.272], "أسيوط": [27.181, 31.184], "الأقصر": [25.687, 32.64], "أسوان": [24.089, 32.899], "الغردقة": [27.257, 33.812], "شرم الشيخ": [27.916, 34.33], "الساحل الشمالي": [30.982, 28.92]}, "SA": {"الرياض": [24.714, 46.675], "جدة": [21.486, 39.192], "مكة المكرمة": [21.389, 39.857], "المدينة المنورة": [24.467, 39.614], "الدمام": [26.434, 50.103], "الخبر": [26.217, 50.197], "الطائف": [21.27, 40.415], "تبوك": [28.384, 36.566], "أبها": [18.216, 42.505]}, "AE": {"دبي": [25.205, 55.271], "أبوظبي": [24.453, 54.377], "الشارقة": [25.346, 55.421], "عجمان": [25.406, 55.513], "رأس الخيمة": [25.79, 55.943], "الفجيرة": [25.128, 56.326], "العين": [24.207, 55.744]}, "QA": {"الدوحة": [25.285, 51.531], "الريان": [25.292, 51.424], "الوكرة": [25.165, 51.603], "الخور": [25.68, 51.497], "لوسيل": [25.42, 51.49]}, "KW": {"مدينة الكويت": [29.376, 47.977], "حولي": [29.333, 48.028], "الفروانية": [29.277, 47.958], "الجهراء": [29.337, 47.658], "الأحمدي": [29.076, 48.083]}, "BH": {"المنامة": [26.228, 50.586], "المحرق": [26.257, 50.612], "الرفاع": [26.13, 50.555], "مدينة عيسى": [26.173, 50.548], "سترة": [26.155, 50.622]}, "OM": {"مسقط": [23.588, 58.406], "صلالة": [17.015, 54.092], "صحار": [24.342, 56.708], "نزوى": [22.933, 57.531], "عبري": [23.225, 56.512], "صور": [22.566, 59.528]}, "YE": {"صنعاء": [15.369, 44.191], "عدن": [12.785, 45.019], "تعز": [13.579, 44.02], "الحديدة": [14.798, 42.954], "إب": [13.966, 44.183], "المكلا": [14.542, 49.127]}, "IQ": {"بغداد": [33.315, 44.366], "البصرة": [30.508, 47.783], "الموصل": [36.335, 43.119], "أربيل": [36.191, 44.01], "النجف": [32.0, 44.333], "كربلاء": [32.616, 44.024], "السليمانية": [35.561, 45.435], "كركوك": [35.468, 44.392]}, "SY": {"دمشق": [33.514, 36.277], "حلب": [36.202, 37.134], "حمص": [34.733, 36.713], "اللاذقية": [35.54, 35.79], "حماة": [35.131, 36.757], "طرطوس": [34.889, 35.887], "درعا": [32.621, 36.102]}, "LB": {"بيروت": [33.894, 35.502], "طرابلس": [34.437, 35.834], "صيدا": [33.557, 35.372], "صور": [33.27, 35.203], "جونية": [33.981, 35.617], "زحلة": [33.846, 35.902]}, "JO": {"عمّان": [31.954, 35.934], "إربد": [32.556, 35.846], "الزرقاء": [32.073, 36.088], "العقبة": [29.532, 35.006], "السلط": [32.039, 35.727], "مادبا": [31.717, 35.794]}, "PS": {"القدس": [31.768, 35.214], "رام الله": [31.903, 35.203], "غزة": [31.501, 34.467], "نابلس": [32.222, 35.262], "الخليل": [31.532, 35.095], "بيت لحم": [31.705, 35.202], "جنين": [32.461, 35.3], "أريحا": [31.861, 35.461]}, "LY": {"طرابلس": [32.897, 13.191], "بنغازي": [32.117, 20.068], "مصراتة": [32.377, 15.092], "الزاوية": [32.757, 12.728], "سبها": [27.037, 14.428], "طبرق": [32.083, 23.977]}, "TN": {"تونس": [36.807, 10.181], "صفاقس": [34.74, 10.76], "سوسة": [35.825, 10.641], "القيروان": [35.678, 10.096], "بنزرت": [37.274, 9.874], "قابس": [33.881, 10.098], "المنستير": [35.778, 10.826]}, "DZ": {"الجزائر العاصمة": [36.754, 3.059], "وهران": [35.697, -0.634], "قسنطينة": [36.365, 6.615], "عنابة": [36.9, 7.767], "البليدة": [36.42, 2.828], "سطيف": [36.191, 5.414], "تلمسان": [34.878, -1.315]}, "MA": {"الدار البيضاء": [33.573, -7.59], "الرباط": [34.02, -6.841], "مراكش": [31.63, -7.993], "أكادير": [30.427, -9.598], "طنجة": [35.78, -5.814], "فاس": [34.033, -5.0], "مكناس": [33.894, -5.554], "وجدة": [34.682, -1.908]}, "MR": {"نواكشوط": [18.086, -15.978], "نواذيبو": [20.933, -17.033], "روصو": [16.513, -15.805], "كيفه": [16.622, -11.406], "أطار": [20.516, -13.049]}, "SD": {"الخرطوم": [15.501, 32.56], "أم درمان": [15.645, 32.478], "بحري": [15.612, 32.535], "بورتسودان": [19.616, 37.216], "ود مدني": [14.401, 33.519], "الأبيض": [13.185, 30.217], "كسلا": [15.456, 36.403]}, "SO": {"مقديشو": [2.047, 45.318], "هرجيسا": [9.562, 44.077], "بوساسو": [11.284, 49.181], "غاروي": [8.406, 48.484], "كيسمايو": [-0.358, 42.545]}, "DJ": {"مدينة جيبوتي": [11.589, 43.145], "علي صبيح": [11.156, 42.712], "دخيل": [11.097, 42.348], "تجورة": [11.791, 42.884], "أوبوك": [11.964, 43.285]}, "KM": {"موروني": [-11.702, 43.256], "موتسامودو": [-12.167, 44.399], "فومبوني": [-12.282, 43.741], "دوموني": [-12.257, 44.527]}, "TR": {"إسطنبول": [41.008, 28.978], "أنقرة": [39.933, 32.86], "إزمير": [38.419, 27.129], "أنطاليا": [36.884, 30.705], "بورصة": [40.183, 29.067], "غازي عنتاب": [37.066, 37.378], "قونية": [37.874, 32.493], "أضنة": [37.0, 35.321]}, "IR": {"طهران": [35.689, 51.389], "مشهد": [36.26, 59.617], "أصفهان": [32.654, 51.668], "شيراز": [29.592, 52.583], "تبريز": [38.08, 46.291], "قم": [34.641, 50.875], "الأهواز": [31.319, 48.67], "كرمان": [30.292, 57.067]}, "CY": {"نيقوسيا": [35.185, 33.382], "ليماسول": [34.678, 33.041], "لارنكا": [34.917, 33.629], "فاماغوستا": [35.125, 33.939], "بافوس": [34.776, 32.424]}};
 
+/// Approximate area coordinates for the biggest cities, mirror of the
+/// server's AREA_COORDS, so the profile location button can also pick
+/// the nearest AREA on the device. Cities without them keep manual
+/// area choice.
+const Map<String, Map<String, Map<String, List<double>>>> kAreaCoords = {"EG": {"القاهرة": {"مدينة نصر": [30.051, 31.365], "مصر الجديدة": [30.087, 31.324], "التجمع الخامس": [30.026, 31.491], "التجمع الأول": [30.053, 31.449], "المعادي": [29.96, 31.257], "زهراء المعادي": [29.978, 31.311], "حلوان": [29.841, 31.334], "شبرا": [30.07, 31.247], "روض الفرج": [30.09, 31.24], "الزيتون": [30.1, 31.31], "عين شمس": [30.128, 31.318], "المطرية": [30.121, 31.308], "المرج": [30.153, 31.336], "السلام": [30.17, 31.405], "النزهة": [30.107, 31.345], "الوايلي": [30.06, 31.278], "باب الشعرية": [30.057, 31.262], "الجمالية": [30.047, 31.262], "الدرب الأحمر": [30.04, 31.26], "السيدة زينب": [30.029, 31.235], "مصر القديمة": [30.006, 31.231], "الخليفة": [30.021, 31.256], "المقطم": [30.011, 31.287], "البساتين": [29.979, 31.269], "دار السلام": [29.976, 31.238], "حدائق القبة": [30.082, 31.283], "الشرابية": [30.077, 31.268], "الزاوية الحمراء": [30.097, 31.278], "وسط البلد": [30.045, 31.238], "جاردن سيتي": [30.033, 31.231], "الزمالك": [30.061, 31.219], "المنيل": [30.025, 31.229], "القاهرة الجديدة": [30.03, 31.47], "العاصمة الإدارية": [30.014, 31.739], "بدر": [30.143, 31.713], "الشروق": [30.142, 31.606], "مدينتي": [30.093, 31.63], "الرحاب": [30.06, 31.491]}, "الجيزة": {"المهندسين": [30.053, 31.2], "الدقي": [30.038, 31.212], "العجوزة": [30.054, 31.21], "إمبابة": [30.084, 31.208], "بولاق الدكرور": [30.035, 31.183], "الهرم": [29.987, 31.133], "فيصل": [29.999, 31.163], "حدائق الأهرام": [29.976, 31.061], "الشيخ زايد": [30.045, 30.971], "6 أكتوبر": [29.976, 30.916], "العمرانية": [29.993, 31.185], "الطالبية": [30.003, 31.188], "الوراق": [30.118, 31.2], "أوسيم": [30.12, 31.139], "كرداسة": [30.031, 31.113], "البدرشين": [29.852, 31.272], "العياط": [29.619, 31.258], "الصف": [29.562, 31.285], "أطفيح": [29.407, 31.255], "منشأة القناطر": [30.182, 31.086]}, "الإسكندرية": {"سموحة": [31.21, 29.947], "سيدي جابر": [31.219, 29.942], "محرم بك": [31.192, 29.912], "المنتزه": [31.288, 30.015], "العصافرة": [31.271, 29.999], "ميامي": [31.269, 29.987], "سيدي بشر": [31.262, 29.978], "لوران": [31.248, 29.968], "جليم": [31.241, 29.96], "ستانلي": [31.235, 29.949], "رشدي": [31.23, 29.946], "كليوباترا": [31.223, 29.937], "سبورتنج": [31.218, 29.93], "الإبراهيمية": [31.213, 29.924], "الشاطبي": [31.208, 29.916], "الأزاريطة": [31.204, 29.909], "محطة الرمل": [31.2, 29.9], "المنشية": [31.195, 29.892], "بحري": [31.203, 29.886], "الأنفوشي": [31.206, 29.88], "القباري": [31.188, 29.875], "العجمي": [31.098, 29.796], "الهانوفيل": [31.116, 29.773], "برج العرب": [30.912, 29.543], "أبو قير": [31.319, 30.068], "المندرة": [31.283, 30.008], "فلمنج": [31.238, 29.955], "باكوس": [31.236, 29.947], "الحضرة": [31.203, 29.923]}}, "SA": {"الرياض": {"الملز": [24.665, 46.737], "العليا": [24.694, 46.685], "النرجس": [24.842, 46.642], "الياسمين": [24.82, 46.648], "حطين": [24.764, 46.607], "الروضة": [24.737, 46.774], "الشفا": [24.578, 46.695], "لبن": [24.63, 46.562], "البديعة": [24.596, 46.623], "النسيم": [24.743, 46.828]}, "جدة": {"الروضة": [21.563, 39.193], "السلامة": [21.575, 39.167], "الحمراء": [21.521, 39.157], "الصفا": [21.578, 39.219], "أبحر الشمالية": [21.747, 39.103], "أبحر الجنوبية": [21.66, 39.118], "البلد": [21.486, 39.187], "الفيصلية": [21.552, 39.205]}}, "AE": {"دبي": {"ديرة": [25.269, 55.309], "بر دبي": [25.253, 55.297], "جميرا": [25.222, 55.256], "البرشاء": [25.108, 55.205], "مارينا دبي": [25.08, 55.14], "الخليج التجاري": [25.186, 55.263], "القصيص": [25.278, 55.385], "المحيصنة": [25.248, 55.436], "جبل علي": [25.011, 55.115], "الورقاء": [25.188, 55.407]}}};
+
+/// Nearest known area inside [city] within [maxKm], or null.
+String? nearestSupportedArea(String country, String city, double lat, double lng, {double maxKm = 60}) {
+  String? bestArea;
+  var bestKm = double.infinity;
+  (kAreaCoords[country]?[city] ?? const <String, List<double>>{}).forEach((area, coords) {
+    final p1 = lat * pi / 180;
+    final p2 = coords[0] * pi / 180;
+    final dp = (coords[0] - lat) * pi / 180;
+    final dl = (coords[1] - lng) * pi / 180;
+    final a = pow(sin(dp / 2), 2) + cos(p1) * cos(p2) * pow(sin(dl / 2), 2);
+    final km = 6371 * 2 * asin(sqrt(a.toDouble()));
+    if (km < bestKm) {
+      bestKm = km;
+      bestArea = area;
+    }
+  });
+  return (bestArea == null || bestKm > maxKm) ? null : bestArea;
+}
+
 /// Nearest supported (country, city) within [maxKm], or null when the
 /// phone is far from every supported country.
 ({String country, String city})? nearestSupportedCity(double lat, double lng, {double maxKm = 700}) {
@@ -2958,6 +2983,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
   String _area = 'مدينة نصر';
   final _areaOther = TextEditingController();
   bool _busy = false;
+  bool _detectingPlace = false;
   bool _registerMode = false;
   String _role = 'client';
 
@@ -2971,6 +2997,46 @@ class _LoginPromptViewState extends State<LoginPromptView> {
     _cityOther.dispose();
     _areaOther.dispose();
     super.dispose();
+  }
+
+  /// Profile location button: one tap fills country + city + area in
+  /// the form. Coordinates are matched on this device only.
+  Future<void> _detectPlace() async {
+    if (_detectingPlace) return;
+    setState(() => _detectingPlace = true);
+    try {
+      final res = await const MethodChannel('kadr/location')
+          .invokeMapMethod<String, dynamic>('getCurrentLocation');
+      final lat = (res?['latitude'] as num?)?.toDouble();
+      final lng = (res?['longitude'] as num?)?.toDouble();
+      final hit = (lat == null || lng == null) ? null : nearestSupportedCity(lat, lng);
+      if (hit == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا')));
+        }
+        return;
+      }
+      final area = nearestSupportedArea(hit.country, hit.city, lat!, lng!);
+      setState(() {
+        _country = hit.country;
+        _city = hit.city;
+        final areas = areasFor(_country, _city);
+        _area = area ?? (areas.isEmpty ? '__other__' : areas.first);
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                'تم تحديد مكانك: ${area != null ? '$area، ' : ''}${hit.city}، ${countryByCode(hit.country).name}')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا')));
+      }
+    } finally {
+      if (mounted) setState(() => _detectingPlace = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -3081,7 +3147,17 @@ class _LoginPromptViewState extends State<LoginPromptView> {
             onSelected: (sel) => setState(() => sel ? _specialties.add(c['id']!) : _specialties.remove(c['id'])),
           )).toList()),
           const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _detectingPlace ? null : _detectPlace,
+              icon: const Icon(Icons.my_location, size: 18),
+              label: Text(_detectingPlace ? 'جاري تحديد موقعك…' : 'حدد مكاني تلقائيًا'),
+            ),
+          ),
+          const SizedBox(height: 10),
           DropdownButtonFormField<String>(
+            key: ValueKey('reg-country-$_country'),
             initialValue: _country,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'الدولة', border: OutlineInputBorder()),
@@ -3097,6 +3173,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
+            key: ValueKey('reg-city-$_country-$_city'),
             initialValue: _city,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'المدينة', border: OutlineInputBorder()),
@@ -3117,6 +3194,7 @@ class _LoginPromptViewState extends State<LoginPromptView> {
           if (_city != 'القاهرة الكبرى') ...[
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
+            key: ValueKey('reg-area-$_country-$_city-$_area'),
             initialValue: _area,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder()),
@@ -3368,19 +3446,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onSelected: (sel) => setLocal(() => sel ? specs.add(c['id']!) : specs.remove(c['id'])),
           )).toList()),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(initialValue: country, isExpanded: true,
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                try {
+                  final res = await const MethodChannel('kadr/location')
+                      .invokeMapMethod<String, dynamic>('getCurrentLocation');
+                  final lat = (res?['latitude'] as num?)?.toDouble();
+                  final lng = (res?['longitude'] as num?)?.toDouble();
+                  final hit =
+                      (lat == null || lng == null) ? null : nearestSupportedCity(lat, lng);
+                  if (hit == null) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا')));
+                    }
+                    return;
+                  }
+                  final detectedArea =
+                      nearestSupportedArea(hit.country, hit.city, lat!, lng!);
+                  setLocal(() {
+                    country = hit.country;
+                    city = hit.city;
+                    final areas = areasFor(country, city);
+                    area = detectedArea ?? (areas.isEmpty ? '__other__' : areas.first);
+                  });
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(
+                            'تم تحديد مكانك: ${detectedArea != null ? '$detectedArea، ' : ''}${hit.city}، ${countryByCode(hit.country).name}')));
+                  }
+                } catch (_) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا')));
+                  }
+                }
+              },
+              icon: const Icon(Icons.my_location, size: 18),
+              label: const Text('حدد مكاني تلقائيًا'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(key: ValueKey('dp-country-$country'), initialValue: country, isExpanded: true,
             decoration: const InputDecoration(labelText: 'الدولة', border: OutlineInputBorder()),
             items: kCountries.map((c) => DropdownMenuItem(value: c.code, child: Text(c.name))).toList(),
             onChanged: (v) => setLocal(() { country = v ?? 'EG'; city = countryByCode(country).cities.first; final a = areasFor(country, city); area = a.isEmpty ? '__other__' : a.first; })),
           const SizedBox(height: 10),
-          DropdownButtonFormField<String>(initialValue: city, isExpanded: true,
+          DropdownButtonFormField<String>(key: ValueKey('dp-city-$country-$city'), initialValue: city, isExpanded: true,
             decoration: const InputDecoration(labelText: 'المدينة', border: OutlineInputBorder()),
             items: [...countryByCode(country).cities.map((c) => DropdownMenuItem(value: c, child: Text(c))), const DropdownMenuItem(value: '__other__', child: Text('مدينة أخرى…'))],
             onChanged: (v) => setLocal(() { city = v ?? countryByCode(country).cities.first; final a = areasFor(country, city); area = a.isEmpty ? '__other__' : a.first; })),
           if (city == '__other__') ...[const SizedBox(height: 10), TextField(controller: cityOther, decoration: const InputDecoration(labelText: 'اكتب اسم مدينتك', border: OutlineInputBorder()))],
           if (city != 'القاهرة الكبرى') ...[
           const SizedBox(height: 10),
-          DropdownButtonFormField<String>(initialValue: area, isExpanded: true,
+          DropdownButtonFormField<String>(key: ValueKey('dp-area-$country-$city-$area'), initialValue: area, isExpanded: true,
             decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder()),
             items: [...areasFor(country, city).map((a) => DropdownMenuItem(value: a, child: Text(a))), const DropdownMenuItem(value: '__other__', child: Text('منطقة أخرى…'))],
             onChanged: (v) => setLocal(() => area = v ?? '__other__')),
