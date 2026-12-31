@@ -39,7 +39,9 @@ jobs:
           echo "Original main-ref Build Kadr APK run $ORIGINAL_BUILD_RUN_ID for $TARGET_SHA:"
           gh run view "$ORIGINAL_BUILD_RUN_ID" --json status,conclusion,headSha,url || true
           echo "Main-ref reruns kept being cancelled by newer main pushes, so run Build Kadr APK on a temporary branch pointing at the same commit."
-          git push --force origin "$TARGET_SHA:refs/heads/$TEMP_BRANCH"
+          remote_sha=$(git ls-remote origin "refs/heads/$TEMP_BRANCH" | awk '{print $1}')
+          echo "Temporary branch $TEMP_BRANCH at $remote_sha"
+          test "$remote_sha" = "$TARGET_SHA"
           lookup_build() {
             gh run list --workflow build-apk.yml --branch "$TEMP_BRANCH" --limit 10 --json databaseId,headSha,status,conclusion,createdAt --jq "[.[] | select(.headSha == \"$TARGET_SHA\")] | sort_by(.createdAt) | last | if . == null then empty else [.databaseId, .status, (if (.conclusion // \"\") == \"\" then \"-\" else .conclusion end)] | @tsv end"
           }
@@ -171,7 +173,7 @@ jobs:
           done
           gh release view "$TAG" --json tagName,name,targetCommitish,isDraft,isPrerelease,url,assets
           gh api "repos/$GH_REPO/releases/latest" --jq '{tag_name, target_commitish, html_url, assets: [.assets[] | {name, size, browser_download_url, digest}]}'
-          git push origin --delete "$TEMP_BRANCH" || echo "Temporary branch already deleted"
+          git push origin --delete "$TEMP_BRANCH" || echo "Temporary branch delete will be done manually if needed"
           file_sha=$(gh api "repos/$GH_REPO/contents/.github/workflows/publish-1.0.36-temp.yml?ref=main" --jq .sha)
-          gh api -X DELETE "repos/$GH_REPO/contents/.github/workflows/publish-1.0.36-temp.yml" -f message='Remove temporary Kadr 1.0.36 release workflow' -f sha="$file_sha" -f branch=main --jq .commit.sha
-          echo "Published $TAG and removed the temporary workflow and branch"
+          gh api -X DELETE "repos/$GH_REPO/contents/.github/workflows/publish-1.0.36-temp.yml" -f message='Remove temporary Kadr 1.0.36 release workflow' -f sha="$file_sha" -f branch=main --jq .commit.sha || echo "Temporary workflow delete will be done manually if needed"
+          echo "Published $TAG"
