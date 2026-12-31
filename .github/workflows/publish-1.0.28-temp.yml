@@ -84,13 +84,18 @@ jobs:
 
           كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
           EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag v1.0.28 d2e281fa887c1f8e3d08cd24fc43ac04c46fd0d0 2>/dev/null || true
+          git push origin v1.0.28 || echo "tag push failed"
+          git ls-remote origin refs/tags/v1.0.28 || true
           published=false
           for attempt in 1 2 3; do
             echo "Publish attempt $attempt"
             if gh release view v1.0.28 --repo "${{ github.repository }}" >/dev/null 2>&1; then
               gh release upload v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --clobber && gh release edit v1.0.28 --repo "${{ github.repository }}" --title "كادر 1.0.28" --notes-file notes.md --latest && published=true && break
             else
-              gh release create v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --target d2e281fa887c1f8e3d08cd24fc43ac04c46fd0d0 --title "كادر 1.0.28" --notes-file notes.md --latest && published=true && break
+              gh release create v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --title "كادر 1.0.28" --notes-file notes.md --latest && published=true && break
             fi
             echo "Publish attempt $attempt failed; waiting 60s"
             sleep 60
