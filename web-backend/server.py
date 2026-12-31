@@ -25,7 +25,7 @@ import smtplib
 import sqlite3
 import threading
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, format_datetime, make_msgid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 try:
@@ -2376,9 +2376,17 @@ def build_welcome_email(name: str, email: str, role: str, referral_code: str = "
         )
     stamp = welcome_sent_stamp()
     msg = EmailMessage()
-    msg["Subject"] = "أهلًا بيك في كادر 🎉"
+    # Anti-spam hygiene: plain subject (no emoji) plus the standard
+    # Date / Message-ID / Reply-To headers mail filters expect.
+    msg["Subject"] = "أهلًا بيك في كادر"
     msg["From"] = formataddr((from_name, from_addr))
     msg["To"] = email
+    msg["Date"] = format_datetime(datetime.now(CAIRO_TZ))
+    msgid_domain = (from_addr.rsplit("@", 1)[-1]
+                    if "@" in from_addr else "kadrplatform.pythonanywhere.com")
+    msg["Message-ID"] = make_msgid(domain=msgid_domain)
+    if from_addr:
+        msg["Reply-To"] = formataddr((from_name, from_addr))
     text = (
         f"أهلًا {safe_name}،\n\n"
         f"نورت كادر! {intro}\n\n"

@@ -2577,6 +2577,31 @@ def test_welcome_messages_show_cairo_send_date_and_time():
     assert pattern.search(body), body
 
 
+def test_welcome_email_anti_spam_headers(monkeypatch):
+    # Owner 2026-12-31: welcome mail landed in spam — plain subject
+    # (no emoji) plus Date / Message-ID / Reply-To headers, while the
+    # text + HTML bodies keep the Cairo send stamp.
+    import re
+    from email.utils import parseaddr, parsedate_to_datetime
+
+    import server as srv
+
+    monkeypatch.setenv("KADR_SMTP_FROM", "kadrplatform@gmail.com")
+    monkeypatch.setenv("KADR_SMTP_USER", "kadrplatform@gmail.com")
+    monkeypatch.setenv("KADR_SMTP_FROM_NAME", "كادر")
+    msg = srv.build_welcome_email("سارة", "sara@example.com", "client",
+                                  "KADR-ABC123")
+    assert str(msg["Subject"]) == "أهلًا بيك في كادر"
+    assert "🎉" not in str(msg["Subject"])
+    assert parseaddr(str(msg["Reply-To"]))[1] == "kadrplatform@gmail.com"
+    assert parsedate_to_datetime(str(msg["Date"])) is not None
+    message_id = str(msg["Message-ID"])
+    assert message_id.startswith("<") and message_id.endswith("@gmail.com>")
+    stamp = re.compile(r"اتبعتت يوم .+ بتوقيت القاهرة")
+    assert stamp.search(msg.get_body(("plain",)).get_content())
+    assert stamp.search(msg.get_body(("html",)).get_content())
+
+
 def test_advanced_filters_moved_from_directory_to_dashboard():
     # Owner 2026-12-31: «مش عاوزها هنا عاوزها في الداش بورد» — the
     # advanced filters (area/price/rating/verified/alert) must not render
