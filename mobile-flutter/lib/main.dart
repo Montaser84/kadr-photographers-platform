@@ -601,7 +601,6 @@ class _HomeShellState extends State<HomeShell> {
   String _category = 'all';
   String _country = 'all';
   String _city = 'الكل';
-  String _locationSource = '';
   bool _detectingLocation = false;
   String _query = '';
   List<Map<String, dynamic>> _photographers = [];
@@ -652,7 +651,6 @@ class _HomeShellState extends State<HomeShell> {
     if (savedLocCountry != null) {
       _country = savedLocCountry;
       _city = cfg['location_city'] as String? ?? 'الكل';
-      _locationSource = cfg['location_source'] as String? ?? '';
     }
     final savedTab = cfg['tab'] as int? ?? 0;
     if (mounted && savedTab >= 0 && savedTab <= 2) setState(() => _tab = savedTab);
@@ -686,7 +684,6 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _saveLocationChoice(String source) {
-    _locationSource = source;
     LocalConfigStore.save(
       locationCountry: _country,
       locationCity: _city,
