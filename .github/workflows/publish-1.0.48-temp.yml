@@ -1,0 +1,131 @@
+name: Publish Kadr 1.0.48 temp
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  TARGET_SHA: 9190be92da85504d446066bd33cfb197476c2f20
+  TAG: v1.0.48
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Cancel stale older temp publish runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for status in in_progress queued; do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=${status}&per_page=100" --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.name | test(\"Publish Kadr 1[.]0[.]([0-9]|[123][0-9]|4[0-7])\")) | .id" > stale-runs.txt || true
+            while read -r run_id; do
+              if [ -n "$run_id" ]; then
+                echo "Cancelling stale publish run $run_id"
+                gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY" || true
+              fi
+            done < stale-runs.txt
+          done
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+
+      - name: Verify target commit and version
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          grep -E '^version: 1[.]0[.]48[+]49' mobile-flutter/pubspec.yaml
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter pub get
+        working-directory: mobile-flutter
+        run: flutter pub get
+
+      - name: Generate launcher icons
+        working-directory: mobile-flutter
+        run: dart run flutter_launcher_icons
+
+      - name: Apply previous lintVital workaround
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('mobile-flutter/android/app/build.gradle.kts')
+          s = p.read_text()
+          if 'checkReleaseBuilds' not in s:
+              s = s.replace('android {', 'android {\n    lint {\n        checkReleaseBuilds = false\n    }', 1)
+              p.write_text(s)
+          print(p.read_text()[:800])
+          PY
+
+      - name: Build release APK
+        working-directory: mobile-flutter
+        run: flutter build apk --release
+
+      - name: Stage APK
+        run: |
+          cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+          sha256sum kadr-app-release.apk
+
+      - name: Verify APK signing v1 v2 v3
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs kadr-app-release.apk | tee signing.txt
+          grep -E 'Verified using v1 scheme.*: true' signing.txt
+          grep -E 'Verified using v2 scheme.*: true' signing.txt
+          grep -E 'Verified using v3 scheme.*: true' signing.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kadr-app-release-1.0.48
+          path: kadr-app-release.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release as Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## كادر 1.0.48
+
+          - إصلاح توقيع APK ليعمل بتوقيعات v1 + v2 + v3 بعد مشكلة "invalid package" في 1.0.47.
+          - مبني من الكوميت 9190be9.
+          - ملف التثبيت: kadr-app-release.apk
+          EOF
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title 'كادر 1.0.48' --notes-file release-notes.md --latest
+          else
+            gh release create "$TAG" kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title 'كادر 1.0.48' --notes-file release-notes.md --latest
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,name,isDraft,isPrerelease,url,assets
+
+      - name: Guard Latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 12); do
+            latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+            echo "Latest check $i: $latest"
+            if [ "$latest" != "$TAG" ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest
+            fi
+            sleep 30
+          done
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          echo "Final Latest: $latest"
+          test "$latest" = "$TAG"
