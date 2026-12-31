@@ -14,12 +14,12 @@ env:
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}
   TARGET_SHA: 0b5e741496f05755da9a982e82663309aa3adb0f
-  BUILD_RUN_ID: '52961819738'
+  TEMP_BRANCH: temp-build-kadr-1.0.35-0b5e741
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 120
     steps:
       - name: Checkout target commit
         uses: actions/checkout@v4
@@ -29,18 +29,37 @@ jobs:
       - name: Verify app version
         run: 'grep -E "^version: 1\.0\.35\+" mobile-flutter/pubspec.yaml'
 
-      - name: Wait for Build Kadr APK success, rerunning if cancelled
+      - name: Build Kadr APK on target commit via temporary branch
         run: |
           set -euo pipefail
+          echo "Original Build Kadr APK run 52961819738 exceeded the 50 rerun limit after repeated concurrency cancellations, so the same workflow is dispatched on a temporary branch pointing exactly at $TARGET_SHA."
+          if gh api "repos/$REPO/git/ref/heads/$TEMP_BRANCH" > branch.json 2>/dev/null; then
+            branch_sha=$(jq -r '.object.sha' branch.json)
+            echo "Temporary branch exists at $branch_sha"
+            test "$branch_sha" = "$TARGET_SHA"
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$TEMP_BRANCH" -f sha="$TARGET_SHA" >/dev/null
+            echo "Created temporary branch $TEMP_BRANCH at $TARGET_SHA"
+          fi
+          gh workflow run build-apk.yml --repo "$REPO" --ref "$TEMP_BRANCH"
+          run_id=""
+          for i in $(seq 1 60); do
+            run_id=$(gh api "repos/$REPO/actions/workflows/build-apk.yml/runs?branch=$TEMP_BRANCH&event=workflow_dispatch&per_page=5" --jq '.workflow_runs[0].id // empty')
+            if [ -n "$run_id" ]; then
+              break
+            fi
+            sleep 5
+          done
+          test -n "$run_id"
+          echo "Dispatched Build Kadr APK run: $run_id"
           success=0
-          for attempt in $(seq 1 500); do
-            echo "Attempt $attempt: checking build run $BUILD_RUN_ID"
-            for i in $(seq 1 240); do
-              json=$(gh api "repos/$REPO/actions/runs/$BUILD_RUN_ID")
+          for attempt in $(seq 1 10); do
+            for i in $(seq 1 120); do
+              json=$(gh api "repos/$REPO/actions/runs/$run_id")
               status=$(echo "$json" | jq -r '.status')
               conclusion=$(echo "$json" | jq -r '.conclusion // ""')
               head_sha=$(echo "$json" | jq -r '.head_sha')
-              echo "status=$status conclusion=$conclusion head_sha=$head_sha"
+              echo "attempt=$attempt status=$status conclusion=$conclusion head_sha=$head_sha"
               test "$head_sha" = "$TARGET_SHA"
               if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
                 success=1
@@ -53,30 +72,22 @@ jobs:
                 echo "Build finished with conclusion: $conclusion"
                 exit 1
               fi
-              sleep 15
+              sleep 20
             done
             if [ "$success" = "1" ]; then
               break
             fi
-            conclusion=$(gh api "repos/$REPO/actions/runs/$BUILD_RUN_ID" --jq '.conclusion // ""')
+            conclusion=$(gh api "repos/$REPO/actions/runs/$run_id" --jq '.conclusion // ""')
             if [ "$conclusion" = "cancelled" ]; then
-              jitter=$((RANDOM % 45))
-              echo "Build was cancelled; waiting ${jitter}s then rerunning the same run on the same commit."
-              sleep "$jitter"
-              gh api -X POST "repos/$REPO/actions/runs/$BUILD_RUN_ID/rerun" || true
-              sleep 10
-            else
-              echo "Still waiting for build to finish..."
+              echo "Build was cancelled; rerunning it on the same commit."
+              gh api -X POST "repos/$REPO/actions/runs/$run_id/rerun" || true
+              sleep 15
             fi
           done
           test "$success" = "1"
-          echo "Build Kadr APK succeeded for $TARGET_SHA"
-
-      - name: Download APK artifact
-        run: |
-          set -euo pipefail
+          echo "Build Kadr APK succeeded for $TARGET_SHA (run $run_id)"
           rm -rf artifact
-          gh run download "$BUILD_RUN_ID" --repo "$REPO" --name kadr-app-release-apk --dir artifact
+          gh run download "$run_id" --repo "$REPO" --name kadr-app-release-apk --dir artifact
           find artifact -type f -ls
           APK=$(find artifact -name 'kadr-app-release.apk' -type f | head -n 1)
           test -n "$APK"
@@ -84,6 +95,8 @@ jobs:
           cp "$APK" ./kadr-app-release.apk
           ls -lh ./kadr-app-release.apk
           sha256sum ./kadr-app-release.apk
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$TEMP_BRANCH" || true
+          echo "Temporary branch deleted."
 
       - name: Verify tag target if tag already exists
         run: |
