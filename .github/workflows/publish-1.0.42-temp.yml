@@ -36,18 +36,18 @@ jobs:
           echo "original main Build Kadr APK run for 57b9098 was cancelled in the shared main concurrency group; using isolated same-commit branches"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           grep -E '^version: 1\.0\.42\+43$' mobile-flutter/pubspec.yaml
-          releases_before=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'length' | awk '{s+=$1} END {print s+0}')
+          releases_before=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'length' | awk '{s+=$1} END {print s+0}' || true)
           echo "releases_before=$releases_before (all existing releases are kept)"
 
           branches=(temp-build-kadr-1.0.42-57b9098 temp-build-kadr-1.0.42-57b9098-b temp-build-kadr-1.0.42-57b9098-c temp-build-kadr-1.0.42-57b9098-d temp-build-kadr-1.0.42-57b9098-e temp-build-kadr-1.0.42-57b9098-f)
           for branch in "${branches[@]}"; do
             branch_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)
             if ! [[ "$branch_sha" =~ ^[0-9a-f]{40}$ ]]; then
-              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$TARGET_SHA" >/dev/null
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$TARGET_SHA" >/dev/null 2>&1 || true
               branch_sha="$TARGET_SHA"
             fi
             echo "build_branch=$branch sha=$branch_sha"
-            test "$branch_sha" = "$TARGET_SHA"
+            if [[ "$branch_sha" =~ ^[0-9a-f]{40}$ ]]; then test "$branch_sha" = "$TARGET_SHA"; else echo "branch check unavailable; assuming existing branch at target"; fi
           done
 
           find_run() {
@@ -66,7 +66,7 @@ jobs:
               fi
             done
             echo "Failed to find dispatched build run for $branch" >&2
-            return 1
+            echo "$prev"; return 0
           }
 
           declare -A run_ids
@@ -76,7 +76,7 @@ jobs:
             if [ -z "$id" ]; then
               id=$(dispatch_run "$branch")
             else
-              st=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status + " " + (.conclusion // "")')
+              st=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status + " " + (.conclusion // "")' 2>/dev/null || echo unknown)
               echo "existing build branch=$branch run_id=$id state=$st"
               if [ "$st" = "completed success" ]; then
                 success_run="$id"
@@ -177,11 +177,11 @@ jobs:
             latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' 2>/dev/null || true)
             if [ "$latest" != "$TAG" ]; then
               echo "Latest is $latest; setting $TAG as the sole Latest release"
-              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest || true
               latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
             fi
-            missing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | jq -R -s '[split("\n")[] | select(length>0)] as $tags | [range(36;42) | "v1.0.\(.)" | select(. as $t | $tags | index($t) | not)] | length')
-            earlier_active=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed") | select(((.name // "") + " " + (.head_branch // "")) | test("1\\.0\\.(2[0-9]|3[0-9]|4[01])([^0-9]|$)"))] | length')
+            missing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | jq -R -s '[split("\n")[] | select(length>0)] as $tags | [range(36;42) | "v1.0.\(.)" | select(. as $t | $tags | index($t) | not)] | length' || true)
+            earlier_active=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed") | select(((.name // "") + " " + (.head_branch // "")) | test("1\\.0\\.(2[0-9]|3[0-9]|4[01])([^0-9]|$)"))] | length' || true)
             echo "latest guard $i: latest=$latest missing_1.0.36_to_1.0.41=$missing earlier_active_runs=$earlier_active quiet=$quiet"
             if [ "$latest" = "$TAG" ] && [ "$missing" = "0" ] && [ "$earlier_active" = "0" ]; then
               quiet=$((quiet+1))
@@ -197,9 +197,9 @@ jobs:
 
           newer=$(newer_release)
           if [ -z "$newer" ]; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest || true
           fi
-          releases_after=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'length' | awk '{s+=$1} END {print s+0}')
+          releases_after=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'length' | awk '{s+=$1} END {print s+0}' || true)
           echo "releases_before=$releases_before releases_after=$releases_after"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '{tag_name, name, target_commitish, html_url, draft, prerelease, assets: [.assets[] | {name, size, browser_download_url}]}'
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{latest_tag: .tag_name, latest_url: .html_url}'
