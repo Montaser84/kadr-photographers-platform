@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.24';
+const String kAppVersion = '1.0.25';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -243,6 +243,38 @@ const Map<String, Map<String, List<String>>> kAreasByCity = {"EG": {"القاه�
 
 List<String> areasFor(String country, String city) => kAreasByCity[country]?[city] ?? const [];
 
+/// Approximate city coordinates (public data), mirror of the server's
+/// CITY_COORDS, so the app can pick the nearest country/city ON THE
+/// DEVICE from the phone's location. The phone's own coordinates are
+/// never sent to or stored on the server. "القاهرة الكبرى" is absent on
+/// purpose: auto-detection lands on the concrete city.
+const Map<String, Map<String, List<double>>> kCityCoords = {"EG": {"القاهرة": [30.044, 31.236], "الجيزة": [30.013, 31.209], "الإسكندرية": [31.2, 29.919], "المنصورة": [31.041, 31.378], "طنطا": [30.786, 31.0], "الزقازيق": [30.588, 31.502], "بنها": [30.466, 31.184], "بورسعيد": [31.265, 32.302], "الإسماعيلية": [30.596, 32.272], "أسيوط": [27.181, 31.184], "الأقصر": [25.687, 32.64], "أسوان": [24.089, 32.899], "الغردقة": [27.257, 33.812], "شرم الشيخ": [27.916, 34.33], "الساحل الشمالي": [30.982, 28.92]}, "SA": {"الرياض": [24.714, 46.675], "جدة": [21.486, 39.192], "مكة المكرمة": [21.389, 39.857], "المدينة المنورة": [24.467, 39.614], "الدمام": [26.434, 50.103], "الخبر": [26.217, 50.197], "الطائف": [21.27, 40.415], "تبوك": [28.384, 36.566], "أبها": [18.216, 42.505]}, "AE": {"دبي": [25.205, 55.271], "أبوظبي": [24.453, 54.377], "الشارقة": [25.346, 55.421], "عجمان": [25.406, 55.513], "رأس الخيمة": [25.79, 55.943], "الفجيرة": [25.128, 56.326], "العين": [24.207, 55.744]}, "QA": {"الدوحة": [25.285, 51.531], "الريان": [25.292, 51.424], "الوكرة": [25.165, 51.603], "الخور": [25.68, 51.497], "لوسيل": [25.42, 51.49]}, "KW": {"مدينة الكويت": [29.376, 47.977], "حولي": [29.333, 48.028], "الفروانية": [29.277, 47.958], "الجهراء": [29.337, 47.658], "الأحمدي": [29.076, 48.083]}, "BH": {"المنامة": [26.228, 50.586], "المحرق": [26.257, 50.612], "الرفاع": [26.13, 50.555], "مدينة عيسى": [26.173, 50.548], "سترة": [26.155, 50.622]}, "OM": {"مسقط": [23.588, 58.406], "صلالة": [17.015, 54.092], "صحار": [24.342, 56.708], "نزوى": [22.933, 57.531], "عبري": [23.225, 56.512], "صور": [22.566, 59.528]}, "YE": {"صنعاء": [15.369, 44.191], "عدن": [12.785, 45.019], "تعز": [13.579, 44.02], "الحديدة": [14.798, 42.954], "إب": [13.966, 44.183], "المكلا": [14.542, 49.127]}, "IQ": {"بغداد": [33.315, 44.366], "البصرة": [30.508, 47.783], "الموصل": [36.335, 43.119], "أربيل": [36.191, 44.01], "النجف": [32.0, 44.333], "كربلاء": [32.616, 44.024], "السليمانية": [35.561, 45.435], "كركوك": [35.468, 44.392]}, "SY": {"دمشق": [33.514, 36.277], "حلب": [36.202, 37.134], "حمص": [34.733, 36.713], "اللاذقية": [35.54, 35.79], "حماة": [35.131, 36.757], "طرطوس": [34.889, 35.887], "درعا": [32.621, 36.102]}, "LB": {"بيروت": [33.894, 35.502], "طرابلس": [34.437, 35.834], "صيدا": [33.557, 35.372], "صور": [33.27, 35.203], "جونية": [33.981, 35.617], "زحلة": [33.846, 35.902]}, "JO": {"عمّان": [31.954, 35.934], "إربد": [32.556, 35.846], "الزرقاء": [32.073, 36.088], "العقبة": [29.532, 35.006], "السلط": [32.039, 35.727], "مادبا": [31.717, 35.794]}, "PS": {"القدس": [31.768, 35.214], "رام الله": [31.903, 35.203], "غزة": [31.501, 34.467], "نابلس": [32.222, 35.262], "الخليل": [31.532, 35.095], "بيت لحم": [31.705, 35.202], "جنين": [32.461, 35.3], "أريحا": [31.861, 35.461]}, "LY": {"طرابلس": [32.897, 13.191], "بنغازي": [32.117, 20.068], "مصراتة": [32.377, 15.092], "الزاوية": [32.757, 12.728], "سبها": [27.037, 14.428], "طبرق": [32.083, 23.977]}, "TN": {"تونس": [36.807, 10.181], "صفاقس": [34.74, 10.76], "سوسة": [35.825, 10.641], "القيروان": [35.678, 10.096], "بنزرت": [37.274, 9.874], "قابس": [33.881, 10.098], "المنستير": [35.778, 10.826]}, "DZ": {"الجزائر العاصمة": [36.754, 3.059], "وهران": [35.697, -0.634], "قسنطينة": [36.365, 6.615], "عنابة": [36.9, 7.767], "البليدة": [36.42, 2.828], "سطيف": [36.191, 5.414], "تلمسان": [34.878, -1.315]}, "MA": {"الدار البيضاء": [33.573, -7.59], "الرباط": [34.02, -6.841], "مراكش": [31.63, -7.993], "أكادير": [30.427, -9.598], "طنجة": [35.78, -5.814], "فاس": [34.033, -5.0], "مكناس": [33.894, -5.554], "وجدة": [34.682, -1.908]}, "MR": {"نواكشوط": [18.086, -15.978], "نواذيبو": [20.933, -17.033], "روصو": [16.513, -15.805], "كيفه": [16.622, -11.406], "أطار": [20.516, -13.049]}, "SD": {"الخرطوم": [15.501, 32.56], "أم درمان": [15.645, 32.478], "بحري": [15.612, 32.535], "بورتسودان": [19.616, 37.216], "ود مدني": [14.401, 33.519], "الأبيض": [13.185, 30.217], "كسلا": [15.456, 36.403]}, "SO": {"مقديشو": [2.047, 45.318], "هرجيسا": [9.562, 44.077], "بوساسو": [11.284, 49.181], "غاروي": [8.406, 48.484], "كيسمايو": [-0.358, 42.545]}, "DJ": {"مدينة جيبوتي": [11.589, 43.145], "علي صبيح": [11.156, 42.712], "دخيل": [11.097, 42.348], "تجورة": [11.791, 42.884], "أوبوك": [11.964, 43.285]}, "KM": {"موروني": [-11.702, 43.256], "موتسامودو": [-12.167, 44.399], "فومبوني": [-12.282, 43.741], "دوموني": [-12.257, 44.527]}, "TR": {"إسطنبول": [41.008, 28.978], "أنقرة": [39.933, 32.86], "إزمير": [38.419, 27.129], "أنطاليا": [36.884, 30.705], "بورصة": [40.183, 29.067], "غازي عنتاب": [37.066, 37.378], "قونية": [37.874, 32.493], "أضنة": [37.0, 35.321]}, "IR": {"طهران": [35.689, 51.389], "مشهد": [36.26, 59.617], "أصفهان": [32.654, 51.668], "شيراز": [29.592, 52.583], "تبريز": [38.08, 46.291], "قم": [34.641, 50.875], "الأهواز": [31.319, 48.67], "كرمان": [30.292, 57.067]}, "CY": {"نيقوسيا": [35.185, 33.382], "ليماسول": [34.678, 33.041], "لارنكا": [34.917, 33.629], "فاماغوستا": [35.125, 33.939], "بافوس": [34.776, 32.424]}};
+
+/// Nearest supported (country, city) within [maxKm], or null when the
+/// phone is far from every supported country.
+({String country, String city})? nearestSupportedCity(double lat, double lng, {double maxKm = 700}) {
+  String? bestCountry;
+  String? bestCity;
+  var bestKm = double.infinity;
+  kCityCoords.forEach((code, cities) {
+    cities.forEach((city, coords) {
+      final p1 = lat * pi / 180;
+      final p2 = coords[0] * pi / 180;
+      final dp = (coords[0] - lat) * pi / 180;
+      final dl = (coords[1] - lng) * pi / 180;
+      final a = pow(sin(dp / 2), 2) + cos(p1) * cos(p2) * pow(sin(dl / 2), 2);
+      final km = 6371 * 2 * asin(sqrt(a.toDouble()));
+      if (km < bestKm) {
+        bestKm = km;
+        bestCountry = code;
+        bestCity = city;
+      }
+    });
+  });
+  if (bestCountry == null || bestKm > maxKm) return null;
+  return (country: bestCountry!, city: bestCity!);
+}
+
 CountryOption countryByCode(String? code) =>
     kCountries.firstWhere((c) => c.code == code, orElse: () => kCountries.first);
 
@@ -313,6 +345,9 @@ class LocalConfigStore {
   static const _kUser = 'kadr_user';
   static const _kTab = 'kadr_tab';
   static const _kVisitor = 'kadr_visitor_id';
+  static const _kLocCountry = 'kadr_location_country';
+  static const _kLocCity = 'kadr_location_city';
+  static const _kLocSource = 'kadr_location_source';
 
   static Future<Map<String, dynamic>> load() async {
     try {
@@ -327,6 +362,12 @@ class LocalConfigStore {
         try { out['user'] = Map<String, dynamic>.from(jsonDecode(userJson) as Map); } catch (_) {}
       }
       out['tab'] = prefs.getInt(_kTab) ?? 0;
+      final locCountry = prefs.getString(_kLocCountry);
+      if (locCountry != null) {
+        out['location_country'] = locCountry;
+        out['location_city'] = prefs.getString(_kLocCity) ?? 'الكل';
+        out['location_source'] = prefs.getString(_kLocSource) ?? '';
+      }
       out['dark_mode'] = prefs.getBool(_kDarkMode) ?? false;
       if (out.length <= 1) {
         // One-time migration from the old temp-file store.
@@ -371,7 +412,7 @@ class LocalConfigStore {
     }
   }
 
-  static Future<void> save({String? baseUrl, String? token, bool? darkMode, Map<String, dynamic>? user, bool clearUser = false, int? tab}) async {
+  static Future<void> save({String? baseUrl, String? token, bool? darkMode, Map<String, dynamic>? user, bool clearUser = false, int? tab, String? locationCountry, String? locationCity, String? locationSource}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (baseUrl != null) await prefs.setString(_kBaseUrl, baseUrl);
@@ -386,6 +427,10 @@ class LocalConfigStore {
       if (clearUser) await prefs.remove(_kUser);
       if (user != null) await prefs.setString(_kUser, jsonEncode(user));
       if (tab != null) await prefs.setInt(_kTab, tab);
+      // Only the chosen country/city names are kept — never coordinates.
+      if (locationCountry != null) await prefs.setString(_kLocCountry, locationCountry);
+      if (locationCity != null) await prefs.setString(_kLocCity, locationCity);
+      if (locationSource != null) await prefs.setString(_kLocSource, locationSource);
     } catch (_) {}
   }
 }
@@ -556,6 +601,8 @@ class _HomeShellState extends State<HomeShell> {
   String _category = 'all';
   String _country = 'all';
   String _city = 'الكل';
+  String _locationSource = '';
+  bool _detectingLocation = false;
   String _query = '';
   List<Map<String, dynamic>> _photographers = [];
   Timer? _visitorTimer;
@@ -601,6 +648,12 @@ class _HomeShellState extends State<HomeShell> {
         widget.api.baseUrl = savedUrl;
       }
     }
+    final savedLocCountry = cfg['location_country'] as String?;
+    if (savedLocCountry != null) {
+      _country = savedLocCountry;
+      _city = cfg['location_city'] as String? ?? 'الكل';
+      _locationSource = cfg['location_source'] as String? ?? '';
+    }
     final savedTab = cfg['tab'] as int? ?? 0;
     if (mounted && savedTab >= 0 && savedTab <= 2) setState(() => _tab = savedTab);
     _startVisitorPing();
@@ -629,6 +682,83 @@ class _HomeShellState extends State<HomeShell> {
     }
     if (mounted) setState(() => _restoringSession = false);
     await _loadData();
+    if (savedLocCountry == null && mounted) _promptLocationOnce();
+  }
+
+  void _saveLocationChoice(String source) {
+    _locationSource = source;
+    LocalConfigStore.save(
+      locationCountry: _country,
+      locationCity: _city,
+      locationSource: source,
+    );
+  }
+
+  void _locationSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// First open only (like Noon/Olx): explain, then ask the system for
+  /// the location permission and auto-select country/city. Declining is
+  /// remembered; manual choice always stays available.
+  Future<void> _promptLocationOnce() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('فعّل موقعك'),
+        content: const Text(
+            'عشان نعرضلك مصورين قريبين منك، هنحدد دولتك ومدينتك تلقائيًا. إحداثيات موقعك لا تغادر جهازك، وتقدر تختار يدويًا في أي وقت.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('مش دلوقتي'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('حدد موقعي'),
+          ),
+        ],
+      ),
+    );
+    if (go == true) {
+      await _detectLocation();
+    } else {
+      _saveLocationChoice('dismissed');
+    }
+  }
+
+  Future<void> _detectLocation() async {
+    if (_detectingLocation) return;
+    setState(() => _detectingLocation = true);
+    try {
+      final res = await const MethodChannel('kadr/location')
+          .invokeMapMethod<String, dynamic>('getCurrentPosition');
+      final lat = (res?['lat'] as num?)?.toDouble();
+      final lng = (res?['lng'] as num?)?.toDouble();
+      final hit = (lat == null || lng == null) ? null : nearestSupportedCity(lat, lng);
+      if (hit == null) {
+        _saveLocationChoice('dismissed');
+        _locationSnack('موقعك بعيد عن الدول المتاحة حاليًا، اختر دولتك ومدينتك يدويًا');
+      } else {
+        setState(() {
+          _country = hit.country;
+          _city = hit.city;
+        });
+        _saveLocationChoice('auto');
+        _locationSnack('تم تحديد موقعك: ${hit.city}، ${countryByCode(hit.country).name}');
+        await _loadData();
+      }
+    } on PlatformException {
+      // Permission denied or location off: manual choice, no nagging.
+      _saveLocationChoice('dismissed');
+      _locationSnack('تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا');
+    } catch (_) {
+      _saveLocationChoice('dismissed');
+      _locationSnack('تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا');
+    } finally {
+      if (mounted) setState(() => _detectingLocation = false);
+    }
   }
 
   List<Map<String, dynamic>> _sampleFallback() => [
@@ -774,6 +904,30 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
         Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Row(
+            children: [
+              const Icon(Icons.location_on, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _country == 'all'
+                      ? 'كل الدول'
+                      : '${_city != 'الكل' ? '$_city، ' : ''}${countryByCode(_country).name}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _detectingLocation ? null : _detectLocation,
+                icon: const Icon(Icons.my_location, size: 16),
+                label: Text(_detectingLocation
+                    ? 'جاري تحديد موقعك…'
+                    : (_country == 'all' ? 'حدد موقعي' : 'تحديث موقعي')),
+              ),
+            ],
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: TextField(
             decoration: InputDecoration(
@@ -807,6 +961,7 @@ class _HomeShellState extends State<HomeShell> {
                   onChanged: (v) {
                     _country = v ?? 'all';
                     _city = 'الكل';
+                    _saveLocationChoice('manual');
                     _loadData();
                   },
                 ),
@@ -828,6 +983,7 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                   onChanged: (v) {
                     _city = v ?? 'الكل';
+                    _saveLocationChoice('manual');
                     _loadData();
                   },
                 ),

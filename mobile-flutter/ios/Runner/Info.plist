@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>كادر بيستخدم موقعك لاختيار دولتك ومدينتك تلقائيًا وعرض المصورين القريبين منك. إحداثياتك لا تغادر جهازك.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Kadr</string>
 	<key>CFBundleExecutable</key>

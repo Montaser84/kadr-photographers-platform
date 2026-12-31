@@ -1530,3 +1530,54 @@ def test_visitor_statistics_now_and_periods_privacy_light():
     dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "'/api/visit'" in dart and "_startVisitorPing" in dart
     assert "statCard('visitors'" in dart and "إحصائيات الزوار" in dart
+
+
+# --- Auto location (nearest country/city on-device) ---
+
+def test_city_coords_cover_every_city_and_nearest_city():
+    countries = client.get("/api/countries").json()["countries"]
+    for c in countries:
+        coords = c["city_coords"]
+        for city in c["cities"]:
+            if city == "القاهرة الكبرى":
+                # Manual-only choice; auto-detection lands on a real city.
+                assert city not in coords
+                continue
+            lat, lng = coords[city]
+            assert -90 <= lat <= 90 and -180 <= lng <= 180
+    # Settings payload carries the same public coordinates for the web UI.
+    settings = client.get("/api/settings").json()
+    eg = next(c for c in settings["countries"] if c["code"] == "EG")
+    assert eg["city_coords"]["القاهرة"] == [30.044, 31.236]
+
+    import server as srv
+    assert srv.nearest_city(30.05, 31.25)[:2] == ("EG", "القاهرة")
+    assert srv.nearest_city(31.25, 29.95)[:2] == ("EG", "الإسكندرية")
+    assert srv.nearest_city(25.27, 55.30)[:2] == ("AE", "دبي")
+    assert srv.nearest_city(24.71, 46.68)[:2] == ("SA", "الرياض")
+    # Far from every supported country: no auto-selection, manual choice.
+    assert srv.nearest_city(48.85, 2.35) is None
+
+
+def test_auto_location_surfaces_web_and_app():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert "navigator.geolocation.getCurrentPosition" in app_js
+    assert "nearestSupportedCity" in app_js and "initLocationPrompt" in app_js
+    assert "detect-location-btn" in app_js and "حدد موقعي" in app_js
+    # Coordinates are matched on-device only: never posted to the API.
+    assert "coords.latitude" in app_js
+    assert "/api/location" not in app_js
+    privacy = client.get("/privacy").text
+    assert "إحداثيات موقعك الدقيقة لا تُرسل" in privacy
+
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "kCityCoords" in dart and "nearestSupportedCity" in dart
+    assert "MethodChannel('kadr/location')" in dart
+    assert "_promptLocationOnce" in dart and "حدد موقعي" in dart
+    manifest = (root.parent / "mobile-flutter" / "android" / "app" / "src" / "main"
+                / "AndroidManifest.xml").read_text(encoding="utf-8")
+    assert "ACCESS_COARSE_LOCATION" in manifest and "ACCESS_FINE_LOCATION" in manifest
+    plist = (root.parent / "mobile-flutter" / "ios" / "Runner" / "Info.plist").read_text(encoding="utf-8")
+    assert "NSLocationWhenInUseUsageDescription" in plist
