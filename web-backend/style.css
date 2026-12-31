@@ -473,6 +473,19 @@ html.session-restoring #boot-overlay {
 #drawer-invite-btn { white-space: nowrap; font-size: .95rem; }
 .drawer-invite-star { margin-inline-start: auto; display: inline-flex; align-items: center; color: #f5c518; flex: 0 0 auto; }
 .drawer-invite-star svg { width: 19px; height: 19px; display: block; }
+.invite-modal { width: min(440px, 100%); }
+.invite-badge-row { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; margin-bottom: 14px; font-weight: 800; text-align: center; }
+.invite-badge-row .cooperative-badge { font-size: 1rem; padding: 6px 14px; }
+.invite-code-label { margin: 0 0 6px; font-size: .85rem; font-weight: 700; color: var(--text-secondary); }
+.invite-code-box { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1.5px dashed rgba(217,160,86,.65); border-radius: 14px; background: linear-gradient(135deg, rgba(217,160,86,.14), rgba(184,124,50,.06)); }
+.invite-code { flex: 1; min-width: 0; text-align: center; font-size: 1.25rem; font-weight: 900; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.invite-copy-btn { flex: 0 0 auto; white-space: nowrap; }
+.invite-progress { margin-top: 18px; }
+.invite-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 800; margin-bottom: 8px; }
+.invite-progress-track { height: 10px; border-radius: 999px; background: var(--surface-subtle, rgba(127,127,127,.18)); overflow: hidden; }
+.invite-progress-fill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #d9a056, #f5c518); transition: width .3s ease; }
+.invite-progress-note { margin: 8px 0 0; font-size: .9rem; color: var(--text-secondary); line-height: 1.7; }
+.invite-hint { margin: 16px 0 0; font-size: .88rem; color: var(--text-secondary); line-height: 1.8; }
 .drawer-item::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #d9a056; box-shadow: 0 0 0 3px rgba(217,160,86,.18); }
 .drawer-currency { cursor: default; flex-direction: row; align-items: center; gap: 8px; }
 .drawer-currency .currency-select { margin-inline-start: auto; width: auto !important; min-width: 76px; box-sizing: border-box; padding: 8px 10px; border-radius: 999px; font-size: 0.95rem; font-weight: 800; text-align: center; cursor: pointer; }

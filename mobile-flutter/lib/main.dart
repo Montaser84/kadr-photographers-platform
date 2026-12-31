@@ -1861,13 +1861,122 @@ class _HomeShellState extends State<HomeShell> {
                   leading: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)),
                   title: const FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text('كود الدعوة ومستوى العلامة', maxLines: 1, softWrap: false)),
                   trailing: Icon(Icons.star, size: 22, color: kBadgeColors[cooperativeColor(widget.currentUser!)] ?? const Color(0xFFF5C518)),
-                  subtitle: Text(widget.currentUser!['cooperative'] == true
-                      ? '${widget.currentUser!['cooperative_emoji'] ?? '🟡'} معاك العلامة ال${widget.currentUser!['cooperative_color_label'] ?? 'صفرا'}: ${widget.currentUser!['cooperative_label'] ?? 'متعاون'} · دعواتك ${widget.currentUser!['referral_count'] ?? 0} · كودك ${widget.currentUser!['referral_code'] ?? ''}${widget.currentUser!['referral_next_goal'] != null ? ' · فاضل ${widget.currentUser!['referral_remaining'] ?? 0} للعلامة ال${widget.currentUser!['referral_next_color_label'] ?? ''}' : ' · إنت في أعلى مستوى'}'
-                      : 'كودك ${widget.currentUser!['referral_code'] ?? ''} · سجل ${widget.currentUser!['referral_count'] ?? 0} من ${widget.currentUser!['referral_goal'] ?? 5} — ابعته لخمسة صحابك وخد العلامة الصفرا، وكل ما دعواتك تزيد اللون يكبر: أخضر ثم أزرق ثم بنفسجي ثم دهبي'),
+                  subtitle: Text(
+                    'دعواتك ${widget.currentUser!['referral_count'] ?? 0} من ${widget.currentUser!['referral_next_goal'] ?? widget.currentUser!['referral_goal'] ?? 5}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   onTap: () {
+                    final u = widget.currentUser!;
+                    final code = (u['referral_code'] ?? '').toString();
+                    final count = (u['referral_count'] as num?)?.toInt() ?? 0;
+                    final goal = (u['referral_next_goal'] as num?)?.toInt() ??
+                        (u['referral_goal'] as num?)?.toInt() ??
+                        5;
+                    final link =
+                        'https://kadrplatform.pythonanywhere.com/?ref=$code';
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text('رابط الدعوة: https://kadrplatform.pythonanywhere.com/?ref=${widget.currentUser!['referral_code'] ?? ''}')));
+                    showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('كود الدعوة ومستوى العلامة'),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(
+                              child: u['cooperative'] == true
+                                  ? CooperativeBadge(
+                                      label: cooperativeLabel(u),
+                                      color: cooperativeColor(u),
+                                      size: 26)
+                                  : Text('لسه مفيش علامة — بتبدأ من $goal دعوات',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800)),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text('كود الدعوة بتاعك',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                    color: const Color(0xFFD9A056), width: 1.5),
+                                borderRadius: BorderRadius.circular(14),
+                                color: const Color(0xFFD9A056)
+                                    .withValues(alpha: 0.12),
+                              ),
+                              child: Row(children: [
+                                Expanded(
+                                  child: Text(code,
+                                      textDirection: TextDirection.ltr,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1)),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.copy),
+                                  tooltip: 'نسخ الرابط',
+                                  onPressed: () async {
+                                    await Clipboard.setData(
+                                        ClipboardData(text: link));
+                                    if (ctx.mounted) {
+                                      ScaffoldMessenger.of(ctx).showSnackBar(
+                                          const SnackBar(
+                                              content:
+                                                  Text('اتنسخ رابط الدعوة')));
+                                    }
+                                  },
+                                ),
+                              ]),
+                            ),
+                            const SizedBox(height: 18),
+                            Row(
+                              mainAxisAlignment:
+                                  MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('دعواتك',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w800)),
+                                Text('$count / $goal',
+                                    textDirection: TextDirection.ltr,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800)),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            LinearProgressIndicator(
+                              value: goal == 0
+                                  ? 1
+                                  : (count / goal).clamp(0.0, 1.0),
+                              minHeight: 10,
+                              borderRadius: BorderRadius.circular(999),
+                              color: const Color(0xFFD9A056),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(u['referral_next_goal'] != null
+                                ? 'فاضل ${u['referral_remaining'] ?? 0} على العلامة ال${u['referral_next_color_label'] ?? ''}.'
+                                : 'إنت في أعلى مستوى: العلامة الدهبي!'),
+                            const SizedBox(height: 12),
+                            const Text(
+                                'ابعته لصحابك، وكل ما حد يسجل بيه دعواتك تزيد ولون علامتك يكبر: أصفر ثم أخضر ثم أزرق ثم بنفسجي ثم دهبي.'),
+                          ],
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('إغلاق'),
+                          ),
+                        ],
+                      ),
+                    );
                   },
                 )),
               _DrawerBanner(child: ListTile(

@@ -504,6 +504,9 @@
     "⭐ المصور المميز": "⭐ Featured photographer",
     "⭐ المصور المميز (المدفوع)": "⭐ Featured photographer (paid)",
     "كود الدعوة ومستوى العلامة": "Invite code & badge level",
+    "كود الدعوة بتاعك": "Your invite code",
+    "نسخ الرابط": "Copy link",
+    "ابعته لصحابك، وكل ما حد يسجل بيه دعواتك تزيد ولون علامتك يكبر: أصفر ثم أخضر ثم أزرق ثم بنفسجي ثم دهبي.": "Send it to your friends; every sign-up with it grows your invites and levels up your badge color: yellow, then green, blue, purple, then gold.",
     "حسابات جديدة": "New accounts",
     "إرسال رسالة ترحيب": "Send a welcome message",
     "رسالة ترحيب": "Welcome message",
@@ -3538,27 +3541,45 @@
     document.getElementById("drawer-support-btn")?.addEventListener("click", () => { setDrawer(false); openSupport(); });
     document.getElementById("drawer-chat-btn")?.addEventListener("click", () => { setDrawer(false); openChatList(); });
     document.getElementById("drawer-alerts-btn")?.addEventListener("click", () => { setDrawer(false); openAlerts(); });
-    document.getElementById("drawer-invite-btn")?.addEventListener("click", async () => {
+    document.getElementById("drawer-invite-btn")?.addEventListener("click", () => {
       setDrawer(false);
       const u = state.user || {};
       const code = u.referral_code || "";
       const link = `${location.origin}${location.pathname}?ref=${encodeURIComponent(code)}`;
-      const label = u.cooperative_label || (u.role === "photographer" ? "مصور متعاون" : "زائر متعاون");
       const en = currentLang() === "en";
-      const nextText = u.referral_next_goal
-        ? (en
-          ? ` ${u.referral_remaining} more to the ${tr(u.referral_next_color_label || "")} badge (${u.referral_count || 0}/${u.referral_next_goal}).`
-          : ` فاضل ${u.referral_remaining} على العلامة ال${u.referral_next_color_label} (${u.referral_count || 0}/${u.referral_next_goal}).`)
-        : (en ? " You are at the highest level: the gold badge!" : " إنت في أعلى مستوى: العلامة الدهبي!");
-      const text = en
-        ? (u.cooperative
-          ? `${u.cooperative_emoji || "🟡"} Congratulations! You have the ${tr(u.cooperative_color_label || "صفرا")} badge: ${tr(label)}. Your invite code is ${code}.${nextText}`
-          : `Your invite code: ${code} — send it to five friends, and if they sign up with it you will get the yellow badge (${tr(label)}). As your invites grow, the color levels up: green, then blue, then purple, then gold.${nextText}`)
-        : (u.cooperative
-          ? `${u.cooperative_emoji || "🟡"} مبروك! معاك العلامة ال${u.cooperative_color_label || "صفرا"}: ${label}. كود الدعوة بتاعك ${code}.${nextText}`
-          : `كود الدعوة بتاعك: ${code} — ابعته لخمسة من صحابك، ولو سجلوا بيه هتاخد العلامة الصفرا (${label})، وكل ما دعواتك تزيد اللون يكبر: أخضر ثم أزرق ثم بنفسجي ثم دهبي.${nextText}`);
-      try { await navigator.clipboard.writeText(link); toast(en ? `${text} — invite link copied` : `${text} — اتنسخ رابط الدعوة`); }
-      catch { toast(text); }
+      const count = u.referral_count || 0;
+      const goal = u.referral_next_goal || u.referral_goal || 5;
+      const label = u.cooperative_label || (u.role === "photographer" ? "مصور متعاون" : "زائر متعاون");
+      const badgeRow = document.getElementById("invite-badge-row");
+      if (badgeRow) {
+        badgeRow.innerHTML = u.cooperative
+          ? coopBadge(true, en ? tr(label) : label, u.cooperative_color)
+          : `<span>${en ? `No badge yet — it starts at ${goal} invites` : `لسه مفيش علامة — بتبدأ من ${goal} دعوات`}</span>`;
+      }
+      const codeText = document.getElementById("invite-code-text");
+      if (codeText) codeText.textContent = code;
+      const progressLabel = document.getElementById("invite-progress-label");
+      if (progressLabel) progressLabel.textContent = en ? "Your invites" : "دعواتك";
+      const progressCount = document.getElementById("invite-progress-count");
+      if (progressCount) progressCount.textContent = `${count} / ${goal}`;
+      const fill = document.getElementById("invite-progress-fill");
+      if (fill) fill.style.width = `${Math.min(100, goal ? (count / goal) * 100 : 100)}%`;
+      const note = document.getElementById("invite-progress-note");
+      if (note) {
+        note.textContent = u.referral_next_goal
+          ? (en
+            ? `${u.referral_remaining} more to the ${tr(u.referral_next_color_label || "")} badge.`
+            : `فاضل ${u.referral_remaining} على العلامة ال${u.referral_next_color_label}.`)
+          : (en ? "You are at the highest level: the gold badge!" : "إنت في أعلى مستوى: العلامة الدهبي!");
+      }
+      const copyBtn = document.getElementById("invite-copy-btn");
+      if (copyBtn) {
+        copyBtn.onclick = async () => {
+          try { await navigator.clipboard.writeText(link); toast(en ? "Invite link copied" : "اتنسخ رابط الدعوة"); }
+          catch { toast(link); }
+        };
+      }
+      openModal("invite-modal");
     });
     const refParam = new URLSearchParams(location.search).get("ref");
     if (refParam) {

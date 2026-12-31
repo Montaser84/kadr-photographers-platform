@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=35" />
+  <link rel="stylesheet" href="./style.css?v=36" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -479,6 +479,31 @@
     </div>
   </div>
 
+  <!-- Invite Code Modal -->
+  <div class="modal-backdrop" id="invite-modal" hidden>
+    <div class="modal invite-modal" role="dialog" aria-modal="true" aria-labelledby="invite-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="invite-modal-title">كود الدعوة ومستوى العلامة</h2>
+        <button type="button" class="icon-btn" data-close-modal="invite-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="invite-badge-row" id="invite-badge-row"></div>
+      <p class="invite-code-label">كود الدعوة بتاعك</p>
+      <div class="invite-code-box">
+        <span class="invite-code" id="invite-code-text" dir="ltr"></span>
+        <button type="button" class="btn btn-accent invite-copy-btn" id="invite-copy-btn">نسخ الرابط</button>
+      </div>
+      <div class="invite-progress">
+        <div class="invite-progress-head">
+          <span id="invite-progress-label"></span>
+          <span class="ltr-num" id="invite-progress-count"></span>
+        </div>
+        <div class="invite-progress-track"><div class="invite-progress-fill" id="invite-progress-fill"></div></div>
+        <p class="invite-progress-note" id="invite-progress-note"></p>
+      </div>
+      <p class="invite-hint">ابعته لصحابك، وكل ما حد يسجل بيه دعواتك تزيد ولون علامتك يكبر: أصفر ثم أخضر ثم أزرق ثم بنفسجي ثم دهبي.</p>
+    </div>
+  </div>
+
   <!-- Photographer QR Code Modal -->
   <div class="modal-backdrop" id="qr-modal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" style="text-align:center;">
@@ -512,6 +537,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=34"></script>
+  <script src="./app.js?v=35"></script>
 </body>
 </html>
