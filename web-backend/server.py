@@ -530,8 +530,8 @@ def apply_showcase_phone(conn: sqlite3.Connection):
 def ensure_demo_admin(conn: sqlite3.Connection):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     conn.execute(
-        "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at, admin_role) VALUES (?, ?, ?, 'admin', ?, ?, 'admin')",
-        ("مدير المنصة", "admin@kadr.demo", hash_password("admin123"), "010 0000 0001", now),
+        "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at, admin_role, email_verified_at) VALUES (?, ?, ?, 'admin', ?, ?, 'admin', ?)",
+        ("مدير المنصة", "admin@kadr.demo", hash_password("admin123"), "010 0000 0001", now, now),
     )
 
 
@@ -579,8 +579,8 @@ def ensure_env_admin(conn: sqlite3.Connection) -> Optional[str]:
     else:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         conn.execute(
-            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role) VALUES (?, ?, ?, 'admin', ?, ?, ?)",
-            (name or "مدير المنصة", email, hash_password(password), phone, now, "owner" if email == OWNER_EMAIL else "admin"),
+            "INSERT INTO users (name, email, password_hash, role, phone, created_at, admin_role, email_verified_at) VALUES (?, ?, ?, 'admin', ?, ?, ?, ?)",
+            (name or "مدير المنصة", email, hash_password(password), phone, now, "owner" if email == OWNER_EMAIL else "admin", now),
         )
     return email
 
@@ -1091,6 +1091,19 @@ def init_db():
             # the first overview seeds it to the current max (existing
             # accounts are not "new"); later registrations count up.
             conn.execute("ALTER TABLE users ADD COLUMN accounts_seen_id INTEGER")
+        if "email_verified_at" not in user_cols:
+            # Email confirmation code (6 digits) sent on registration.
+            # Accounts that already exist when this ships are marked
+            # verified so nobody old gets locked out or nagged.
+            conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN email_verify_code_hash TEXT DEFAULT ''")
+            conn.execute("ALTER TABLE users ADD COLUMN email_verify_expires_at TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN email_verify_attempts INTEGER DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN email_verify_sent_at TEXT")
+            conn.execute(
+                "UPDATE users SET email_verified_at = created_at "
+                "WHERE email_verified_at IS NULL"
+            )
         if "archived_at" not in cols:
             conn.execute("ALTER TABLE photographers ADD COLUMN archived_at TEXT")
         if "archived_with_account" not in cols:
@@ -1236,8 +1249,8 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
     if not showcase:
         # Demo Client Account
         conn.execute(
-            "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            ("أحمد العميل", "client@kadr.demo", hash_password("123456"), "client", "010 5555 1234", now),
+            "INSERT OR IGNORE INTO users (name, email, password_hash, role, phone, created_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("أحمد العميل", "client@kadr.demo", hash_password("123456"), "client", "010 5555 1234", now, now),
         )
 
     seed_photographers = [
@@ -1443,8 +1456,8 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
         user_id = None
         if not showcase:
             cur = conn.execute(
-                "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (p["name"], p["email"], hash_password("123456"), "photographer", p["phone_display"], now),
+                "INSERT INTO users (name, email, password_hash, role, phone, created_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (p["name"], p["email"], hash_password("123456"), "photographer", p["phone_display"], now, now),
             )
             user_id = cur.lastrowid
         conn.execute(
@@ -1703,6 +1716,8 @@ RATE_LIMITS = {
     "message_hour": (120, 3600),
     "upload": (60, 3600),
     "visit": (180, 3600),
+    "email_verify": (10, 3600),
+    "email_resend": (5, 3600),
 }
 LOGIN_MAX_FAILURES = 8
 LOGIN_LOCKOUT_SECONDS = 900
@@ -1761,6 +1776,10 @@ def _rate_rules(method: str, path: str) -> list[str]:
         return ["upload", "api_write"]
     if method == "POST" and path == "/api/visit":
         return ["visit", "api_write"]
+    if method == "POST" and path == "/api/auth/email-verification/verify":
+        return ["email_verify", "api_write"]
+    if method == "POST" and path == "/api/auth/email-verification/resend":
+        return ["email_resend", "api_write"]
     if path.startswith("/api/"):
         return ["api_read"] if method in ("GET", "HEAD") else ["api_write"]
     return ["static"]
@@ -1961,7 +1980,7 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, u.last_seen_at, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, u.last_seen_at, u.email_verified_at, p.id AS photographer_id
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             LEFT JOIN photographers p ON p.user_id = u.id AND p.archived_at IS NULL
@@ -1981,6 +2000,7 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
             conn.execute("UPDATE users SET referral_code = ? WHERE id = ?",
                          (user["referral_code"], user["id"]))
         user.update(cooperative_info(conn, user["id"], user["role"]))
+    user["email_verified"] = bool(user.get("email_verified_at"))
     user["admin_role"] = effective_admin_role(user["email"], user.get("admin_role"), user["role"])
     user["permissions"] = user_permissions(user["admin_role"])
     return user
@@ -2033,6 +2053,10 @@ class RegisterReq(BaseModel):
     bio: str = ""
     basic_price_egp: int = 2000
     referral_code: str = ""
+
+
+class EmailVerifyReq(BaseModel):
+    code: str = Field(min_length=1, max_length=12)
 
 
 class LoginReq(BaseModel):
@@ -2516,6 +2540,109 @@ def queue_welcome_email(name: str, email: str, role: str, referral_code: str = "
 
 
 # ---------------------------------------------------------------------------
+# Email confirmation code: a free 6-digit code sent from the platform
+# email on registration (same SMTP settings as the welcome email).
+# The code itself is never stored, only its hash; it expires after
+# EMAIL_VERIFY_TTL_MINUTES, allows EMAIL_VERIFY_MAX_ATTEMPTS wrong
+# tries, and can be re-sent after a short cooldown. Accounts that
+# existed before this feature were marked verified in the migration,
+# so only new registrations are asked for a code.
+# ---------------------------------------------------------------------------
+EMAIL_VERIFY_TTL_MINUTES = 15
+EMAIL_VERIFY_MAX_ATTEMPTS = 5
+EMAIL_VERIFY_RESEND_COOLDOWN_SECONDS = 60
+
+
+def _email_verify_code_hash(user_id: int, email: str, code: str) -> str:
+    return hashlib.sha256(
+        f"{user_id}:{(email or '').strip().lower()}:{code}".encode("utf-8")
+    ).hexdigest()
+
+
+def build_email_verification_email(name: str, email: str, code: str) -> EmailMessage:
+    from_addr = os.environ.get("KADR_SMTP_FROM", "").strip() or os.environ.get("KADR_SMTP_USER", "").strip()
+    from_name = os.environ.get("KADR_SMTP_FROM_NAME", "").strip() or "كادر"
+    safe_name = (name or "").strip() or "صديقنا"
+    msg = EmailMessage()
+    msg["Subject"] = "كود تأكيد إيميلك في كادر"
+    msg["From"] = formataddr((from_name, from_addr))
+    msg["To"] = email
+    msg["Date"] = format_datetime(datetime.now(CAIRO_TZ))
+    msgid_domain = (from_addr.rsplit("@", 1)[-1]
+                    if "@" in from_addr else "kadrplatform.pythonanywhere.com")
+    msg["Message-ID"] = make_msgid(domain=msgid_domain)
+    if from_addr:
+        msg["Reply-To"] = formataddr((from_name, from_addr))
+    msg.set_content(
+        f"أهلًا {safe_name}،\n\n"
+        f"كود تأكيد إيميلك في كادر هو: {code}\n\n"
+        f"اكتب الكود في الموقع أو التطبيق عشان حسابك يتأكد. "
+        f"الكود صالح لمدة {EMAIL_VERIFY_TTL_MINUTES} دقيقة.\n"
+        "لو ما طلبتش الكود ده، تجاهل الرسالة.\n\n"
+        "— فريق كادر\n"
+    )
+    html = f"""<!doctype html>
+<html lang="ar" dir="rtl"><body style="margin:0;background:#141312;font-family:Tahoma,Arial,sans-serif;color:#f3ead9">
+<div style="max-width:560px;margin:0 auto;padding:32px 20px">
+<div style="background:#1d1b18;border:1px solid #3a332a;border-radius:18px;padding:28px;text-align:center">
+<h1 style="margin:0 0 10px;font-size:24px;color:#e8b25c">تأكيد إيميلك في كادر</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.9;color:#d8cbb2">أهلًا {html_lib.escape(safe_name)}، اكتب الكود ده في الموقع أو التطبيق عشان حسابك يتأكد:</p>
+<div dir="ltr" style="display:inline-block;background:#2a2113;border:1px solid #8a6a1f;border-radius:14px;padding:14px 28px;font-size:32px;font-weight:bold;letter-spacing:8px;color:#e8b25c">{html_lib.escape(code)}</div>
+<p style="margin:16px 0 0;font-size:13px;line-height:1.8;color:#a99c84">الكود صالح لمدة {EMAIL_VERIFY_TTL_MINUTES} دقيقة. لو ما طلبتش الكود ده، تجاهل الرسالة.</p>
+</div></div></body></html>"""
+    msg.add_alternative(html, subtype="html")
+    return msg
+
+
+def send_email_verification_email(name: str, email: str, code: str) -> bool:
+    if not welcome_email_configured():
+        return False
+    host = os.environ.get("KADR_SMTP_HOST", "").strip()
+    try:
+        port = int(os.environ.get("KADR_SMTP_PORT", "587").strip() or "587")
+    except ValueError:
+        port = 587
+    user = os.environ.get("KADR_SMTP_USER", "").strip()
+    password = os.environ.get("KADR_SMTP_PASSWORD", "")
+    use_tls = os.environ.get("KADR_SMTP_TLS", "1").strip() != "0"
+    try:
+        msg = build_email_verification_email(name, email, code)
+        with smtplib.SMTP(host, port, timeout=20) as smtp:
+            if use_tls:
+                smtp.starttls()
+            smtp.login(user, password)
+            smtp.send_message(msg)
+        return True
+    except Exception as exc:  # never break registration because of email
+        print(f"[kadr] verification email to {email} failed: {exc}", flush=True)
+        return False
+
+
+def queue_email_verification_email(name: str, email: str, code: str) -> None:
+    if not welcome_email_configured():
+        return
+    threading.Thread(
+        target=send_email_verification_email, args=(name, email, code), daemon=True
+    ).start()
+
+
+def issue_email_verification_code(conn, user_id: int, name: str, email: str) -> str:
+    """Create a fresh 6-digit code, store only its hash, email it."""
+    code = f"{secrets.randbelow(1000000):06d}"
+    now = datetime.now(timezone.utc)
+    conn.execute(
+        "UPDATE users SET email_verify_code_hash = ?, "
+        "email_verify_expires_at = ?, email_verify_attempts = 0, "
+        "email_verify_sent_at = ? WHERE id = ?",
+        (_email_verify_code_hash(user_id, email, code),
+         (now + timedelta(minutes=EMAIL_VERIFY_TTL_MINUTES)).isoformat(),
+         now.isoformat(), user_id),
+    )
+    queue_email_verification_email(name, email, code)
+    return code
+
+
+# ---------------------------------------------------------------------------
 # Welcome message inside the site support chat.
 # Every new account automatically gets a private support thread with a
 # welcome message from the Kadr team (red unread dot on the support
@@ -2739,6 +2866,16 @@ def register(req: RegisterReq):
             conn, user_id, req.name.strip(), email, phone_display,
             role, own_referral_code,
         )
+        # Email confirmation: new accounts get a 6-digit code on their
+        # email. Owner / admin-invited accounts are already trusted.
+        email_verified = bool(granted_admin_role)
+        if email_verified:
+            conn.execute(
+                "UPDATE users SET email_verified_at = ? WHERE id = ?",
+                (datetime.now(timezone.utc).isoformat(), user_id),
+            )
+        else:
+            issue_email_verification_code(conn, user_id, req.name.strip(), email)
         queue_welcome_email(req.name.strip(), email, role, own_referral_code)
         token = create_session(conn, user_id)
         return {
@@ -2754,6 +2891,8 @@ def register(req: RegisterReq):
                 "admin_role": granted_admin_role,
                 "permissions": user_permissions(granted_admin_role),
                 "referral_code": own_referral_code,
+                "email_verified": email_verified,
+                "email_verification_required": not email_verified,
                 **cooperative_info(conn, user_id, role),
             },
         }
@@ -2773,7 +2912,7 @@ def login(req: LoginReq, request: Request):
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, p.id AS photographer_id
+            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.admin_role, u.phone, u.archived_at, u.referral_code, u.email_verified_at, p.id AS photographer_id
             FROM users u
             LEFT JOIN photographers p ON p.user_id = u.id AND p.archived_at IS NULL
             WHERE u.email = ?
@@ -2799,6 +2938,8 @@ def login(req: LoginReq, request: Request):
                 "admin_role": effective_admin_role(row["email"], row["admin_role"], row["role"]),
                 "permissions": user_permissions(effective_admin_role(row["email"], row["admin_role"], row["role"])),
                 "referral_code": row["referral_code"] or "",
+                "email_verified": bool(row["email_verified_at"]),
+                "email_verification_required": not bool(row["email_verified_at"]),
                 **cooperative_info(conn, row["id"], row["role"]),
             },
         }
@@ -2816,6 +2957,99 @@ def logout(authorization: Optional[str] = Header(default=None)):
 @app.get("/api/auth/me")
 def me(user: dict[str, Any] = Depends(get_current_user)):
     return {"user": user}
+
+
+@app.post("/api/auth/email-verification/verify")
+def verify_email_code(req: EmailVerifyReq,
+                      user: dict[str, Any] = Depends(get_current_user)):
+    code = re.sub(r"\D", "", req.code or "")
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT email, email_verified_at, email_verify_code_hash, "
+            "email_verify_expires_at, email_verify_attempts "
+            "FROM users WHERE id = ?", (user["id"],),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="الحساب غير موجود")
+        if row["email_verified_at"]:
+            return {"ok": True, "email_verified": True, "already_verified": True}
+        attempts = int(row["email_verify_attempts"] or 0)
+        if attempts >= EMAIL_VERIFY_MAX_ATTEMPTS:
+            raise HTTPException(
+                status_code=429,
+                detail="محاولات كتير غلط، اطلب كود جديد",
+            )
+        expires = row["email_verify_expires_at"]
+        expired = True
+        if expires:
+            try:
+                exp = datetime.fromisoformat(str(expires).replace("Z", "+00:00"))
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=timezone.utc)
+                expired = datetime.now(timezone.utc) > exp
+            except Exception:
+                expired = True
+        if not row["email_verify_code_hash"] or expired:
+            raise HTTPException(
+                status_code=400,
+                detail="الكود انتهت صلاحيته، اطلب كود جديد",
+            )
+        expected = _email_verify_code_hash(user["id"], row["email"], code)
+        if len(code) != 6 or not hmac.compare_digest(
+                expected, row["email_verify_code_hash"] or ""):
+            attempts += 1
+            conn.execute(
+                "UPDATE users SET email_verify_attempts = ? WHERE id = ?",
+                (attempts, user["id"]),
+            )
+            remaining = max(0, EMAIL_VERIFY_MAX_ATTEMPTS - attempts)
+            raise HTTPException(
+                status_code=400,
+                detail=(f"الكود غلط، فاضل {remaining} محاولة"
+                        if remaining else "محاولات كتير غلط، اطلب كود جديد"),
+            )
+        conn.execute(
+            "UPDATE users SET email_verified_at = ?, "
+            "email_verify_code_hash = '', email_verify_expires_at = NULL, "
+            "email_verify_attempts = 0 WHERE id = ?",
+            (datetime.now(timezone.utc).isoformat(), user["id"]),
+        )
+    return {"ok": True, "email_verified": True}
+
+
+@app.post("/api/auth/email-verification/resend")
+def resend_email_code(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT name, email, email_verified_at, email_verify_sent_at "
+            "FROM users WHERE id = ?", (user["id"],),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="الحساب غير موجود")
+        if row["email_verified_at"]:
+            return {"ok": True, "email_verified": True, "already_verified": True}
+        sent_at = row["email_verify_sent_at"]
+        if sent_at:
+            try:
+                sent = datetime.fromisoformat(str(sent_at).replace("Z", "+00:00"))
+                if sent.tzinfo is None:
+                    sent = sent.replace(tzinfo=timezone.utc)
+                wait = EMAIL_VERIFY_RESEND_COOLDOWN_SECONDS - int(
+                    (datetime.now(timezone.utc) - sent).total_seconds())
+                if wait > 0:
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"استنى {wait} ثانية وبعدين اطلب كود جديد",
+                        headers={"Retry-After": str(wait)},
+                    )
+            except HTTPException:
+                raise
+            except Exception:
+                pass
+        issue_email_verification_code(conn, user["id"], row["name"], row["email"])
+    return {"ok": True, "email_verified": False,
+            "email_configured": welcome_email_configured(),
+            "expires_in_minutes": EMAIL_VERIFY_TTL_MINUTES}
 
 
 @app.post("/api/upload")
@@ -4508,7 +4742,7 @@ def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] 
             (user["id"],),
         )
         rows = conn.execute(
-            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked, last_seen_at, "
+            "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked, last_seen_at, email_verified_at, "
             "(SELECT COUNT(*) FROM users ru WHERE ru.referred_by = users.id AND ru.archived_at IS NULL) AS referral_count "
             "FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
         ).fetchall()
@@ -4536,6 +4770,8 @@ def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] 
             "created_at": r["created_at"],
             "archived": bool(r["archived_at"]),
             "archived_at": r["archived_at"],
+            "email_verified": bool(r["email_verified_at"]),
+            "email_verified_at": r["email_verified_at"],
             **presence_fields(r["last_seen_at"], bool(r["archived_at"])),
             **cooperative_info_from_count(
                 int(r["referral_count"] or 0), r["role"]),

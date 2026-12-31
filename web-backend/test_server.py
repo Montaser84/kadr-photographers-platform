@@ -3126,3 +3126,74 @@ def test_permanent_delete_account_with_support_chat_alerts_and_booking():
     kept = [b for b in overview["bookings"] if b["client_name"] == "عميل الحذف النهائي"]
     assert kept and all(b["client_phone"].replace(" ", "").endswith("55551238") for b in kept)
     assert all(b["client_account_deleted"] == 2 for b in kept)
+
+
+def test_email_verification_code_flow(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        server, "queue_email_verification_email",
+        lambda name, email, code: sent.append((email, code)),
+    )
+    res = client.post("/api/auth/register", json={
+        "name": "عميل تأكيد", "email": "verify-client@example.com",
+        "password": "secret123", "role": "client", "phone": "01007776655",
+        "country": "EG",
+    })
+    assert res.status_code == 200, res.text
+    assert res.json()["user"]["email_verified"] is False
+    assert res.json()["user"]["email_verification_required"] is True
+    token = res.json()["token"]
+    assert len(sent) == 1 and sent[0][0] == "verify-client@example.com"
+    code = sent[0][1]
+    assert len(code) == 6 and code.isdigit()
+    # Message carries the code.
+    msg = server.build_email_verification_email("عميل تأكيد", "verify-client@example.com", code)
+    assert code in msg.get_body(("plain",)).get_content()
+    # Wrong code is rejected and counts an attempt; right code verifies.
+    wrong = "000000" if code != "000000" else "111111"
+    bad = client.post("/api/auth/email-verification/verify",
+                      json={"code": wrong}, headers=auth(token))
+    assert bad.status_code == 400
+    ok = client.post("/api/auth/email-verification/verify",
+                     json={"code": code}, headers=auth(token))
+    assert ok.status_code == 200 and ok.json()["email_verified"] is True
+    me = client.get("/api/auth/me", headers=auth(token)).json()["user"]
+    assert me["email_verified"] is True
+    # Resend after verification is a no-op; guest cannot verify.
+    again = client.post("/api/auth/email-verification/resend", headers=auth(token))
+    assert again.status_code == 200 and again.json()["already_verified"] is True
+    assert client.post("/api/auth/email-verification/verify",
+                       json={"code": code}).status_code == 401
+    # Admin accounts list shows the verified flag; old/demo accounts
+    # are grandfathered as verified and never locked.
+    admin = login("admin@kadr.demo", "admin123")
+    accounts = client.get("/api/admin/accounts", headers=auth(admin)).json()["accounts"]
+    row = next(a for a in accounts if a["email"] == "verify-client@example.com")
+    assert row["email_verified"] is True
+    demo_row = next(a for a in accounts if a["email"] == "client@kadr.demo")
+    assert demo_row["email_verified"] is True
+    # A fresh unverified account can re-send after the cooldown by
+    # backdating the last send, and the new code replaces the old one.
+    res2 = client.post("/api/auth/register", json={
+        "name": "عميل إعادة", "email": "verify-resend@example.com",
+        "password": "secret123", "role": "client", "phone": "01007776656",
+        "country": "EG",
+    })
+    token2 = res2.json()["token"]
+    first_code = sent[-1][1]
+    cooled = client.post("/api/auth/email-verification/resend", headers=auth(token2))
+    assert cooled.status_code == 429
+    with server.get_db() as conn:
+        conn.execute(
+            "UPDATE users SET email_verify_sent_at = '2020-01-01T00:00:00+00:00' "
+            "WHERE email = 'verify-resend@example.com'")
+    resent = client.post("/api/auth/email-verification/resend", headers=auth(token2))
+    assert resent.status_code == 200, resent.text
+    new_code = sent[-1][1]
+    if new_code != first_code:
+        stale = client.post("/api/auth/email-verification/verify",
+                            json={"code": first_code}, headers=auth(token2))
+        assert stale.status_code == 400
+    done = client.post("/api/auth/email-verification/verify",
+                       json={"code": new_code}, headers=auth(token2))
+    assert done.status_code == 200 and done.json()["email_verified"] is True

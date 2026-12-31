@@ -360,6 +360,28 @@
     </div>
   </div>
 
+  <!-- Email confirmation code modal -->
+  <div class="modal-backdrop" id="email-verify-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="email-verify-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="email-verify-title">تأكيد الإيميل</h2>
+        <button type="button" class="icon-btn" data-close-modal="email-verify-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <p id="email-verify-text" style="line-height:1.9;">بعتنا كود تأكيد من 6 أرقام على إيميلك. اكتبه هنا عشان حسابك يتأكد، الكود صالح 15 دقيقة.</p>
+      <form id="email-verify-form">
+        <div class="form-field">
+          <label for="email-verify-code">كود التأكيد</label>
+          <input id="email-verify-code" class="input ltr-num" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="text-align:center; font-size:1.4rem; letter-spacing:6px;" />
+        </div>
+        <button type="submit" class="btn btn-accent" style="width:100%;">تأكيد الإيميل</button>
+      </form>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button type="button" class="btn btn-outline" id="email-verify-resend-btn" style="flex:1;">إعادة إرسال الكود</button>
+        <button type="button" class="btn btn-outline" data-close-modal="email-verify-modal" style="flex:1;">بعدين</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Brand & Theme Settings Modal -->
   <div class="modal-backdrop" id="settings-modal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">

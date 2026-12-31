@@ -307,6 +307,11 @@
     "تحكم كامل في المصورين، شارة التوثيق، الحجوزات، التقييمات، وهوية الموقع.": "Full control over photographers, the verified badge, bookings, reviews and site branding.",
     "تغيير الاسم والألوان والعملة": "Change name, colors and currency",
     "إجمالي الحسابات": "Total accounts",
+    "إيميل مؤكد": "Email verified",
+    "إيميل غير مؤكد": "Email not verified",
+    "تأكيد الإيميل": "Verify email",
+    "كود التأكيد": "Confirmation code",
+    "إعادة إرسال الكود": "Resend code",
     "الحسابات": "Accounts",
     "محذوف": "Deleted",
     "الرقم القومي": "National ID",
@@ -1294,6 +1299,7 @@
     await loadPhotographers().catch(() => {});
     render();
     document.getElementById("boot-overlay")?.remove();
+    maybePromptEmailVerification();
     initLocationPrompt();
     const deepId = new URLSearchParams(location.search).get("photographer");
     if (deepId) { try { await openProfile(deepId); } catch {} }
@@ -2566,6 +2572,7 @@
               <strong>${esc(a.name)}</strong> ${coopBadge(a.cooperative, a.cooperative_label, a.cooperative_color)}
               <span style="display:flex;gap:6px;align-items:center;">
                 ${a.archived ? `<span class="status-pill" style="background:#c0392b;color:#fff;">محذوف</span>` : ""}
+                ${a.email_verified ? `<span class="status-pill" style="background:#1e9e57;color:#fff;">✅ إيميل مؤكد</span>` : `<span class="status-pill">✉️ إيميل غير مؤكد</span>`}
                 ${presenceHtml(a)}
                 <span class="status-pill status-pending">${esc(ACCOUNT_ROLE_LABELS[a.account_role] || a.account_role)}${a.admin_role ? " · " + esc(ADMIN_ROLE_LABELS[a.admin_role] || a.admin_role) : ""}</span>
               </span>
@@ -2976,6 +2983,16 @@
   }
 
   function openModal(id) { document.getElementById(id).hidden = false; document.body.style.overflow = "hidden"; }
+  function maybePromptEmailVerification(force = false) {
+    if (!state.user || state.user.email_verified !== false) return;
+    if (!force && sessionStorage.getItem("kadr_email_verify_prompted")) return;
+    try { sessionStorage.setItem("kadr_email_verify_prompted", "1"); } catch {}
+    const text = document.getElementById("email-verify-text");
+    if (text) text.textContent = `بعتنا كود تأكيد من 6 أرقام على إيميلك ${state.user.email || ""}. اكتبه هنا عشان حسابك يتأكد، الكود صالح 15 دقيقة. لو ما وصلكش شوف السبام أو اطلب كود جديد.`;
+    const input = document.getElementById("email-verify-code");
+    if (input) input.value = "";
+    openModal("email-verify-modal");
+  }
   function closeModal(id) { document.getElementById(id).hidden = true; document.body.style.overflow = ""; }
 
   function openBookingModal(p, pkg) {
@@ -3080,6 +3097,24 @@
       document.getElementById("register-form").hidden = false;
     });
 
+    document.getElementById("email-verify-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = document.getElementById("email-verify-code").value.trim();
+      try {
+        await api("/api/auth/email-verification/verify", { method: "POST", body: { code } });
+        if (state.user) { state.user.email_verified = true; saveSessionUser(state.user); }
+        closeModal("email-verify-modal");
+        toast("تم تأكيد إيميلك ✅");
+        render();
+      } catch (err) { toast(err.message); }
+    });
+    document.getElementById("email-verify-resend-btn")?.addEventListener("click", async () => {
+      try {
+        await api("/api/auth/email-verification/resend", { method: "POST" });
+        toast("اتبعت كود جديد على إيميلك");
+      } catch (err) { toast(err.message); }
+    });
+
     async function doLogin(email, password) {
       const res = await api("/api/auth/login", { method: "POST", body: { email, password } });
       state.token = res.token;
@@ -3096,6 +3131,7 @@
       }
       toast(`أهلاً بك يا ${state.user.name}!`);
       render();
+      maybePromptEmailVerification();
     }
 
     document.getElementById("demo-admin-btn").addEventListener("click", () => doLogin("admin@kadr.demo", "admin123").catch((e) => toast(e.message)));
@@ -3141,6 +3177,7 @@
         else { state.view = "bookings"; }
         toast("تم إنشاء حسابك بنجاح!");
         render();
+        maybePromptEmailVerification(true);
       } catch (err) { toast(err.message); }
     });
 

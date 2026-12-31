@@ -427,6 +427,105 @@ String presenceLabel(Map<String, dynamic> a) {
   return '⚪ أوف $ago · آخر نشاط ${cairo.day}/${cairo.month}/${cairo.year} $hh:$mm $ampm';
 }
 
+/// Email confirmation: 6-digit code sent to the user's email on
+/// registration. Shown after registering / logging in while the
+/// account is still unverified; "بعدين" closes it without locking
+/// the account, and it can be re-sent from the same dialog.
+Future<void> showEmailVerificationDialog(
+  BuildContext context,
+  ApiClient api,
+  Map<String, dynamic> user, {
+  void Function(Map<String, dynamic> user)? onVerified,
+}) async {
+  if (user['email_verified'] != false) return;
+  final controller = TextEditingController();
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) {
+      var busy = false;
+      return StatefulBuilder(
+        builder: (ctx, setLocal) {
+          Future<void> verify() async {
+            if (busy) return;
+            setLocal(() => busy = true);
+            try {
+              await api.request('/api/auth/email-verification/verify',
+                  method: 'POST', body: {'code': controller.text.trim()});
+              user['email_verified'] = true;
+              onVerified?.call(user);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('تم تأكيد إيميلك ✅')));
+              }
+            } catch (e) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx)
+                    .showSnackBar(SnackBar(content: Text(e.toString())));
+              }
+            } finally {
+              if (ctx.mounted) setLocal(() => busy = false);
+            }
+          }
+
+          Future<void> resend() async {
+            if (busy) return;
+            setLocal(() => busy = true);
+            try {
+              await api.request('/api/auth/email-verification/resend',
+                  method: 'POST');
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                    content: Text('اتبعت كود جديد على إيميلك')));
+              }
+            } catch (e) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx)
+                    .showSnackBar(SnackBar(content: Text(e.toString())));
+              }
+            } finally {
+              if (ctx.mounted) setLocal(() => busy = false);
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('تأكيد الإيميل'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                  'بعتنا كود تأكيد من 6 أرقام على إيميلك ${user['email'] ?? ''}. اكتبه هنا عشان حسابك يتأكد، الكود صالح 15 دقيقة. لو ما وصلكش شوف السبام أو اطلب كود جديد.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 24, letterSpacing: 6),
+                decoration: const InputDecoration(
+                    labelText: 'كود التأكيد', hintText: '123456'),
+              ),
+            ]),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('بعدين'),
+              ),
+              TextButton(
+                onPressed: busy ? null : resend,
+                child: const Text('إعادة إرسال الكود'),
+              ),
+              FilledButton(
+                onPressed: busy ? null : verify,
+                child: const Text('تأكيد الإيميل'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+  controller.dispose();
+}
+
 bool isShowcase(Map<String, dynamic> p) => p['is_showcase'] == true;
 /// Paid featured badge; the server only sends true after the owner
 /// activates the feature (it ships disabled).
@@ -934,6 +1033,14 @@ class _HomeShellState extends State<HomeShell> {
     }
     if (mounted) setState(() => _restoringSession = false);
     await _loadData();
+    final restoredUser = widget.currentUser;
+    if (mounted && restoredUser != null && restoredUser['email_verified'] == false) {
+      await showEmailVerificationDialog(context, widget.api, restoredUser,
+          onVerified: (u) async {
+        widget.onUserChanged(u);
+        await LocalConfigStore.save(user: u);
+      });
+    }
     if (savedLocCountry == null && mounted) _promptLocationOnce();
   }
 
@@ -3468,7 +3575,12 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               'password': _pass.text,
             });
       widget.api.token = res['token'] as String?;
-      await widget.onLoggedIn(Map<String, dynamic>.from(res['user'] as Map));
+      final loggedUser = Map<String, dynamic>.from(res['user'] as Map);
+      await widget.onLoggedIn(loggedUser);
+      if (mounted && loggedUser['email_verified'] == false) {
+        await showEmailVerificationDialog(context, widget.api, loggedUser,
+            onVerified: (u) => widget.onLoggedIn(u));
+      }
       if (_registerMode && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_role == 'photographer'
@@ -5170,6 +5282,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(parts.join(' · ')),
+                      Text(
+                          a['email_verified'] == true
+                              ? '✅ إيميل مؤكد'
+                              : '✉️ إيميل غير مؤكد',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: a['email_verified'] == true
+                                  ? const Color(0xFF1E9E57)
+                                  : null)),
                       Text(presenceLabel(a),
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
