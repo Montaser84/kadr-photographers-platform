@@ -27,7 +27,7 @@ jobs:
           ref: 0b5e741496f05755da9a982e82663309aa3adb0f
 
       - name: Verify app version
-        run: grep -E '^version: 1\.0\.35\+' mobile-flutter/pubspec.yaml
+        run: 'grep -E "^version: 1\.0\.35\+" mobile-flutter/pubspec.yaml'
 
       - name: Wait for Build Kadr APK success, rerunning if cancelled
         run: |
