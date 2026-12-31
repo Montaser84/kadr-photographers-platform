@@ -30,7 +30,7 @@ jobs:
         run: |
           set -u
           echo "success=false" >> "$GITHUB_OUTPUT"
-          for attempt in $(seq 1 6); do
+          for attempt in $(seq 1 3); do
             info="$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha --jq '[.status, (.conclusion // ""), .headSha] | @tsv')"
             status="$(printf '%s' "$info" | cut -f1)"
             conclusion="$(printf '%s' "$info" | cut -f2)"
@@ -65,7 +65,7 @@ jobs:
               sleep 15
             fi
           done
-          echo "Build Kadr APK keeps being cancelled by newer builds in the build-apk-main concurrency group; falling back to building the exact same commit a5e0560 with the same steps as build-apk.yml."
+          echo "Build Kadr APK keeps being cancelled by newer builds in the build-apk-main concurrency group; falling back to building the exact same commit a5e0560 with the same steps as build-apk.yml plus brand icon generation."
 
       - name: Download APK artifact from successful build
         if: steps.try_build.outputs.success == 'true'
@@ -103,14 +103,13 @@ jobs:
         if: steps.try_build.outputs.success != 'true'
         run: pip install pillow
 
-      - name: Generate launcher icons if missing (fallback, same as Build Kadr APK)
+      - name: Generate brand launcher icons (fallback)
         if: steps.try_build.outputs.success != 'true'
         working-directory: mobile-flutter
         run: |
-          if [ ! -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png ]; then
-            python3 ../tools/generate_app_icons.py || python ../tools/generate_app_icons.py || true
-          fi
-          ls -la android/app/src/main/res/ || true
+          set -euo pipefail
+          python3 ../tools/generate_brand_icons.py
+          find android/app/src/main/res -name 'ic_launcher*' | sort
 
       - name: Build release APK from a5e0560 (fallback, same as Build Kadr APK)
         if: steps.try_build.outputs.success != 'true'
