@@ -1,0 +1,126 @@
+name: Publish Kadr 1.0.28 Release (temp)
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-1.0.28-temp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: publish-1.0.28-temp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish Kadr 1.0.28 from d2e281f
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout app 1.0.28 commit d2e281f
+        uses: actions/checkout@v4
+        with:
+          ref: d2e281fa887c1f8e3d08cd24fc43ac04c46fd0d0
+
+      - name: Verify app version 1.0.28
+        working-directory: mobile-flutter
+        run: |
+          grep -E "^version:" pubspec.yaml
+          grep -E "^version: 1\.0\.28(\+|$)" pubspec.yaml
+
+      - name: Rerun Build Kadr APK for d2e281f until success
+        id: buildrun
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          success=false
+          for i in 1 2 3 4 5; do
+            conclusion=$(gh run view 52959045732 --repo "${{ github.repository }}" --json conclusion --jq .conclusion)
+            echo "Before attempt $i conclusion=$conclusion"
+            if [ "$conclusion" = "success" ]; then success=true; break; fi
+            gh run rerun 52959045732 --repo "${{ github.repository }}" || true
+            sleep 15
+            gh run watch 52959045732 --repo "${{ github.repository }}" --exit-status --interval 20 || true
+            conclusion=$(gh run view 52959045732 --repo "${{ github.repository }}" --json conclusion --jq .conclusion)
+            echo "After attempt $i conclusion=$conclusion"
+            if [ "$conclusion" = "success" ]; then success=true; break; fi
+            sleep 45
+          done
+          echo "success=$success" >> "$GITHUB_OUTPUT"
+          if [ "$success" = "true" ]; then
+            gh run download 52959045732 --repo "${{ github.repository }}" -n kadr-app-release-apk -D artifact
+            cp artifact/kadr-app-release.apk kadr-app-release.apk
+            ls -lh kadr-app-release.apk
+          else
+            echo "Build Kadr APK kept getting cancelled by newer pushes; building the same commit here with the same steps."
+          fi
+
+      - name: Set up Java 17
+        if: steps.buildrun.outputs.success != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter (stable)
+        if: steps.buildrun.outputs.success != 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        if: steps.buildrun.outputs.success != 'true'
+        working-directory: mobile-flutter
+        run: flutter pub get
+
+      - name: Analyze
+        if: steps.buildrun.outputs.success != 'true'
+        working-directory: mobile-flutter
+        run: flutter analyze --no-fatal-infos
+
+      - name: Generate brand icons (launcher + splash)
+        if: steps.buildrun.outputs.success != 'true'
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tools/generate_brand_icons.py
+
+      - name: Build release APK
+        if: steps.buildrun.outputs.success != 'true'
+        working-directory: mobile-flutter
+        run: flutter build apk --release
+
+      - name: Prepare APK asset from fallback build
+        if: steps.buildrun.outputs.success != 'true'
+        run: |
+          cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+
+      - name: Create GitHub Release v1.0.28 as Latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test -s kadr-app-release.apk
+          ls -lh kadr-app-release.apk
+          cat > notes.md <<'EOF'
+          ## ما الجديد في كادر 1.0.28
+
+          - بانر ذهبي تحت عنوان «القائمة» في قائمة الثلاث شرط بالموقع والتطبيق، يوضح إنه عنوان.
+          - نقطة ذهبية جنب كل اختيار في القائمة.
+          - العملة بقت جنب «نوع العملة» في وشها باختصارها بس (زي ج.م ور.س) لكل العملات، بدل الاسم الكامل تحتها.
+
+          ### التثبيت
+          نزّل ملف `kadr-app-release.apk` المرفق وثبّته على جهاز Android.
+
+          كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
+          EOF
+          if gh release view v1.0.28 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --clobber
+            gh release edit v1.0.28 --repo "${{ github.repository }}" --title "كادر 1.0.28" --notes-file notes.md --latest
+          else
+            gh release create v1.0.28 kadr-app-release.apk --repo "${{ github.repository }}" --target d2e281fa887c1f8e3d08cd24fc43ac04c46fd0d0 --title "كادر 1.0.28" --notes-file notes.md --latest
+          fi
+          gh release view v1.0.28 --repo "${{ github.repository }}"
