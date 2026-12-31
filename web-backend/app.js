@@ -304,6 +304,8 @@
     "تاريخ التسجيل": "Registered",
     "الموبايل": "Mobile",
     "لا توجد حسابات مطابقة": "No matching accounts",
+    "حسابات المصورين": "Photographer accounts",
+    "حسابات الزوار": "Visitor accounts",
     "المصورون المسجلون": "Registered photographers",
     "إجمالي التقييمات": "Total reviews",
     "الزوار الآن": "Visitors now",
@@ -786,6 +788,7 @@
     adminSupportData: null,
     adminSupportThread: null,
     accountQuery: "",
+    accountSection: "all",
     favorites: new Set(JSON.parse(localStorage.getItem(LS_FAVS) || "[]")),
     settings: {
       brand_name: "كادر",
@@ -2429,8 +2432,23 @@
     const ACCOUNT_ROLE_LABELS = { client: "عميل / زائر", photographer: "مصور", admin: "مدير المنصة" };
     const allAccounts = state.accountsData?.accounts || [];
     const aq = state.accountQuery.trim().toLowerCase();
-    const shownAccounts = aq ? allAccounts.filter((a) => a.name.toLowerCase().includes(aq) || (a.email || "").toLowerCase().includes(aq)) : allAccounts;
+    // Accounts drawer: الكل / حسابات المصورين / حسابات الزوار
+    // (visitors = client accounts; management accounts show under الكل).
+    const accountCounts = {
+      all: allAccounts.length,
+      photographers: allAccounts.filter((a) => a.account_role === "photographer").length,
+      visitors: allAccounts.filter((a) => a.account_role === "client").length,
+    };
+    const accountSectionRole = { photographers: "photographer", visitors: "client" }[state.accountSection];
+    const sectionAccounts = accountSectionRole ? allAccounts.filter((a) => a.account_role === accountSectionRole) : allAccounts;
+    const shownAccounts = aq ? sectionAccounts.filter((a) => a.name.toLowerCase().includes(aq) || (a.email || "").toLowerCase().includes(aq)) : sectionAccounts;
+    const accountSectionChip = (id, label) => `<button type="button" class="chip ${state.accountSection === id ? "active" : ""}" data-account-section="${id}" aria-pressed="${state.accountSection === id}">${label} (<span class="ltr-num">${accountCounts[id]}</span>)</button>`;
     const accountsPane = `
+      <div class="category-strip" style="margin-bottom:10px;" role="group" aria-label="أقسام الحسابات">
+        ${accountSectionChip("all", "الكل")}
+        ${accountSectionChip("photographers", "حسابات المصورين")}
+        ${accountSectionChip("visitors", "حسابات الزوار")}
+      </div>
       <div style="margin-bottom:12px;">
         <input type="search" id="accounts-search" class="input" placeholder="ابحث بالاسم أو الإيميل" value="${esc(state.accountQuery)}" style="width:100%;">
       </div>
@@ -2712,6 +2730,10 @@
         renderAdmin();
       } catch (err) { toast(err.message); }
     });
+    document.querySelectorAll("[data-account-section]").forEach((b) => b.addEventListener("click", () => {
+      state.accountSection = b.dataset.accountSection;
+      renderAdmin();
+    }));
     document.getElementById("accounts-search")?.addEventListener("input", (e) => {
       state.accountQuery = e.target.value;
       const pos = e.target.selectionStart;

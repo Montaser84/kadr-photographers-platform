@@ -3349,6 +3349,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _featured;
   Map<String, dynamic>? _adminFeatured;
   String _accountQuery = '';
+  String _accountSection = 'all';
   String _adminSection = 'photographers';
   String _mySection = '';
   final GlobalKey _myPackagesKey = GlobalKey();
@@ -4437,14 +4438,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 8),
             const Text('الحسابات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
+            // Accounts drawer: الكل / حسابات المصورين / حسابات الزوار
+            // (visitors = client accounts; management shows under الكل).
+            Builder(builder: (context) {
+              final all = ((_accounts?['accounts'] as List<dynamic>?) ?? [])
+                  .map((raw) => Map<String, dynamic>.from(raw as Map))
+                  .toList();
+              int countRole(String role) => all.where((a) => a['account_role'] == role).length;
+              return SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'all', label: Text('الكل (${all.length})')),
+                  ButtonSegment(value: 'photographers', label: Text('حسابات المصورين (${countRole('photographer')})')),
+                  ButtonSegment(value: 'visitors', label: Text('حسابات الزوار (${countRole('client')})')),
+                ],
+                selected: {_accountSection},
+                onSelectionChanged: (values) => setState(() => _accountSection = values.first),
+              );
+            }),
+            const SizedBox(height: 8),
             TextField(
               decoration: const InputDecoration(labelText: 'ابحث بالاسم أو الإيميل', prefixIcon: Icon(Icons.search)),
               onChanged: (v) => setState(() => _accountQuery = v.trim().toLowerCase()),
             ),
             const SizedBox(height: 8),
             ...((_accounts?['accounts'] as List<dynamic>?) ?? []).where((raw) {
-              if (_accountQuery.isEmpty) return true;
               final a = Map<String, dynamic>.from(raw as Map);
+              final sectionRole = {'photographers': 'photographer', 'visitors': 'client'}[_accountSection];
+              if (sectionRole != null && a['account_role'] != sectionRole) return false;
+              if (_accountQuery.isEmpty) return true;
               return a['name'].toString().toLowerCase().contains(_accountQuery) ||
                   (a['email']?.toString().toLowerCase().contains(_accountQuery) ?? false);
             }).map((raw) {

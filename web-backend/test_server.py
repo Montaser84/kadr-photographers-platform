@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=19"' in index
-    assert 'src="./app.js?v=19"' in index
+    assert 'href="./style.css?v=20"' in index
+    assert 'src="./app.js?v=20"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v19"' in sw
-    assert '"./style.css?v=19"' in sw
-    assert '"./app.js?v=19"' in sw
+    assert 'CACHE_NAME = "kadr-v20"' in sw
+    assert '"./style.css?v=20"' in sw
+    assert '"./app.js?v=20"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1276,6 +1276,54 @@ def test_admin_accounts_list_permissions_and_search():
     dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
                 encoding="utf-8").read()
     assert "/api/admin/accounts" in dart and "ابحث بالاسم أو الإيميل" in dart
+
+
+def test_admin_accounts_drawer_sections_photographers_visitors_all():
+    owner_h = auth(login("montosasa84@gmail.com", "secret123"))
+    # Fresh accounts in each drawer section.
+    _register("drawer-visitor@kadr.test", "زائر الدرج")
+    res = client.post("/api/auth/register", json={
+        "name": "مصور الدرج", "email": "drawer-photographer@kadr.test",
+        "password": "secret123", "role": "photographer", "phone": "01055551236",
+        "national_id": "29001011234099", "specialty": "weddings",
+        "country": "EG", "city": "القاهرة", "area": "مدينة نصر",
+    })
+    assert res.status_code == 200, res.text
+
+    all_data = client.get("/api/admin/accounts", headers=owner_h).json()
+    assert all_data["section"] == "all"
+    counts = all_data["counts"]
+    assert counts["all"] == len(all_data["accounts"]) >= counts["photographers"] + counts["visitors"]
+    assert counts["photographers"] >= 1 and counts["visitors"] >= 1
+
+    photographers = client.get("/api/admin/accounts", params={"section": "photographers"}, headers=owner_h).json()
+    assert photographers["section"] == "photographers"
+    assert photographers["total"] == counts["photographers"]
+    assert all(a["account_role"] == "photographer" for a in photographers["accounts"])
+    assert any(a["email"] == "drawer-photographer@kadr.test" for a in photographers["accounts"])
+    assert not any(a["email"] == "drawer-visitor@kadr.test" for a in photographers["accounts"])
+
+    visitors = client.get("/api/admin/accounts", params={"section": "visitors"}, headers=owner_h).json()
+    assert visitors["section"] == "visitors"
+    assert visitors["total"] == counts["visitors"]
+    assert all(a["account_role"] == "client" for a in visitors["accounts"])
+    assert any(a["email"] == "drawer-visitor@kadr.test" for a in visitors["accounts"])
+
+    # Search still works inside the chosen section.
+    found = client.get("/api/admin/accounts", params={"section": "visitors", "q": "زائر الدرج"}, headers=owner_h).json()
+    assert found["total"] == 1 and found["accounts"][0]["email"] == "drawer-visitor@kadr.test"
+    assert client.get("/api/admin/accounts", params={"section": "photographers", "q": "زائر الدرج"}, headers=owner_h).json()["total"] == 0
+    # Unknown section is rejected, guests/regular users still get nothing.
+    assert client.get("/api/admin/accounts", params={"section": "nope"}, headers=owner_h).status_code == 400
+    assert client.get("/api/admin/accounts", params={"section": "visitors"}).status_code == 401
+
+    # UI: drawer chips with counts in web, segmented sections in app.
+    app_js = client.get("/app.js").text
+    assert 'data-account-section' in app_js and "حسابات المصورين" in app_js and "حسابات الزوار" in app_js
+    assert "accountSection" in app_js and "accountCounts" in app_js
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    assert "_accountSection" in dart and "حسابات المصورين" in dart and "حسابات الزوار" in dart
 
 
 def test_account_soft_delete_badge_restore_and_permanent_delete():

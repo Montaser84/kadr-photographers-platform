@@ -3644,7 +3644,7 @@ def admin_visitors(user: dict[str, Any] = Depends(require_permission("overview")
 
 
 @app.get("/api/admin/accounts")
-def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_permission("accounts"))):
+def admin_list_accounts(q: str = "", section: str = "all", user: dict[str, Any] = Depends(require_permission("accounts"))):
     """All registered accounts for the admin dashboard.
 
     Owner/admin see contact details (email + mobile); moderator/editor
@@ -3653,6 +3653,12 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
     """
     full = user.get("admin_role") in ("owner", "admin")
     query = (q or "").strip().lower()
+    # Accounts drawer sections: all / photographers / visitors
+    # (visitors = client accounts; management accounts show under all).
+    section = (section or "all").strip().lower()
+    if section not in ("all", "photographers", "visitors"):
+        raise HTTPException(status_code=400, detail="قسم حسابات غير معروف")
+    section_role = {"photographers": "photographer", "visitors": "client"}.get(section)
     with get_db() as conn:
         # Opening the accounts list clears this admin's red badge:
         # everything registered up to now counts as seen.
@@ -3664,8 +3670,15 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
         rows = conn.execute(
             "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
         ).fetchall()
+    counts = {
+        "all": len(rows),
+        "photographers": sum(1 for r in rows if r["role"] == "photographer"),
+        "visitors": sum(1 for r in rows if r["role"] == "client"),
+    }
     accounts = []
     for r in rows:
+        if section_role and r["role"] != section_role:
+            continue
         if query:
             haystacks = [r["name"].lower()] + ([r["email"].lower()] if full else [])
             if not any(query in h for h in haystacks):
@@ -3682,7 +3695,8 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
             "archived": bool(r["archived_at"]),
             "archived_at": r["archived_at"],
         })
-    return {"accounts": accounts, "total": len(accounts), "contact_details": full}
+    return {"accounts": accounts, "total": len(accounts), "contact_details": full,
+            "section": section, "counts": counts}
 
 
 def _archive_account(conn, target_id: int, actor: dict[str, Any]):
