@@ -542,13 +542,27 @@ def ensure_env_admin(conn: sqlite3.Connection) -> Optional[str]:
         raise RuntimeError("KADR_ADMIN_PASSWORD must be at least 10 characters")
     name = os.environ.get("KADR_ADMIN_NAME", "").strip()
     phone = os.environ.get("KADR_ADMIN_PHONE", "").strip()
-    row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+    row = conn.execute(
+        "SELECT id, password_hash FROM users WHERE email = ?", (email,)
+    ).fetchone()
     if row:
-        conn.execute(
-            "UPDATE users SET role = 'admin', admin_role = ?, password_hash = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
-            ("owner" if email == OWNER_EMAIL else "admin", hash_password(password), name, name, phone, phone, row["id"]),
-        )
-        conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+        # init_db() runs on every server start / deploy Reload. Only a
+        # genuinely changed env password rotates the hash and revokes
+        # sessions; re-running with the same password must keep the
+        # admin signed in, otherwise every deploy logs the owner out
+        # and the next page refresh looks like a random logout.
+        password_changed = not verify_password(password, row["password_hash"])
+        if password_changed:
+            conn.execute(
+                "UPDATE users SET role = 'admin', admin_role = ?, password_hash = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
+                ("owner" if email == OWNER_EMAIL else "admin", hash_password(password), name, name, phone, phone, row["id"]),
+            )
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+        else:
+            conn.execute(
+                "UPDATE users SET role = 'admin', admin_role = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
+                ("owner" if email == OWNER_EMAIL else "admin", name, name, phone, phone, row["id"]),
+            )
     else:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         conn.execute(
