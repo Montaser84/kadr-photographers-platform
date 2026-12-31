@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 300
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       TAG: v1.0.41
       TARGET_SHA: 0873b309024cc2566277ede1c2cd5bf3a838c579
       BUILD_BRANCH: temp-build-kadr-1.0.41-0873b30
