@@ -1,0 +1,128 @@
+name: Publish Kadr 1.0.35 (temporary)
+
+'on':
+  push:
+    paths:
+      - '.github/workflows/publish-1.0.35-temp.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+  TARGET_SHA: 0b5e741496f05755da9a982e82663309aa3adb0f
+  BUILD_RUN_ID: '52961819738'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Checkout target commit
+        uses: actions/checkout@v4
+        with:
+          ref: 0b5e741496f05755da9a982e82663309aa3adb0f
+
+      - name: Verify app version
+        run: grep -E '^version: 1\.0\.35\+' mobile-flutter/pubspec.yaml
+
+      - name: Wait for Build Kadr APK success, rerunning if cancelled
+        run: |
+          set -euo pipefail
+          success=0
+          for attempt in $(seq 1 40); do
+            echo "Attempt $attempt: checking build run $BUILD_RUN_ID"
+            for i in $(seq 1 120); do
+              json=$(gh api "repos/$REPO/actions/runs/$BUILD_RUN_ID")
+              status=$(echo "$json" | jq -r '.status')
+              conclusion=$(echo "$json" | jq -r '.conclusion // ""')
+              head_sha=$(echo "$json" | jq -r '.head_sha')
+              echo "status=$status conclusion=$conclusion head_sha=$head_sha"
+              test "$head_sha" = "$TARGET_SHA"
+              if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
+                success=1
+                break
+              fi
+              if [ "$status" = "completed" ] && [ "$conclusion" = "cancelled" ]; then
+                break
+              fi
+              if [ "$status" = "completed" ]; then
+                echo "Build finished with conclusion: $conclusion"
+                exit 1
+              fi
+              sleep 30
+            done
+            if [ "$success" = "1" ]; then
+              break
+            fi
+            conclusion=$(gh api "repos/$REPO/actions/runs/$BUILD_RUN_ID" --jq '.conclusion // ""')
+            if [ "$conclusion" = "cancelled" ]; then
+              echo "Build was cancelled; rerunning the same run on the same commit."
+              gh api -X POST "repos/$REPO/actions/runs/$BUILD_RUN_ID/rerun" || true
+              sleep 20
+            else
+              echo "Still waiting for build to finish..."
+            fi
+          done
+          test "$success" = "1"
+          echo "Build Kadr APK succeeded for $TARGET_SHA"
+
+      - name: Download APK artifact
+        run: |
+          set -euo pipefail
+          rm -rf artifact
+          gh run download "$BUILD_RUN_ID" --repo "$REPO" --name kadr-app-release-apk --dir artifact
+          find artifact -type f -ls
+          APK=$(find artifact -name 'kadr-app-release.apk' -type f | head -n 1)
+          test -n "$APK"
+          test -s "$APK"
+          cp "$APK" ./kadr-app-release.apk
+          ls -lh ./kadr-app-release.apk
+          sha256sum ./kadr-app-release.apk
+
+      - name: Verify tag target if tag already exists
+        run: |
+          set -euo pipefail
+          if gh api "repos/$REPO/git/ref/tags/v1.0.35" > tag.json 2>/dev/null; then
+            obj_sha=$(jq -r '.object.sha' tag.json)
+            obj_type=$(jq -r '.object.type' tag.json)
+            echo "Existing tag v1.0.35 -> $obj_type $obj_sha"
+            if [ "$obj_type" = "tag" ]; then
+              obj_sha=$(gh api "repos/$REPO/git/tags/$obj_sha" --jq '.object.sha')
+              echo "Annotated tag points to commit $obj_sha"
+            fi
+            test "$obj_sha" = "$TARGET_SHA"
+          else
+            echo "Tag v1.0.35 does not exist yet; it will be created on $TARGET_SHA"
+          fi
+
+      - name: Create or update GitHub Release v1.0.35 as Latest
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'EOF'
+          # كادر 1.0.35
+
+          ميزة «المصور المميز» المدفوعة أصبحت جاهزة في هذا الإصدار، لكنها مقفولة افتراضيًا ولا تظهر للمستخدمين حتى يتم تفعيلها.
+
+          - تجهيز نظام المصور المميز المدفوع مع بقائه مقفولًا افتراضيًا.
+          - لن يظهر المصور المميز للمستخدمين قبل تفعيل الميزة.
+          - عند التفعيل لاحقًا، تتم مراجعة الدفع واعتماد الإدارة قبل إظهار المصور كمميز.
+
+          ملف التطبيق المرفق: `kadr-app-release.apk`
+          EOF
+          if gh release view v1.0.35 --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release v1.0.35 already exists; updating it without touching older releases."
+            gh release edit v1.0.35 --repo "$REPO" --title "Kadr 1.0.35" --notes-file release-notes.md --latest
+            gh release upload v1.0.35 ./kadr-app-release.apk --repo "$REPO" --clobber
+          else
+            gh release create v1.0.35 ./kadr-app-release.apk --repo "$REPO" --target "$TARGET_SHA" --title "Kadr 1.0.35" --notes-file release-notes.md --latest
+          fi
+          release_id=$(gh api "repos/$REPO/releases/tags/v1.0.35" --jq '.id')
+          gh api -X PATCH "repos/$REPO/releases/$release_id" -f make_latest=true >/dev/null
+          latest_tag=$(gh api "repos/$REPO/releases/latest" --jq '.tag_name')
+          echo "Latest release is now: $latest_tag"
+          test "$latest_tag" = "v1.0.35"
+          gh release view v1.0.35 --repo "$REPO" --json tagName,name,url,isDraft,isPrerelease,assets
