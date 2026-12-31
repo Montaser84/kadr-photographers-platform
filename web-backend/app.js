@@ -1243,6 +1243,8 @@
     document.getElementById("drawer-logout-btn").hidden = !state.user;
     const inviteBtn = document.getElementById("drawer-invite-btn");
     if (inviteBtn) inviteBtn.hidden = !state.user;
+    const inviteStar = document.getElementById("drawer-invite-star");
+    if (inviteStar) inviteStar.style.color = BADGE_COLORS[state.user?.cooperative_color] || BADGE_COLORS.yellow;
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
     document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";

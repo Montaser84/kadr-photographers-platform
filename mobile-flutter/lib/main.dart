@@ -747,6 +747,34 @@ class _KadrAppState extends State<KadrApp> {
   }
 }
 
+/// Light banner behind every side-menu item: softer than the menu title
+/// banner, with a light-red variant for logout.
+class _DrawerBanner extends StatelessWidget {
+  final Widget child;
+  final bool logout;
+  const _DrawerBanner({required this.child, this.logout = false});
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 3, 16, 3),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: logout
+              ? const [Color(0x1AE0655A), Color(0x0DB83A2D)]
+              : const [Color(0x1AD9A056), Color(0x0DB87C32)],
+        ),
+        border: Border.all(
+            color: logout ? const Color(0x38E0655A) : const Color(0x2ED9A056)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
+    );
+  }
+}
+
 class HomeShell extends StatefulWidget {
   final ApiClient api;
   final String brandName;
@@ -1566,7 +1594,7 @@ class _HomeShellState extends State<HomeShell> {
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              ListTile(
+              _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.home_outlined)]),
                 title: const Text('الصفحة الرئيسية'),
@@ -1590,8 +1618,8 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   );
                 },
-              ),
-              Padding(
+              )),
+              _DrawerBanner(child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: [
@@ -1621,8 +1649,8 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ],
                 ),
-              ),
-              ListTile(
+              )),
+              _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.download_outlined)]),
                 title: const Row(
@@ -1637,8 +1665,8 @@ class _HomeShellState extends State<HomeShell> {
                   Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
                   mode: LaunchMode.externalApplication,
                 ),
-              ),
-              ListTile(
+              )),
+              _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.gavel_outlined)]),
                 title: const Text('شروط الاستخدام وحقوق الملكية'),
@@ -1663,8 +1691,8 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   );
                 },
-              ),
-              ListTile(
+              )),
+              _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.chat_bubble_outline)]),
                 title: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1692,12 +1720,13 @@ class _HomeShellState extends State<HomeShell> {
                       MaterialPageRoute(builder: (_) => ChatListScreen(api: widget.api)));
                   _refreshChatAlertsBadges();
                 },
-              ),
+              )),
               if (widget.currentUser != null)
-                ListTile(
+                _DrawerBanner(child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), Icon(Icons.verified, color: kBadgeColors[cooperativeColor(widget.currentUser!)] ?? const Color(0xFFF5C518))]),
+                  leading: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)),
                   title: const Text('كود الدعوة ومستوى العلامة'),
+                  trailing: Icon(Icons.star, size: 22, color: kBadgeColors[cooperativeColor(widget.currentUser!)] ?? const Color(0xFFF5C518)),
                   subtitle: Text(widget.currentUser!['cooperative'] == true
                       ? '${widget.currentUser!['cooperative_emoji'] ?? '🟡'} معاك العلامة ال${widget.currentUser!['cooperative_color_label'] ?? 'صفرا'}: ${widget.currentUser!['cooperative_label'] ?? 'متعاون'} · دعواتك ${widget.currentUser!['referral_count'] ?? 0} · كودك ${widget.currentUser!['referral_code'] ?? ''}${widget.currentUser!['referral_next_goal'] != null ? ' · فاضل ${widget.currentUser!['referral_remaining'] ?? 0} للعلامة ال${widget.currentUser!['referral_next_color_label'] ?? ''}' : ' · إنت في أعلى مستوى'}'
                       : 'كودك ${widget.currentUser!['referral_code'] ?? ''} · سجل ${widget.currentUser!['referral_count'] ?? 0} من ${widget.currentUser!['referral_goal'] ?? 5} — ابعته لخمسة صحابك وخد العلامة الصفرا، وكل ما دعواتك تزيد اللون يكبر: أخضر ثم أزرق ثم بنفسجي ثم دهبي'),
@@ -1706,8 +1735,8 @@ class _HomeShellState extends State<HomeShell> {
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                         content: Text('رابط الدعوة: https://kadrplatform.pythonanywhere.com/?ref=${widget.currentUser!['referral_code'] ?? ''}')));
                   },
-                ),
-              ListTile(
+                )),
+              _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.notifications_outlined)]),
                 title: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1736,8 +1765,8 @@ class _HomeShellState extends State<HomeShell> {
                   if (mounted) setState(() => _alertsUnseen = 0);
                   _refreshChatAlertsBadges();
                 },
-              ),
-              ListTile(
+              )),
+              _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.support_agent_outlined)]),
                 title: Row(
@@ -1772,8 +1801,8 @@ class _HomeShellState extends State<HomeShell> {
                   if (mounted) setState(() => _supportUnread = 0);
                   _refreshSupportUnread();
                 },
-              ),
-              ListTile(
+              )),
+              _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.settings_outlined)]),
                 title: const Text('الإعدادات'),
@@ -1781,14 +1810,14 @@ class _HomeShellState extends State<HomeShell> {
                   Navigator.pop(context);
                   setState(() => _tab = 2);
                 },
-              ),
+              )),
               const Spacer(),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text('© 2026 كادر — كل الحقوق محفوظة', style: TextStyle(fontSize: 12)),
               ),
               if (widget.currentUser != null)
-                ListTile(
+                _DrawerBanner(logout: true, child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                   leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.logout, color: Colors.redAccent)]),
                   title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.redAccent)),
@@ -1801,7 +1830,7 @@ class _HomeShellState extends State<HomeShell> {
                     await LocalConfigStore.save(token: '', clearUser: true);
                     widget.onUserChanged(null);
                   },
-                ),
+                )),
             ],
           ),
         ),
