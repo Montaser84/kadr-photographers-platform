@@ -74,74 +74,17 @@ jobs:
           path: kadr-app-release.apk
           if-no-files-found: error
 
-      - name: Push tag v1.0.34 on 0216f03, create Release, set Latest
+      - name: Upload APK to draft release v1.0.34
         run: |
-          set -uo pipefail
-          cat > notes.md <<'EOF'
-          ## تطبيق كادر 1.0.34
-
-          - ترتيب الشريط السفلي بشكل أنظف: الأزرار الظاهرة تتوزّع بالتساوي على عرض الشريط من غير فراغات زائدة.
-          - زر «لوحة المصوّر» بقى اسمه «أعمالي» للمصوّر والزائر والعميل، وتبويب «حسابي ولوحتي» في التطبيق بقى «أعمالي» لغير فريق الإدارة، بينما فضلت «لوحة الإدارة» لفريق الإدارة بس.
-
-          ### التثبيت
-          حمّل ملف `kadr-app-release.apk` من أصول الإصدار وثبّته على أندرويد.
-          EOF
-          cat notes.md
-          published=false
-          for attempt in 1 2 3; do
-            echo "Release attempt $attempt"
-            if gh release view v1.0.34 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "Release v1.0.34 already exists; verifying target, refreshing asset and Latest."
-              existing_target="$(gh release view v1.0.34 --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq '.targetCommitish')"
-              echo "Existing targetCommitish: $existing_target"
-              if [ "$existing_target" != "$TARGET_SHA" ]; then
-                echo "::error::Existing v1.0.34 targets $existing_target, not $TARGET_SHA"
-                exit 1
-              fi
-              if gh release upload v1.0.34 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber && gh release edit v1.0.34 --repo "$GITHUB_REPOSITORY" --title "Kadr 1.0.34" --notes-file notes.md --latest --draft=false --prerelease=false; then
-                published=true
-                break
-              fi
-            else
-              if git ls-remote --exit-code --tags origin v1.0.34 >/dev/null 2>&1; then
-                echo "Tag v1.0.34 already exists on origin."
-              else
-                git tag v1.0.34 "$TARGET_SHA" || true
-                git push origin v1.0.34 || echo "Tag push failed; release create will try to create it."
-              fi
-              if gh release create v1.0.34 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --verify-tag --title "Kadr 1.0.34" --notes-file notes.md --latest; then
-                published=true
-                break
-              fi
-              echo "Release create with existing tag failed; trying create with target."
-              if gh release create v1.0.34 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "Kadr 1.0.34" --notes-file notes.md --latest; then
-                published=true
-                break
-              fi
-            fi
-            echo "Attempt $attempt failed; waiting 20s before retry..."
-            sleep 20
-          done
-          if [ "$published" != "true" ]; then
-            echo "::error::Could not create or update release v1.0.34"
-            exit 1
-          fi
+          set -euo pipefail
           gh release view v1.0.34 --repo "$GITHUB_REPOSITORY" --json tagName,name,targetCommitish,isDraft,isPrerelease,url,assets
           target="$(gh release view v1.0.34 --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq '.targetCommitish')"
+          echo "Draft targetCommitish: $target"
           test "$target" = "$TARGET_SHA"
+          gh release upload v1.0.34 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view v1.0.34 --repo "$GITHUB_REPOSITORY" --json tagName,name,targetCommitish,isDraft,url,assets
           asset_size="$(gh release view v1.0.34 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "kadr-app-release.apk") | .size' | head -n 1)"
-          echo "Release asset kadr-app-release.apk size bytes: $asset_size"
+          echo "Draft asset kadr-app-release.apk size bytes: $asset_size"
           test -n "$asset_size"
           test "$asset_size" -gt 1000000
-          for i in 1 2 3 4 5; do
-            latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')"
-            echo "Latest release tag: $latest"
-            if [ "$latest" = "v1.0.34" ]; then
-              break
-            fi
-            gh release edit v1.0.34 --repo "$GITHUB_REPOSITORY" --latest || true
-            sleep 10
-          done
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')"
-          echo "Final latest release tag: $latest"
-          test "$latest" = "v1.0.34"
+          echo "APK uploaded to draft release v1.0.34; ready to publish from the GitHub UI so the tag is created by the repository owner."
