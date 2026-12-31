@@ -19,7 +19,7 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 300
     steps:
       - name: Build on target commit and publish Kadr 1.0.45
         run: |
@@ -31,7 +31,7 @@ jobs:
             *) echo "Resolved SHA does not match target"; exit 1 ;;
           esac
           test "${#FULL_SHA}" -eq 40
-          branches=("${TEMP_BRANCH}" "${TEMP_BRANCH}-b" "${TEMP_BRANCH}-c" "${TEMP_BRANCH}-d" "${TEMP_BRANCH}-e" "${TEMP_BRANCH}-f")
+          branches=("${TEMP_BRANCH}" "${TEMP_BRANCH}-b" "${TEMP_BRANCH}-c" "${TEMP_BRANCH}-d" "${TEMP_BRANCH}-e" "${TEMP_BRANCH}-f" "${TEMP_BRANCH}-g" "${TEMP_BRANCH}-h" "${TEMP_BRANCH}-i" "${TEMP_BRANCH}-j" "${TEMP_BRANCH}-k" "${TEMP_BRANCH}-l")
           for branch in "${branches[@]}"; do
             if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${branch}" >/dev/null 2>&1; then
               branch_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${branch}" --jq .object.sha)"
@@ -48,7 +48,7 @@ jobs:
             found="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${branch}" --limit 20 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .status == \"completed\" and .conclusion == \"success\")][0].databaseId // empty")"
             if [ -n "${found}" ]; then run_id="${found}"; conclusion="success"; echo "Reusing successful build ${run_id} on ${branch}"; break; fi
           done
-          for round in 1 2 3; do
+          for round in 1 2 3 4 5 6 7 8; do
             if [ "${conclusion}" = "success" ]; then break; fi
             before="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             sleep 2
