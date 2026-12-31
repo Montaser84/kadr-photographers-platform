@@ -41,6 +41,10 @@ jobs:
       - name: Analyze
         working-directory: mobile-flutter
         run: flutter analyze --no-fatal-infos
+      - name: Generate brand icons (launcher + splash)
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tools/make_brand_icons.py
       - name: Build release APK
         working-directory: mobile-flutter
         run: flutter build apk --release
