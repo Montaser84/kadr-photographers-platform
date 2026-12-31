@@ -24,10 +24,10 @@ jobs:
       - name: Wait build, wait earlier publishes, create release
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           earlier_active() {
             for st in in_progress queued waiting; do
-              gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | [.id,.name,.head_branch,.display_title] | @tsv' || true
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | [.id,.name,.head_branch,.display_title] | @tsv' || printf '999999\tPublish Kadr 1.0.42 temp\tmain\tunknown\n'
             done | awk -F '\t' -v self="$GITHUB_RUN_ID" '
               $1==self {next}
               $2 ~ /[Pp]ublish|[Rr]elease/ && $2 ~ /v?1\.0\.([0-9]|[123][0-9]|4[0-2])([^0-9]|$)/ {c++; next}
@@ -35,98 +35,110 @@ jobs:
               END {print c+0}'
           }
           later_releases() {
-            gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | awk -F. '$1=="v1" && $2==0 && ($3+0)>43 {c++} END {print c+0}'
+            gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' 2>/dev/null | awk -F. '$1=="v1" && $2==0 && ($3+0)>43 {c++} END {print c+0}'
+          }
+          run_info() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq '.status+" "+(.conclusion//"none")+" "+.head_sha' 2>/dev/null || echo "unknown none $TARGET_SHA"
           }
           USE_RUN=""
-          info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" --jq '.status+" "+(.conclusion//"none")+" "+.head_sha')
+          info=$(run_info "$BUILD_RUN_ID")
           echo "original build $BUILD_RUN_ID: $info"
           set -- $info
-          test "$3" = "$TARGET_SHA"
-          if [ "$1" = "completed" ] && [ "$2" = "success" ]; then USE_RUN="$BUILD_RUN_ID"; fi
+          if [ "$3" = "$TARGET_SHA" ] && [ "$1" = "completed" ] && [ "$2" = "success" ]; then USE_RUN="$BUILD_RUN_ID"; fi
           if [ -z "$USE_RUN" ]; then
             BRANCHES="temp-build-kadr-1.0.43 temp-build-kadr-1.0.43-b temp-build-kadr-1.0.43-c temp-build-kadr-1.0.43-d temp-build-kadr-1.0.43-e temp-build-kadr-1.0.43-f"
             for BRANCH in $BRANCHES; do
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
-              gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$TARGET_SHA" || true
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" >/dev/null 2>&1 || true
+              gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$TARGET_SHA" >/dev/null 2>&1 || true
             done
             for round in $(seq 1 40); do
               ids=""
               for BRANCH in $BRANCHES; do
-                prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.head_sha==\"$TARGET_SHA\") | .id] | max // 0")
-                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/dispatches" -f ref="$BRANCH" || true
+                prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.head_sha==\"$TARGET_SHA\") | .id] | max // 0" 2>/dev/null || echo 0)
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/dispatches" -f ref="$BRANCH" >/dev/null 2>&1 || true
                 run_id=""
-                for i in $(seq 1 30); do
+                for i in $(seq 1 18); do
                   sleep 10
-                  run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.head_sha==\"$TARGET_SHA\")] | sort_by(.id) | last | .id // empty")
+                  run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.head_sha==\"$TARGET_SHA\")] | sort_by(.id) | last | .id // empty" 2>/dev/null || echo "")
                   if [ -n "$run_id" ] && [ "$run_id" -gt "$prev" ]; then break; fi
                   run_id=""
                 done
                 if [ -n "$run_id" ]; then ids="$ids $run_id"; echo "round $round branch $BRANCH run $run_id"; fi
               done
-              for i in $(seq 1 180); do
+              for i in $(seq 1 60); do
                 active=0
                 for run_id in $ids; do
-                  info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.status+" "+(.conclusion//"none")+" "+.head_sha')
+                  info=$(run_info "$run_id")
                   set -- $info
-                  test "$3" = "$TARGET_SHA"
                   echo "round $round run $run_id check $i: $info"
-                  if [ "$1" = "completed" ] && [ "$2" = "success" ]; then USE_RUN="$run_id"; break; fi
+                  if [ "$3" = "$TARGET_SHA" ] && [ "$1" = "completed" ] && [ "$2" = "success" ]; then USE_RUN="$run_id"; break; fi
                   if [ "$1" != "completed" ]; then active=1; fi
                 done
                 if [ -n "$USE_RUN" ]; then break; fi
                 if [ "$active" = "0" ]; then break; fi
-                sleep 20
+                sleep 60
               done
               if [ -n "$USE_RUN" ]; then break; fi
-              sleep $((RANDOM % 45 + 10))
+              sleep $((RANDOM % 45 + 15))
             done
           fi
-          test -n "$USE_RUN"
+          test -n "$USE_RUN" || exit 1
           echo "Using successful build run $USE_RUN for $TARGET_SHA"
-          rm -rf artifact
-          gh run download "$USE_RUN" --name kadr-app-release-apk --dir artifact
-          APK=$(find artifact -name kadr-app-release.apk -print -quit)
-          test -n "$APK"
+          APK=""
+          for i in $(seq 1 20); do
+            rm -rf artifact
+            if gh run download "$USE_RUN" --name kadr-app-release-apk --dir artifact; then
+              APK=$(find artifact -name kadr-app-release.apk -print -quit)
+              if [ -n "$APK" ]; then break; fi
+            fi
+            echo "artifact download retry $i"
+            sleep 60
+          done
+          test -n "$APK" || exit 1
           ls -l "$APK"
           sha256sum "$APK"
-          test "$(stat -c%s "$APK")" -gt 10000000
+          test "$(stat -c%s "$APK")" -gt 10000000 || exit 1
           for BRANCH in temp-build-kadr-1.0.43 temp-build-kadr-1.0.43-b temp-build-kadr-1.0.43-c temp-build-kadr-1.0.43-d temp-build-kadr-1.0.43-e temp-build-kadr-1.0.43-f; do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" >/dev/null 2>&1 || true
           done
           stable=0
           done_wait=0
-          for i in $(seq 1 600); do
+          for i in $(seq 1 300); do
             n=$(earlier_active)
             if gh release view v1.0.42 >/dev/null 2>&1; then prev=1; else prev=0; fi
             echo "earlier publish/build active: $n prev42_release=$prev stable=$stable (check $i)"
             if [ "$n" = "0" ]; then stable=$((stable+1)); else stable=0; fi
-            if [ "$n" = "0" ] && { [ "$prev" = "1" ] || [ "$stable" -ge 9 ]; }; then done_wait=1; break; fi
-            sleep 20
+            if [ "$n" = "0" ] && { [ "$prev" = "1" ] || [ "$stable" -ge 3 ]; }; then done_wait=1; break; fi
+            sleep 60
           done
-          test "$done_wait" = "1"
+          test "$done_wait" = "1" || exit 1
           printf '%s\n' '# كادر 1.0.43' '' '- مربع «الزوار الآن» في لوحة الإدارة بالموقع والتطبيق بقى مباشر: الرقم وإحصائيات اليوم والأسبوع والشهر والسنة بتتحدث تلقائيًا كل 10 ثوانٍ من غير تحديث الصفحة.' '' '- حمّل ملف `kadr-app-release.apk` المرفق وثبّته على موبايلك.' > notes.md
           cat notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "release $TAG already exists; updating asset and notes"
-            gh release upload "$TAG" "$APK" --clobber
-            gh release edit "$TAG" --title "Kadr 1.0.43" --notes-file notes.md --latest --draft=false --prerelease=false
-          else
-            gh release create "$TAG" "$APK" --target "$TARGET_SHA" --title "Kadr 1.0.43" --notes-file notes.md --latest
-          fi
-          for i in $(seq 1 240); do
-            later=$(later_releases || echo 0)
+          created=0
+          for i in $(seq 1 30); do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$APK" --clobber && gh release edit "$TAG" --title "Kadr 1.0.43" --notes-file notes.md --latest --draft=false --prerelease=false && created=1 && break
+            else
+              gh release create "$TAG" "$APK" --target "$TARGET_SHA" --title "Kadr 1.0.43" --notes-file notes.md --latest && created=1 && break
+            fi
+            echo "release create retry $i"
+            sleep 60
+          done
+          test "$created" = "1" || exit 1
+          for i in $(seq 1 80); do
+            later=$(later_releases)
             if [ "$later" != "0" ]; then echo "later release exists; stopping latest guard"; break; fi
-            gh release edit "$TAG" --latest >/dev/null || true
-            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || echo none)
+            gh release edit "$TAG" --latest >/dev/null 2>&1 || true
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || echo none)
             n=$(earlier_active)
             echo "latest guard $i: latest=$latest earlier_active=$n"
-            if [ "$latest" = "$TAG" ] && [ "$n" = "0" ] && [ "$i" -ge 40 ]; then break; fi
-            sleep 15
+            if [ "$latest" = "$TAG" ] && [ "$n" = "0" ] && [ "$i" -ge 14 ]; then break; fi
+            sleep 45
           done
-          later=$(later_releases || echo 0)
+          later=$(later_releases)
           if [ "$later" = "0" ]; then
-            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || echo none)
             echo "final latest: $latest"
-            test "$latest" = "$TAG"
+            test "$latest" = "$TAG" || exit 1
           fi
           gh release view "$TAG" --json tagName,name,isLatest,isDraft,isPrerelease,url,assets,targetCommitish
