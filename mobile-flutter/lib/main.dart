@@ -4457,9 +4457,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisCount: 2,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 1,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                childAspectRatio: 1.8,
                 children: [
                   myStatCard(
                       'reviews',
@@ -4486,9 +4486,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisCount: 2,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: 1.8,
               children: [
                 mySectionSquare('profile', 'البيانات الأساسية', Icons.badge_outlined, _myProfileKey),
                 mySectionSquare('packages', 'الباقات والأسعار', Icons.sell_outlined, _myPackagesKey),
@@ -4864,9 +4864,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisCount: 2,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: 1.8,
               children: [
                 if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات', badge: (stats['new_accounts'] as num?)?.toInt() ?? 0),
                 statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),

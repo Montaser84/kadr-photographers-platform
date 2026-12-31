@@ -255,9 +255,9 @@ a { color: inherit; text-decoration: none; }
 .fact-cell span { font-size: 0.76rem; color: var(--text-muted); }
 
 /* Tabs */
-.tabs-bar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-width: 100%; margin: 24px 0 18px; }
+.tabs-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 100%; margin: 24px 0 18px; }
 @media (min-width: 720px) { .tabs-bar { grid-template-columns: repeat(4, 1fr); } }
-.tab-btn { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text-muted); font-weight: 800; font-size: 0.94rem; cursor: pointer; text-align: center; }
+.tab-btn { height: 88px; min-height: 88px; display: flex; align-items: center; justify-content: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text-muted); font-weight: 800; font-size: 0.94rem; cursor: pointer; text-align: center; }
 .tab-btn:hover { border-color: var(--accent); }
 .tab-btn.active { color: var(--text); border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 
@@ -301,9 +301,9 @@ a { color: inherit; text-decoration: none; }
 /* Dashboard */
 .panel-card { padding: 20px; margin-bottom: 18px; }
 .panel-title { margin: 0 0 12px; font-size: 1.1rem; font-weight: 800; }
-.dash-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.dash-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
 @media (min-width: 720px) { .dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.dash-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
+.dash-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 14px; height: 88px; min-height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
 .dash-stat { position: relative; }
 .dash-stat-badge { position: absolute; top: 8px; inset-inline-end: 8px; }
 button.dash-stat { font: inherit; color: inherit; text-align: start; cursor: pointer; width: 100%; }
@@ -410,7 +410,7 @@ button.dash-stat:hover { border-color: var(--accent); }
   .modal { padding: 16px 14px; max-height: calc(100dvh - 20px); border-radius: var(--radius-md); }
   .account-type-grid { gap: 8px; }
   .account-type-card { padding: 11px 10px; }
-  .tabs-bar { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
+  .tabs-bar { flex-wrap: wrap; overflow-x: visible; row-gap: 16px; }
   .tab-btn { flex: 1 1 40%; min-width: 0; padding: 9px 6px; font-size: 0.88rem; text-align: center; white-space: normal; overflow-wrap: break-word; }
   .toast { bottom: calc(var(--bottom-nav-height) + 16px); }
   .mobile-bottom-nav {
