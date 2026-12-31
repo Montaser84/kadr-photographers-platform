@@ -2516,6 +2516,21 @@ def support_my_conversation(
         return out
 
 
+@app.get("/api/support/unread")
+def support_unread_count(
+    guest_id: str = "",
+    user: Optional[dict[str, Any]] = Depends(get_optional_user),
+):
+    """Unread admin replies for the caller's own thread (red badge).
+
+    Read-only on purpose: checking the badge must not mark replies
+    read; only opening the chat (GET /api/support/conversation) does.
+    """
+    with get_db() as conn:
+        conv = support_find_conversation(conn, user, guest_id)
+        return {"unread": int(conv["unread_user"]) if conv is not None else 0}
+
+
 @app.post("/api/support/messages")
 def support_send_message(
     req: SupportMessageReq,

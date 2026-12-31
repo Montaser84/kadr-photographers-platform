@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=10"' in index
-    assert 'src="./app.js?v=10"' in index
+    assert 'href="./style.css?v=12"' in index
+    assert 'src="./app.js?v=12"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v11"' in sw
-    assert '"./style.css?v=10"' in sw
-    assert '"./app.js?v=10"' in sw
+    assert 'CACHE_NAME = "kadr-v12"' in sw
+    assert '"./style.css?v=12"' in sw
+    assert '"./app.js?v=12"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1689,9 +1689,16 @@ def test_support_chat_guest_user_admin_and_privacy():
         json={"body": "أهلاً بيك، المشكلة اتحلت"}, headers=auth(admin),
     )
     assert res.status_code == 200, res.text
+    # Red badge: unread count for the guest, and checking it twice
+    # must not mark the reply read; another guest sees nothing.
+    assert client.get(f"/api/support/unread?guest_id={guest}").json()["unread"] == 1
+    assert client.get(f"/api/support/unread?guest_id={guest}").json()["unread"] == 1
+    assert client.get(f"/api/support/unread?guest_id={other_guest}").json()["unread"] == 0
     guest_view = client.get(f"/api/support/conversation?guest_id={guest}").json()
     assert guest_view["messages"][-1]["sender_type"] == "admin"
     assert guest_view["messages"][-1]["body"] == "أهلاً بيك، المشكلة اتحلت"
+    # Opening the chat cleared the badge.
+    assert client.get(f"/api/support/unread?guest_id={guest}").json()["unread"] == 0
 
     # Close/reopen from the admin side.
     res = client.put(
@@ -1742,6 +1749,10 @@ def test_support_chat_surfaces_web_and_app():
     assert "'/api/support/messages'" in dart
     assert "رقم الموبايل (إجباري)" in dart and "الإيميل الشخصي" in dart
     assert "contact_phone" in dart and "contact_email" in dart
+    # Red unread badge on the support button (web floating + drawer, app drawer).
+    assert 'id="support-unread-badge"' in index and 'id="drawer-support-badge"' in index
+    assert "/api/support/unread" in app_js and "renderSupportBadge" in app_js
+    assert "/api/support/unread" in dart and "_supportUnread" in dart
 
 def test_photographer_profile_share_button_web_and_app():
     import pathlib

@@ -861,11 +861,39 @@
       if (val && !el.value) el.value = val;
     }
   }
+  function renderSupportBadge(count) {
+    const n = Number(count) || 0;
+    for (const id of ["support-unread-badge", "drawer-support-badge"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.textContent = n > 99 ? "99+" : String(n);
+      el.hidden = n <= 0;
+    }
+  }
+  async function refreshSupportUnread() {
+    if (document.visibilityState !== "visible") return;
+    if (!document.getElementById("support-modal")?.hidden) return;
+    try {
+      const data = await api(`/api/support/unread?guest_id=${encodeURIComponent(supportGuestId())}`);
+      renderSupportBadge(data.unread);
+    } catch {}
+  }
+  let supportUnreadPoll = null;
+  function startSupportUnreadPoll() {
+    if (supportUnreadPoll) return;
+    refreshSupportUnread();
+    supportUnreadPoll = setInterval(refreshSupportUnread, 15000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshSupportUnread();
+    });
+  }
   async function loadSupport() {
     try {
       state.supportData = await api(`/api/support/conversation?guest_id=${encodeURIComponent(supportGuestId())}`);
     } catch { state.supportData = state.supportData || { conversation: null, messages: [] }; }
     renderSupportMessages();
+    // Opening the chat marks replies read on the server: badge clears.
+    renderSupportBadge(0);
     return state.supportData;
   }
   let supportPoll = null;
@@ -981,6 +1009,7 @@
 
   async function loadInitial() {
     startVisitorPing();
+    startSupportUnreadPoll();
     // Restore the session BEFORE the first render: while a saved token is
     // being revalidated the boot overlay stays up, so a refresh never
     // flashes the logged-out UI or the wrong dashboard.

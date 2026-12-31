@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=11" />
+  <link rel="stylesheet" href="./style.css?v=12" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -148,7 +148,7 @@
       <div id="header-currency-list" class="currency-list" role="listbox" aria-label="اختيار العملة" hidden></div>
     </div>
     <a href="./download/kadr-app-release.apk" download="kadr-app-release.apk" class="drawer-item" id="drawer-download-btn">نزّل التطبيق <span class="drawer-download-version"><!--APP_VERSION--></span></a>
-    <button type="button" class="drawer-item" id="drawer-support-btn">الدعم الفني</button>
+    <button type="button" class="drawer-item" id="drawer-support-btn">الدعم الفني <span class="support-unread-badge" id="drawer-support-badge" hidden>0</span></button>
     <button type="button" class="drawer-item" id="open-settings-btn">الإعدادات</button>
     <button type="button" class="drawer-item drawer-logout" id="drawer-logout-btn" hidden>تسجيل الخروج</button>
   </aside>
@@ -404,6 +404,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=11"></script>
+  <script src="./app.js?v=12"></script>
 </body>
 </html>

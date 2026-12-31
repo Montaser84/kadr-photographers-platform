@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.32';
+const String kAppVersion = '1.0.33';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -624,6 +624,26 @@ class _HomeShellState extends State<HomeShell> {
   List<Map<String, dynamic>> _photographers = [];
   Timer? _visitorTimer;
   bool _visitorPingStarted = false;
+  int _supportUnread = 0;
+  Timer? _supportUnreadTimer;
+
+  /// Red badge on the support entry: unread replies from the team.
+  /// Checking must not mark them read; opening the chat does.
+  Future<void> _refreshSupportUnread() async {
+    try {
+      final guestId = await LocalConfigStore.supportGuestId();
+      final res = await widget.api.request('/api/support/unread?guest_id=$guestId');
+      final n = (res['unread'] as num?)?.toInt() ?? 0;
+      if (mounted && n != _supportUnread) setState(() => _supportUnread = n);
+    } catch (_) {}
+  }
+
+  void _startSupportUnreadPoll() {
+    if (_supportUnreadTimer != null) return;
+    _refreshSupportUnread();
+    _supportUnreadTimer =
+        Timer.periodic(const Duration(seconds: 15), (_) => _refreshSupportUnread());
+  }
 
   Future<void> _pingVisit(bool newVisit) async {
     try {
@@ -647,6 +667,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _visitorTimer?.cancel();
+    _supportUnreadTimer?.cancel();
     super.dispose();
   }
 
@@ -673,6 +694,7 @@ class _HomeShellState extends State<HomeShell> {
     final savedTab = cfg['tab'] as int? ?? 0;
     if (mounted && savedTab >= 0 && savedTab <= 2) setState(() => _tab = savedTab);
     _startVisitorPing();
+    _startSupportUnreadPoll();
     if (savedToken != null && savedToken.isNotEmpty) {
       widget.api.token = savedToken;
       // Show the cached profile immediately; revalidate in the background
@@ -1334,15 +1356,37 @@ class _HomeShellState extends State<HomeShell> {
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.support_agent_outlined)]),
-                title: const Text('الدعم الفني'),
-                onTap: () {
+                title: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('الدعم الفني'),
+                    if (_supportUnread > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFC0392B),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _supportUnread > 99 ? '99+' : '$_supportUnread',
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                onTap: () async {
                   Navigator.pop(context);
-                  Navigator.push(
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => SupportChatScreen(api: widget.api, currentUser: widget.currentUser),
                     ),
                   );
+                  // Opening the chat marked replies read: clear the badge.
+                  if (mounted) setState(() => _supportUnread = 0);
+                  _refreshSupportUnread();
                 },
               ),
               ListTile(
