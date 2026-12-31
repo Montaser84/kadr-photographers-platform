@@ -294,6 +294,8 @@ a { color: inherit; text-decoration: none; }
 .panel-title { margin: 0 0 12px; font-size: 1.1rem; font-weight: 800; }
 .dash-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
 .dash-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; }
+.dash-stat { position: relative; }
+.dash-stat-badge { position: absolute; top: 8px; inset-inline-end: 8px; }
 button.dash-stat { font: inherit; color: inherit; text-align: start; cursor: pointer; width: 100%; }
 button.dash-stat:hover { border-color: var(--accent); }
 .dash-stat.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }

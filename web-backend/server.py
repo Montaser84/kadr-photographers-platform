@@ -1008,6 +1008,13 @@ def init_db():
             conn.execute("ALTER TABLE users ADD COLUMN national_id_hash TEXT DEFAULT ''")
         if "national_id_masked" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN national_id_masked TEXT DEFAULT ''")
+        if "accounts_seen_id" not in user_cols:
+            # Per-admin marker for the red "new accounts" badge on the
+            # accounts square: highest user id this admin has already
+            # seen in the accounts list. NULL = never opened it, so
+            # the first overview seeds it to the current max (existing
+            # accounts are not "new"); later registrations count up.
+            conn.execute("ALTER TABLE users ADD COLUMN accounts_seen_id INTEGER")
         if "archived_at" not in cols:
             conn.execute("ALTER TABLE photographers ADD COLUMN archived_at TEXT")
         if "archived_with_account" not in cols:
@@ -3557,10 +3564,30 @@ def admin_revoke_featured(photographer_id: str,
         return {"ok": True}
 
 
+def new_accounts_count(conn, user_id: int) -> int:
+    """Accounts registered since this admin last opened the accounts
+    list (the red badge number on the accounts square). First look
+    seeds the marker to the current max id so old accounts never
+    count as new; opening the list (admin_list_accounts) advances it.
+    """
+    row = conn.execute(
+        "SELECT accounts_seen_id FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    seen = row["accounts_seen_id"] if row else None
+    if seen is None:
+        seen = conn.execute("SELECT COALESCE(MAX(id), 0) FROM users").fetchone()[0]
+        conn.execute("UPDATE users SET accounts_seen_id = ? WHERE id = ?", (seen, user_id))
+        return 0
+    return conn.execute(
+        "SELECT COUNT(*) FROM users WHERE id > ? AND id != ?", (seen, user_id)
+    ).fetchone()[0]
+
+
 @app.get("/api/admin/overview")
 def admin_overview(user: dict[str, Any] = Depends(require_permission("overview"))):
     with get_db() as conn:
         stats = {
+            "new_accounts": new_accounts_count(conn, user["id"]),
             "users_count": conn.execute("SELECT COUNT(*) FROM users").fetchone()[0],
             "photographers_count": conn.execute("SELECT COUNT(*) FROM photographers WHERE archived_at IS NULL").fetchone()[0],
             "bookings_count": conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],
@@ -3627,6 +3654,13 @@ def admin_list_accounts(q: str = "", user: dict[str, Any] = Depends(require_perm
     full = user.get("admin_role") in ("owner", "admin")
     query = (q or "").strip().lower()
     with get_db() as conn:
+        # Opening the accounts list clears this admin's red badge:
+        # everything registered up to now counts as seen.
+        conn.execute(
+            "UPDATE users SET accounts_seen_id = "
+            "(SELECT COALESCE(MAX(id), 0) FROM users) WHERE id = ?",
+            (user["id"],),
+        )
         rows = conn.execute(
             "SELECT id, name, email, role, admin_role, phone, created_at, archived_at, national_id_masked FROM users ORDER BY (archived_at IS NOT NULL), created_at DESC, id DESC"
         ).fetchall()

@@ -2599,7 +2599,7 @@
 
       <div class="dash-stats">
         ${can("accounts")
-          ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></button>`
+          ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">${s.new_accounts ? `<span class="support-unread-badge dash-stat-badge ltr-num" title="حسابات جديدة">${s.new_accounts > 99 ? "99+" : s.new_accounts}</span>` : ""}<strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></button>`
           : `<div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></div>`}
         <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
@@ -2670,6 +2670,12 @@
     }));
     document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", async () => {
       state.adminTab = b.dataset.atab;
+      if (state.adminTab === "accounts") {
+        // Opening the accounts list marks new accounts seen on the
+        // server, so the red badge clears right away.
+        try { state.accountsData = await api("/api/admin/accounts"); } catch {}
+        if (state.adminData?.stats) state.adminData.stats.new_accounts = 0;
+      }
       if (state.adminTab === "visitors") { try { state.visitorsData = (await api("/api/admin/visitors")).visitors; } catch {} }
       if (state.adminTab === "support") { try { state.adminSupportData = await api("/api/admin/support/conversations"); } catch {} }
       renderAdmin();

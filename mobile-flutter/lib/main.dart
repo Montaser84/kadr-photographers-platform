@@ -3862,7 +3862,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final stats = Map<String, dynamic>.from((_dash?['stats'] as Map?) ?? {});
     final adminPhotographers = (_dash?['photographers'] as List<dynamic>? ?? []);
     final adminReviews = (_dash?['reviews'] as List<dynamic>? ?? []);
-    Widget statCard(String section, Object? count, String label) {
+    Widget statCard(String section, Object? count, String label, {int badge = 0}) {
       final active = _adminSection == section;
       final scheme = Theme.of(context).colorScheme;
       return Card(
@@ -3873,17 +3873,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => setState(() => _adminSection = section),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text('${count ?? 0}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                Text(label, style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
-              ],
-            ),
+          onTap: () async {
+            setState(() => _adminSection = section);
+            if (section == 'accounts') {
+              // Opening the accounts list marks new accounts seen on
+              // the server, so the red badge clears right away.
+              try {
+                final accounts = await widget.api.request('/api/admin/accounts');
+                if (mounted) {
+                  setState(() {
+                    _accounts = accounts;
+                    final statsMap = _dash?['stats'];
+                    if (statsMap is Map) statsMap['new_accounts'] = 0;
+                  });
+                }
+              } catch (_) {}
+            }
+          },
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('${count ?? 0}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                    Text(label, style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
+                  ],
+                ),
+              ),
+              // Red badge: how many accounts registered since the
+              // admin last opened the accounts list.
+              if (badge > 0)
+                PositionedDirectional(
+                  top: 8,
+                  end: 8,
+                  child: CircleAvatar(
+                    radius: 12,
+                    backgroundColor: Colors.red,
+                    child: Text(badge > 99 ? '99+' : '$badge',
+                        style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  ),
+                ),
+            ],
           ),
         ),
       );
@@ -4188,7 +4221,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisSpacing: 8,
               childAspectRatio: 1.9,
               children: [
-                if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات'),
+                if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات', badge: (stats['new_accounts'] as num?)?.toInt() ?? 0),
                 statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),
                 statCard('bookings', stats['bookings_count'], 'كل الحجوزات (${stats['pending_bookings'] ?? 0} جديد)'),
                 statCard('reviews', stats['reviews_count'], 'إجمالي التقييمات'),
