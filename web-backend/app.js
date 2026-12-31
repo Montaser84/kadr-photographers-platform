@@ -2336,6 +2336,26 @@
     }));
   }
 
+  let visitorsLivePoll = null;
+  async function refreshVisitorsLive() {
+    if (state.view !== "admin" || !isStaff() || document.hidden) return;
+    try {
+      const visitors = (await api("/api/admin/visitors")).visitors;
+      if (!visitors) return;
+      state.visitorsData = visitors;
+      if (state.adminData) state.adminData.visitors = visitors;
+      document.querySelectorAll("[data-live-visitors-now]").forEach((el) => { el.textContent = visitors.now ?? 0; });
+      ["today", "week", "month", "year"].forEach((period) => {
+        document.querySelectorAll(`[data-live-visitors-unique="${period}"]`).forEach((el) => { el.textContent = visitors[period]?.unique_visitors ?? 0; });
+        document.querySelectorAll(`[data-live-visitors-visits="${period}"]`).forEach((el) => { el.textContent = visitors[period]?.visits ?? 0; });
+      });
+    } catch {}
+  }
+  function startVisitorsLivePoll() {
+    if (visitorsLivePoll) return;
+    visitorsLivePoll = setInterval(refreshVisitorsLive, 10000);
+  }
+
   async function loadAdmin() {
     if (!isStaff()) { state.adminData = null; state.teamData = null; state.accountsData = null; state.visitorsData = null; state.adminSupportData = null; state.adminSupportThread = null; state.adminFeaturedData = null; return; }
     state.adminData = await api("/api/admin/overview");
@@ -2344,6 +2364,7 @@
     state.accountsData = can("accounts") ? await api("/api/admin/accounts") : null;
     state.adminSupportData = can("support") ? await api("/api/admin/support/conversations") : null;
     state.adminFeaturedData = can("featured") ? await api("/api/admin/featured") : null;
+    startVisitorsLivePoll();
   }
 
   function renderAdmin() {
@@ -2479,24 +2500,24 @@
       </div>
     `;
     const v = state.visitorsData || d.visitors || { now: 0, today: {}, week: {}, month: {}, year: {} };
-    const visitorCard = (label, period) => `
+    const visitorCard = (label, period, key) => `
       <div class="dash-stat">
-        <strong class="ltr-num">${period?.unique_visitors ?? 0}</strong>
+        <strong class="ltr-num" data-live-visitors-unique="${key}">${period?.unique_visitors ?? 0}</strong>
         <span>${label}</span>
-        <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;"><span class="ltr-num">${period?.visits ?? 0}</span> زيارة</div>
+        <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;"><span class="ltr-num" data-live-visitors-visits="${key}">${period?.visits ?? 0}</span> زيارة</div>
       </div>`;
     const visitorsPane = `
       <h3 style="margin:0 0 10px;">إحصائيات الزوار</h3>
       <div class="dash-stats">
         <div class="dash-stat active">
-          <strong class="ltr-num">${v.now ?? 0}</strong>
+          <strong class="ltr-num" data-live-visitors-now>${v.now ?? 0}</strong>
           <span>الزوار الآن</span>
           <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;">نشطون في آخر 5 دقائق</div>
         </div>
-        ${visitorCard("اليوم", v.today)}
-        ${visitorCard("الأسبوع (آخر 7 أيام)", v.week)}
-        ${visitorCard("الشهر (آخر 30 يوم)", v.month)}
-        ${visitorCard("السنة (آخر 365 يوم)", v.year)}
+        ${visitorCard("اليوم", v.today, "today")}
+        ${visitorCard("الأسبوع (آخر 7 أيام)", v.week, "week")}
+        ${visitorCard("الشهر (آخر 30 يوم)", v.month, "month")}
+        ${visitorCard("السنة (آخر 365 يوم)", v.year, "year")}
       </div>
       <p style="font-size:0.84rem; color:var(--text-secondary);">الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.</p>
     `;
@@ -2622,7 +2643,7 @@
         <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
-        <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num">${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
+        <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-visitors-now>${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
         ${can("support") ? `<button type="button" class="dash-stat ${state.adminTab === "support" ? "active" : ""}" data-atab="support"><strong class="ltr-num">${state.adminSupportData?.unread_total ?? s.support_unread ?? 0}</strong><span>شات الدعم</span></button>` : ""}
         ${can("team") ? `<button type="button" class="dash-stat ${state.adminTab === "team" ? "active" : ""}" data-atab="team"><strong class="ltr-num">${(state.teamData?.members || []).length + (state.teamData?.invites || []).length}</strong><span>فريق الإدارة</span></button>` : ""}
         ${can("featured") ? `<button type="button" class="dash-stat ${state.adminTab === "featured" ? "active" : ""}" data-atab="featured"><strong class="ltr-num">${s.featured_pending ?? 0}</strong><span>المصور المميز${s.featured_enabled ? "" : " (مقفولة)"}</span></button>` : ""}

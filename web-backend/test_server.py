@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=20"' in index
-    assert 'src="./app.js?v=20"' in index
+    assert 'href="./style.css?v=21"' in index
+    assert 'src="./app.js?v=21"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v20"' in sw
-    assert '"./style.css?v=20"' in sw
-    assert '"./app.js?v=20"' in sw
+    assert 'CACHE_NAME = "kadr-v21"' in sw
+    assert '"./style.css?v=21"' in sw
+    assert '"./app.js?v=21"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2279,3 +2279,18 @@ def test_new_accounts_red_badge_on_accounts_square():
     dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "stats['new_accounts']" in dart and "badge:" in dart
     assert "section == 'accounts'" in dart
+
+
+def test_visitors_square_updates_live_without_refresh():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    assert "refreshVisitorsLive" in app_js
+    assert "setInterval(refreshVisitorsLive, 10000)" in app_js
+    assert 'api("/api/admin/visitors")' in app_js
+    assert "data-live-visitors-now" in app_js
+    assert "data-live-visitors-unique" in app_js
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "_refreshVisitorsLive" in dart
+    assert "Timer.periodic(const Duration(seconds: 10)" in dart
+    assert "/api/admin/visitors" in dart

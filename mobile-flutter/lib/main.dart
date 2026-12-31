@@ -3355,6 +3355,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey _myPackagesKey = GlobalKey();
   final GlobalKey _myBookingsKey = GlobalKey();
   bool _loading = true;
+  Timer? _visitorsLiveTimer;
 
   bool get _isStaff => widget.user['admin_role'] != null || widget.user['role'] == 'admin';
   bool _can(String permission) =>
@@ -3364,6 +3365,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _load();
+    // Live visitors square: refresh every 10 seconds, no manual refresh.
+    _visitorsLiveTimer =
+        Timer.periodic(const Duration(seconds: 10), (_) => _refreshVisitorsLive());
+  }
+
+  @override
+  void dispose() {
+    _visitorsLiveTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshVisitorsLive() async {
+    if (!_isStaff || !mounted) return;
+    try {
+      final visitors = Map<String, dynamic>.from(
+          ((await widget.api.request('/api/admin/visitors'))['visitors'] as Map?) ?? {});
+      if (mounted) setState(() => _visitors = visitors);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
