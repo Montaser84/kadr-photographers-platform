@@ -16,7 +16,8 @@ jobs:
     timeout-minutes: 240
     env:
       GH_TOKEN: ${{ github.token }}
-      BUILD_RUN_ID: '52968795596'
+      BUILD_RUN_ID: '52971141667'
+      BUILD_HEAD_SHA: '9de785a1bb364f1d9cf8bb6accd6ac635de326ec'
       TARGET_SHA: '8024b80a72065b6ff932453a54d40d0869dcaa2d'
       TAG: 'v1.0.40'
     steps:
@@ -26,16 +27,17 @@ jobs:
         run: |
           set -euo pipefail
           for i in $(seq 1 540); do
-            build_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // ""), .head_sha, .name] | @tsv') || { echo "build api retry $i"; sleep 20; continue; }
-            read -r status conclusion head_sha workflow_name <<< "$build_info"
+            build_info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // "none"), .head_sha] | @tsv') || { echo "build api retry $i"; sleep 20; continue; }
+            read -r status conclusion head_sha <<< "$build_info"
+            workflow_name=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '.name')
             echo "attempt $i build status=$status conclusion=$conclusion sha=$head_sha name=$workflow_name"
             test "$workflow_name" = "Build Kadr APK"
-            test "$head_sha" = "$TARGET_SHA"
+            test "$head_sha" = "$BUILD_HEAD_SHA"
             if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
               break
             fi
             if [ "$status" = "completed" ]; then
-              echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA"
+              echo "Re-running Build Kadr APK run $BUILD_RUN_ID"
               gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/rerun" || true
               sleep 60
             fi
