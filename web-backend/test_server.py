@@ -1459,11 +1459,6 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
     # Delete again, then permanent deletion erases but keeps the booking
     # anonymized.
     assert client.delete(f"/api/admin/accounts/{victim_id}", headers=owner_h).status_code == 200
-    # Temporary deletion: booking keeps the names, labelled deleted.
-    overview = client.get("/api/admin/overview", headers=owner_h).json()
-    temp = [b for b in overview["bookings"] if b["client_name"] == "عميل الحذف النهائي"]
-    assert temp and all(b["photographer_account_deleted"] == 1 for b in temp)
-    assert all(b["photographer_name"] == "Monto" for b in temp)
     res = client.delete(f"/api/admin/archive/accounts/{victim_id}", headers=owner_h)
     assert res.status_code == 200 and res.json()["deleted"] is True
     assert res.json()["preserved_bookings"] >= 1
@@ -1471,8 +1466,10 @@ def test_account_soft_delete_badge_restore_and_permanent_delete():
                              client.get("/api/admin/accounts", headers=owner_h).json()["accounts"]]
     overview = client.get("/api/admin/overview", headers=owner_h).json()
     assert pid not in [p["id"] for p in overview["photographers"]]
-    anon = [b for b in overview["bookings"] if b["photographer_id"] is None]
+    anon = [b for b in overview["bookings"]
+            if b["photographer_id"] is None and b["client_name"] == "عميل تاريخي"]
     assert anon and all(b["photographer_name"] == "مصور هيتحذف" for b in anon)
+    assert all(b["photographer_account_deleted"] == 2 for b in anon)
 
     # Profile-only soft delete + restore, permanent only from deleted.
     solo = client.post("/api/auth/register", json={
@@ -3097,6 +3094,11 @@ def test_permanent_delete_account_with_support_chat_alerts_and_booking():
     # Archive, then permanent deletion must succeed despite the welcome
     # support thread, the direct chat and the saved alert.
     assert client.delete(f"/api/admin/accounts/{victim_id}", headers=owner_h).status_code == 200
+    # Temporary deletion: booking keeps the names, labelled deleted.
+    overview = client.get("/api/admin/overview", headers=owner_h).json()
+    temp = [b for b in overview["bookings"] if b["client_name"] == "عميل الحذف النهائي"]
+    assert temp and all(b["photographer_account_deleted"] == 1 for b in temp)
+    assert all(b["photographer_name"] == "Monto" for b in temp)
     res = client.delete(f"/api/admin/archive/accounts/{victim_id}", headers=owner_h)
     assert res.status_code == 200 and res.json()["deleted"] is True, res.text
     assert res.json()["preserved_bookings"] >= 1

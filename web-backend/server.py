@@ -872,7 +872,7 @@ def init_db():
                 package_name TEXT NOT NULL,
                 price_egp INTEGER NOT NULL,
                 client_user_id INTEGER,
-                photographer_name TEXT DEFAULT '',
+                photographer_name_snapshot TEXT DEFAULT '',
                 client_deleted INTEGER DEFAULT 0,
                 photographer_deleted INTEGER DEFAULT 0,
                 client_name TEXT NOT NULL,
@@ -1139,8 +1139,11 @@ def init_db():
         # after permanent deletion (owner decision: bookings stay as
         # they were, with the names of the people involved).
         _bcols = [r[1] for r in conn.execute("PRAGMA table_info(bookings)").fetchall()]
-        if _bcols and "photographer_name" not in _bcols:
-            conn.execute("ALTER TABLE bookings ADD COLUMN photographer_name TEXT DEFAULT ''")
+        if _bcols and "photographer_name_snapshot" not in _bcols:
+            if "photographer_name" in _bcols:
+                conn.execute("ALTER TABLE bookings RENAME COLUMN photographer_name TO photographer_name_snapshot")
+            else:
+                conn.execute("ALTER TABLE bookings ADD COLUMN photographer_name_snapshot TEXT DEFAULT ''")
 
         # Migration: bookings show a «حساب محذوف» label beside the
         # kept name when either side's account is deleted (archived
@@ -3061,7 +3064,7 @@ def create_booking(req: BookingCreateReq, user: Optional[dict[str, Any]] = Depen
         booking_id = cur.lastrowid
         b = conn.execute(
             """
-            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name_snapshot, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
             FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
             WHERE b.id = ?
             """,
@@ -3078,7 +3081,7 @@ def list_my_bookings(user: dict[str, Any] = Depends(get_current_user)):
         # bookings sent to their photographer profile.
         rows = conn.execute(
             """
-            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name_snapshot, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
             FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
             WHERE b.client_user_id = ? OR b.photographer_id = ?
             ORDER BY b.id DESC
@@ -3391,7 +3394,7 @@ def get_my_photographer(user: dict[str, Any] = Depends(require_photographer)):
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (user["photographer_id"],)).fetchone()
         bookings = conn.execute(
             """
-            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+            SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name_snapshot, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
             FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
             WHERE b.photographer_id = ?
             ORDER BY b.id DESC
@@ -4449,7 +4452,7 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
             dict(r)
             for r in conn.execute(
                 """
-                SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
+                SELECT b.*, COALESCE(p.name, NULLIF(b.photographer_name_snapshot, ''), 'مصور محذوف') AS photographer_name, COALESCE(p.phone_raw, '') AS phone_raw, CASE WHEN b.client_deleted = 1 THEN 2 WHEN cu.archived_at IS NOT NULL THEN 1 ELSE 0 END AS client_account_deleted, CASE WHEN b.photographer_deleted = 1 THEN 2 WHEN p.archived_at IS NOT NULL THEN 1 ELSE 0 END AS photographer_account_deleted
                 FROM bookings b LEFT JOIN photographers p ON p.id = b.photographer_id LEFT JOIN users cu ON cu.id = b.client_user_id
                 ORDER BY b.id DESC
                 """
@@ -4671,8 +4674,8 @@ def _permanently_delete_profile(conn, photographer_id: str) -> int:
         "SELECT COUNT(*) FROM bookings WHERE photographer_id = ?", (photographer_id,)
     ).fetchone()[0]
     conn.execute(
-        "UPDATE bookings SET photographer_name = COALESCE("
-        "(SELECT name FROM photographers WHERE id = ?), photographer_name), "
+        "UPDATE bookings SET photographer_name_snapshot = COALESCE("
+        "(SELECT name FROM photographers WHERE id = ?), photographer_name_snapshot), "
         "photographer_id = NULL, package_id = NULL, photographer_deleted = 1 WHERE photographer_id = ?",
         (photographer_id, photographer_id),
     )
