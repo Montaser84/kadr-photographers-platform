@@ -19,16 +19,18 @@ jobs:
   publish:
     name: Publish Kadr 1.0.30 APK release
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_RUN_ID: "52959866559"
       TARGET_SHA: "a5e05608723105cc1179daa9fdcd2ac48489bb3e"
     steps:
-      - name: Wait for Build Kadr APK success on a5e0560 (rerun if cancelled)
+      - name: Try Build Kadr APK on a5e0560 (rerun if cancelled)
+        id: try_build
         run: |
           set -u
-          for attempt in $(seq 1 80); do
+          echo "success=false" >> "$GITHUB_OUTPUT"
+          for attempt in $(seq 1 6); do
             info="$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha --jq '[.status, (.conclusion // ""), .headSha] | @tsv')"
             status="$(printf '%s' "$info" | cut -f1)"
             conclusion="$(printf '%s' "$info" | cut -f2)"
@@ -40,13 +42,14 @@ jobs:
             fi
             if [ "$conclusion" = "success" ]; then
               echo "Build Kadr APK succeeded for a5e0560."
+              echo "success=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             if [ "$status" != "completed" ]; then
               gh run watch "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 20 || true
               continue
             fi
-            delay=$((RANDOM % 75 + 20))
+            delay=$((RANDOM % 30 + 10))
             echo "Build ended as ${conclusion:-unknown}; waiting ${delay}s before rerunning the same run on the same commit."
             sleep "$delay"
             status2="$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status --jq '.status')"
@@ -54,6 +57,7 @@ jobs:
             echo "after wait: status=$status2 conclusion=$conclusion2"
             if [ "$conclusion2" = "success" ]; then
               echo "Build Kadr APK succeeded for a5e0560."
+              echo "success=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             if [ "$status2" = "completed" ]; then
@@ -61,10 +65,10 @@ jobs:
               sleep 15
             fi
           done
-          echo "::error::Build Kadr APK did not succeed after retries"
-          exit 1
+          echo "Build Kadr APK keeps being cancelled by newer builds in the build-apk-main concurrency group; falling back to building the exact same commit a5e0560 with the same steps as build-apk.yml."
 
       - name: Download APK artifact from successful build
+        if: steps.try_build.outputs.success == 'true'
         run: |
           set -euo pipefail
           rm -rf artifact
@@ -74,6 +78,53 @@ jobs:
           APK="$(find artifact -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
           cp "$APK" kadr-app-release.apk
+
+      - name: Checkout exact commit a5e0560 for fallback build
+        if: steps.try_build.outputs.success != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: a5e05608723105cc1179daa9fdcd2ac48489bb3e
+
+      - name: Set up Java 17 (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter stable (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install pillow for icon generation (fallback)
+        if: steps.try_build.outputs.success != 'true'
+        run: pip install pillow
+
+      - name: Generate launcher icons if missing (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        working-directory: mobile-flutter
+        run: |
+          if [ ! -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png ]; then
+            python3 ../tools/generate_app_icons.py || python ../tools/generate_app_icons.py || true
+          fi
+          ls -la android/app/src/main/res/ || true
+
+      - name: Build release APK from a5e0560 (fallback, same as Build Kadr APK)
+        if: steps.try_build.outputs.success != 'true'
+        working-directory: mobile-flutter
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build apk --release
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ../kadr-app-release.apk
+
+      - name: Verify APK file
+        run: |
+          set -euo pipefail
           ls -lh kadr-app-release.apk
           sha256sum kadr-app-release.apk
           size="$(stat -c%s kadr-app-release.apk)"
@@ -86,10 +137,8 @@ jobs:
           set -euo pipefail
           cat > notes.md <<'EOF'
           ## تطبيق كادر 1.0.30
-
           - شيل «خروج» من الشريط اللي تحت في الموقع والتطبيق، لأن تسجيل الخروج بقى في قائمة الثلاث شرط بآخر حاجة فيها.
           - الشريط السفلي للموقع بيخفي «حسابي» بعد تسجيل الدخول ويبقى للزائر للدخول، وزر «تسجيل خروج» اتشال من لوحة التطبيق.
-
           ### التثبيت
           حمّل ملف `kadr-app-release.apk` من أصول الإصدار وثبّته على أندرويد.
           EOF
