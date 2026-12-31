@@ -19,7 +19,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v1.0.41
       TARGET_SHA: 0873b309024cc2566277ede1c2cd5bf3a838c579
-      BUILD_BRANCH: temp-build-kadr-1.0.41-0873b30
+      BUILD_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c"
     steps:
       - name: Build same commit, wait earlier publishes, create release
         shell: bash
@@ -34,35 +34,28 @@ jobs:
               $2=="Build Kadr APK" && ($3 ~ /^(temp-build-kadr-1\.0\.([0-9]|[123][0-9]|40)-|v1\.0\.([0-9]|[123][0-9]|40)$)/ || $4 ~ /\(app 1\.0\.([0-9]|[123][0-9]|40)\)/) {c++}
               END {print c+0}'
           }
-          echo "Original Build Kadr APK run 52964624933 for $TARGET_SHA was cancelled; rerunning on same commit via $BUILD_BRANCH"
-          if gh api "repos/$GITHUB_REPOSITORY/branches/$BUILD_BRANCH" --jq .commit.sha > /tmp/branch_sha 2>/dev/null; then
-            echo "temp branch exists at $(cat /tmp/branch_sha)"
-            test "$(cat /tmp/branch_sha)" = "$TARGET_SHA"
-          else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BUILD_BRANCH" -f sha="$TARGET_SHA" --jq .ref || true
-            gh api "repos/$GITHUB_REPOSITORY/branches/$BUILD_BRANCH" --jq .commit.sha > /tmp/branch_sha
-            test "$(cat /tmp/branch_sha)" = "$TARGET_SHA"
-          fi
+          echo "Original Build Kadr APK run 52964624933 for $TARGET_SHA was cancelled; rerunning on same commit via parallel temp branches"
+          for br in $BUILD_BRANCHES; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$br" --jq .commit.sha)
+            echo "$br at $sha"
+            test "$sha" = "$TARGET_SHA"
+          done
           BUILD_ID=""
-          for i in $(seq 1 300); do
-            BUILD_ID=$(gh run list --workflow build-apk.yml --branch "$BUILD_BRANCH" --limit 20 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha==\"$TARGET_SHA\")] | first | .databaseId // empty")
-            if [ -z "$BUILD_ID" ]; then
-              echo "dispatching Build Kadr APK on $BUILD_BRANCH ($TARGET_SHA)"
-              gh workflow run build-apk.yml --ref "$BUILD_BRANCH"
-              sleep 15
-              continue
-            fi
-            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" --jq '.status + " " + (.conclusion // "")')
-            echo "build run $BUILD_ID check $i: $status"
-            case "$status" in
-              "completed success") break ;;
-              completed*)
-                echo "build ended without success; dispatching again on same commit"
-                gh workflow run build-apk.yml --ref "$BUILD_BRANCH"
-                sleep 15 ;;
-              *) sleep 20 ;;
-            esac
-            if [ "$i" = 300 ]; then echo "Build Kadr APK did not succeed in time"; exit 1; fi
+          for i in $(seq 1 600); do
+            for br in $BUILD_BRANCHES; do
+              row=$(gh run list --workflow build-apk.yml --branch "$br" --limit 30 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha==\"$TARGET_SHA\")] | if length==0 then \"\" else (first | [.databaseId,.status,(.conclusion // \"\")] | @tsv) end")
+              id=""; st=""; concl=""
+              if [ -n "$row" ]; then IFS=$(printf '\t') read -r id st concl <<< "$row"; fi
+              echo "check $i $br run=${id:-none} status=${st:-none} conclusion=${concl:-none}"
+              if [ "$st" = completed ] && [ "$concl" = success ]; then BUILD_ID="$id"; break; fi
+              if [ -z "$id" ] || [ "$st" = completed ]; then
+                echo "dispatching Build Kadr APK on $br ($TARGET_SHA)"
+                gh workflow run build-apk.yml --ref "$br" || true
+              fi
+            done
+            if [ -n "$BUILD_ID" ]; then break; fi
+            if [ "$i" = 600 ]; then echo "Build Kadr APK did not succeed in time"; exit 1; fi
+            sleep 20
           done
           echo "BUILD_ID=$BUILD_ID"
           rm -rf artifact
@@ -105,5 +98,5 @@ jobs:
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           echo "final latest: $latest"
           test "$latest" = "$TAG"
-          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BUILD_BRANCH" || true
+          for br in $BUILD_BRANCHES; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$br" || true; done
           gh release view "$TAG" --json tagName,name,isLatest,isDraft,isPrerelease,url,assets,targetCommitish
