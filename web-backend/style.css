@@ -304,6 +304,7 @@ button.dash-stat:hover { border-color: var(--accent); }
 .dash-stat strong { display: block; font-size: 1.4rem; font-weight: 800; }
 .dash-stat span { font-size: 0.8rem; color: var(--text-muted); }
 .dash-stat.active span { color: var(--text); font-weight: 700; }
+.dash-stat-alert-hint { display: block; margin-top: 4px; font-size: 0.78rem; font-weight: 700; color: var(--accent); }
 
 .bookings-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding-bottom: 48px; }
 .booking-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; display: flex; flex-direction: column; gap: 9px; }

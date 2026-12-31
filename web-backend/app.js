@@ -1147,7 +1147,7 @@
         </span>
         <button type="button" class="btn btn-danger btn-sm" data-del-alert="${a.id}">حذف</button>
       </div>`).join("")
-      : `<div class="empty-state"><p>لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك ودوس «نبّهني بمصور جديد هنا» من فلاتر الداش بورد.</p></div>`;
+      : `<div class="empty-state"><p>لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك ودوس «نبّهني بمصور جديد هنا» من مربع إجمالي الحسابات في الداش بورد.</p></div>`;
     box.querySelectorAll("[data-del-alert]").forEach((b) => b.addEventListener("click", async () => {
       try {
         await api(`/api/alerts/${b.dataset.delAlert}`, { method: "DELETE" });
@@ -1388,9 +1388,12 @@
     `;
   }
 
-  // Advanced search filters (area / price / rating / verified / alert)
+  // Advanced search filters (area / price / rating / verified)
   // live in the admin dashboard now, not on the photographers page
   // (owner request 2026-12-31: «مش عاوزها هنا عاوزها في الداش بورد»).
+  // The «نبّهني بمصور جديد» alert is saved from the إجمالي الحسابات
+  // square instead (owner request 2026-12-31:
+  // «خليه يحفظة علي اجمالي الحسابات»).
   function advancedFiltersHtml(sourcePhotographers) {
     return `
           <div class="filters-advanced">
@@ -1405,7 +1408,6 @@
               ${[3, 4, 4.5].map((r) => `<option value="${r}" ${String(state.minRating) === String(r) ? "selected" : ""}>${r}★ فأكثر</option>`).join("")}
             </select>
             <label><input type="checkbox" id="verified-only-filter" ${state.verifiedOnly ? "checked" : ""} /> موثّق بس</label>
-            <button type="button" class="btn btn-accent btn-sm" id="save-alert-btn">نبّهني بمصور جديد هنا</button>
           </div>`;
   }
 
@@ -1416,7 +1418,6 @@
     for (const [id, key] of [["min-price-filter", "minPrice"], ["max-price-filter", "maxPrice"]]) {
       document.getElementById(id)?.addEventListener("change", async (e) => { state[key] = e.target.value; await loadPhotographers(); rerender(); });
     }
-    document.getElementById("save-alert-btn")?.addEventListener("click", saveCurrentAlert);
   }
 
   function renderDirectory() {
@@ -2496,6 +2497,14 @@
     const shownAccounts = aq ? sectionAccounts.filter((a) => a.name.toLowerCase().includes(aq) || (a.email || "").toLowerCase().includes(aq)) : sectionAccounts;
     const accountSectionChip = (id, label) => `<button type="button" class="chip ${state.accountSection === id ? "active" : ""}" data-account-section="${id}" aria-pressed="${state.accountSection === id}">${label} (<span class="ltr-num">${accountCounts[id]}</span>)</button>`;
     const accountsPane = `
+      <div class="panel-card" style="margin-bottom:12px;">
+        <h3 style="margin:0 0 6px;">🔔 نبّهني بمصور جديد</h3>
+        <p style="font-size:0.88rem; color:var(--text-secondary); margin:0 0 10px;">التنبيه بيتحفظ هنا على إجمالي الحسابات، على الدولة والمدينة والمنطقة والتخصص المختارين دلوقتي، وهنعرفك أول ما ينضم مصور جديد مطابق.</p>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          <button type="button" class="btn btn-accent btn-sm" id="save-alert-btn">نبّهني بمصور جديد هنا</button>
+          <button type="button" class="btn btn-outline btn-sm" id="accounts-alerts-btn">تنبيهاتي</button>
+        </div>
+      </div>
       <div class="category-strip" style="margin-bottom:10px;" role="group" aria-label="أقسام الحسابات">
         ${accountSectionChip("all", "الكل")}
         ${accountSectionChip("photographers", "حسابات المصورين")}
@@ -2670,8 +2679,8 @@
 
       <div class="dash-stats">
         ${can("accounts")
-          ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">${s.new_accounts ? `<span class="support-unread-badge dash-stat-badge ltr-num" title="حسابات جديدة">${s.new_accounts > 99 ? "99+" : s.new_accounts}</span>` : ""}<strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></button>`
-          : `<div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span></div>`}
+          ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">${s.new_accounts ? `<span class="support-unread-badge dash-stat-badge ltr-num" title="حسابات جديدة">${s.new_accounts > 99 ? "99+" : s.new_accounts}</span>` : ""}<strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></button>`
+          : `<div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></div>`}
         <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
@@ -2686,6 +2695,8 @@
 
     document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
     bindAdvancedFilters(renderAdmin);
+    document.getElementById("save-alert-btn")?.addEventListener("click", saveCurrentAlert);
+    document.getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts);
     document.getElementById("featured-config-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {

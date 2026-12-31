@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=24"' in index
-    assert 'src="./app.js?v=24"' in index
+    assert 'href="./style.css?v=25"' in index
+    assert 'src="./app.js?v=25"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v24"' in sw
-    assert '"./style.css?v=24"' in sw
-    assert '"./app.js?v=24"' in sw
+    assert 'CACHE_NAME = "kadr-v25"' in sw
+    assert '"./style.css?v=25"' in sw
+    assert '"./app.js?v=25"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2498,5 +2498,37 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v24"' in sw
-    assert '"./app.js?v=24"' in sw
+    assert 'CACHE_NAME = "kadr-v25"' in sw
+    assert '"./app.js?v=25"' in sw
+
+
+def test_new_photographer_alert_saved_on_total_accounts_square():
+    # Owner 2026-12-31: «خليه يحفظة علي اجمالي الحسابات» — the
+    # «نبّهني بمصور جديد» alert is saved from the إجمالي الحسابات
+    # square in the admin dashboard, not from the advanced filters.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    # The button no longer lives in the advanced-filters helper.
+    helper = app_js.split("function advancedFiltersHtml(", 1)[1].split(
+        "function bindAdvancedFilters(", 1)[0]
+    assert 'id="save-alert-btn"' not in helper
+    assert "نبّهني بمصور جديد" not in helper
+    # It lives exactly once, in the accounts pane opened from the
+    # إجمالي الحسابات square, with a «تنبيهاتي» shortcut beside it.
+    assert app_js.count('id="save-alert-btn"') == 1
+    accounts = app_js.split("const accountsPane = `", 1)[1].split(
+        "const visitorsPane", 1)[0]
+    assert 'id="save-alert-btn"' in accounts
+    assert "نبّهني بمصور جديد هنا" in accounts
+    assert 'id="accounts-alerts-btn"' in accounts
+    # The square itself carries the alert hint.
+    assert app_js.count("dash-stat-alert-hint") >= 2
+    assert "🔔 نبّهني بمصور جديد" in app_js
+    # Buttons are bound in the admin render to the existing handlers.
+    assert 'getElementById("save-alert-btn")?.addEventListener("click", saveCurrentAlert)' in app_js
+    assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
+    # Cache bumped so returning visitors get the moved alert.
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v25"' in sw
+    assert '"./app.js?v=25"' in sw
