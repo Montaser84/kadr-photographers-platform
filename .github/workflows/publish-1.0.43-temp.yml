@@ -1,0 +1,103 @@
+name: Publish Kadr 1.0.43 temp
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/publish-1.0.43-temp.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: publish-kadr-1.0.43-temp
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v1.0.43
+      TARGET_SHA: a274c02af7e5b1a621880cd4d81770e8006b2ff8
+      BUILD_RUN_ID: "52964956764"
+    steps:
+      - name: Wait build, wait earlier publishes, create release
+        shell: bash
+        run: |
+          set -euo pipefail
+          earlier_active() {
+            for st in in_progress queued waiting; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | [.id,.name,.head_branch,.display_title] | @tsv' || true
+            done | awk -F '\t' -v self="$GITHUB_RUN_ID" '
+              $1==self {next}
+              $2 ~ /[Pp]ublish|[Rr]elease/ && $2 ~ /v?1\.0\.([0-9]|[123][0-9]|4[0-2])([^0-9]|$)/ {c++; next}
+              $2=="Build Kadr APK" && ($3 ~ /^temp-build-kadr-1\.0\.([0-9]|[123][0-9]|4[0-2])(-|$)/ || $4 ~ /\(app 1\.0\.([0-9]|[123][0-9]|4[0-2])\)/) {c++}
+              END {print c+0}'
+          }
+          later_releases() {
+            gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | awk -F. '$1=="v1" && $2==0 && ($3+0)>43 {c++} END {print c+0}'
+          }
+          echo "Waiting Build Kadr APK run $BUILD_RUN_ID for $TARGET_SHA"
+          reruns=0
+          ok=0
+          for i in $(seq 1 270); do
+            info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" --jq '.status+" "+(.conclusion//"none")+" "+.head_sha')
+            echo "build check $i: $info"
+            set -- $info
+            test "$3" = "$TARGET_SHA"
+            if [ "$1" = "completed" ] && [ "$2" = "success" ]; then ok=1; break; fi
+            if [ "$1" = "completed" ]; then
+              reruns=$((reruns+1))
+              if [ "$reruns" -gt 6 ]; then echo "build rerun limit reached"; exit 1; fi
+              echo "build ended without success ($2); rerunning same run on same commit, rerun $reruns"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/rerun" || true
+              sleep 30
+            else
+              sleep 20
+            fi
+          done
+          test "$ok" = "1"
+          rm -rf artifact
+          gh run download "$BUILD_RUN_ID" --name kadr-app-release-apk --dir artifact
+          APK=$(find artifact -name kadr-app-release.apk -print -quit)
+          test -n "$APK"
+          ls -l "$APK"
+          sha256sum "$APK"
+          test "$(stat -c%s "$APK")" -gt 10000000
+          stable=0
+          done_wait=0
+          for i in $(seq 1 600); do
+            n=$(earlier_active)
+            if gh release view v1.0.42 >/dev/null 2>&1; then prev=1; else prev=0; fi
+            echo "earlier publish/build active: $n prev42_release=$prev stable=$stable (check $i)"
+            if [ "$n" = "0" ]; then stable=$((stable+1)); else stable=0; fi
+            if [ "$n" = "0" ] && { [ "$prev" = "1" ] || [ "$stable" -ge 9 ]; }; then done_wait=1; break; fi
+            sleep 20
+          done
+          test "$done_wait" = "1"
+          printf '%s\n' '# كادر 1.0.43' '' '- مربع «الزوار الآن» في لوحة الإدارة بالموقع والتطبيق بقى مباشر: الرقم وإحصائيات اليوم والأسبوع والشهر والسنة بتتحدث تلقائيًا كل 10 ثوانٍ من غير تحديث الصفحة.' '' '- حمّل ملف `kadr-app-release.apk` المرفق وثبّته على موبايلك.' > notes.md
+          cat notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG already exists; updating asset and notes"
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --title "Kadr 1.0.43" --notes-file notes.md --latest --draft=false --prerelease=false
+          else
+            gh release create "$TAG" "$APK" --target "$TARGET_SHA" --title "Kadr 1.0.43" --notes-file notes.md --latest
+          fi
+          for i in $(seq 1 240); do
+            later=$(later_releases || echo 0)
+            if [ "$later" != "0" ]; then echo "later release exists; stopping latest guard"; break; fi
+            gh release edit "$TAG" --latest >/dev/null || true
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || echo none)
+            n=$(earlier_active)
+            echo "latest guard $i: latest=$latest earlier_active=$n"
+            if [ "$latest" = "$TAG" ] && [ "$n" = "0" ] && [ "$i" -ge 40 ]; then break; fi
+            sleep 15
+          done
+          later=$(later_releases || echo 0)
+          if [ "$later" = "0" ]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            echo "final latest: $latest"
+            test "$latest" = "$TAG"
+          fi
+          gh release view "$TAG" --json tagName,name,isLatest,isDraft,isPrerelease,url,assets,targetCommitish
