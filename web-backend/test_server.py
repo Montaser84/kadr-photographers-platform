@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=25"' in index
-    assert 'src="./app.js?v=25"' in index
+    assert 'href="./style.css?v=26"' in index
+    assert 'src="./app.js?v=26"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v25"' in sw
-    assert '"./style.css?v=25"' in sw
-    assert '"./app.js?v=25"' in sw
+    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert '"./style.css?v=26"' in sw
+    assert '"./app.js?v=26"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2498,8 +2498,8 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v25"' in sw
-    assert '"./app.js?v=25"' in sw
+    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert '"./app.js?v=26"' in sw
 
 
 def test_new_photographer_alert_saved_on_total_accounts_square():
@@ -2530,5 +2530,28 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v25"' in sw
-    assert '"./app.js?v=25"' in sw
+    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert '"./app.js?v=26"' in sw
+
+
+def test_support_compose_text_clear_in_light_and_dark():
+    # Owner 2026-12-31: «الخط لونه مش واضح في بوكس الكتابة في الدعم».
+    # The support/chat textarea had no background of its own, so it kept
+    # the browser's white box while inheriting the theme text color —
+    # near-white text on white in dark mode. It must use theme colors.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    css = (root / "style.css").read_text(encoding="utf-8")
+    compose = css.split(".support-compose textarea {", 1)[1].split("}", 1)[0]
+    assert "background: var(--surface-subtle)" in compose
+    assert "color: var(--text)" in compose
+    assert "caret-color: var(--accent)" in compose
+    assert ".support-compose textarea::placeholder" in css
+    assert "color: var(--text-secondary); opacity: 1" in css
+    # Both themes define the variables the box now relies on.
+    assert css.count("--surface-subtle:") == 2
+    assert css.count("--text:") == 2
+    # Cache bumped so returning visitors get the clearer box.
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert '"./style.css?v=26"' in sw
