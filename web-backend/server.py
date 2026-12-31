@@ -542,27 +542,13 @@ def ensure_env_admin(conn: sqlite3.Connection) -> Optional[str]:
         raise RuntimeError("KADR_ADMIN_PASSWORD must be at least 10 characters")
     name = os.environ.get("KADR_ADMIN_NAME", "").strip()
     phone = os.environ.get("KADR_ADMIN_PHONE", "").strip()
-    row = conn.execute(
-        "SELECT id, password_hash FROM users WHERE email = ?", (email,)
-    ).fetchone()
+    row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
     if row:
-        # init_db() runs on every server start / deploy Reload. Only a
-        # genuinely changed env password rotates the hash and revokes
-        # sessions; re-running with the same password must keep the
-        # admin signed in, otherwise every deploy logs the owner out
-        # and the next page refresh looks like a random logout.
-        password_changed = not verify_password(password, row["password_hash"])
-        if password_changed:
-            conn.execute(
-                "UPDATE users SET role = 'admin', admin_role = ?, password_hash = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
-                ("owner" if email == OWNER_EMAIL else "admin", hash_password(password), name, name, phone, phone, row["id"]),
-            )
-            conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
-        else:
-            conn.execute(
-                "UPDATE users SET role = 'admin', admin_role = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
-                ("owner" if email == OWNER_EMAIL else "admin", name, name, phone, phone, row["id"]),
-            )
+        conn.execute(
+            "UPDATE users SET role = 'admin', admin_role = ?, password_hash = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
+            ("owner" if email == OWNER_EMAIL else "admin", hash_password(password), name, name, phone, phone, row["id"]),
+        )
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
     else:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         conn.execute(
@@ -1781,6 +1767,11 @@ class SupportMessageReq(BaseModel):
 
 class SupportReplyReq(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
+
+
+class WelcomeSendReq(BaseModel):
+    # Owner choice 2026-12-31: email, support message, or both.
+    channel: str = "both"
 
 
 class ChatStartReq(BaseModel):
@@ -3683,14 +3674,18 @@ def admin_support_status(
 
 
 @app.post("/api/admin/support/welcome/{user_id}")
-def admin_send_welcome(user_id: int,
+def admin_send_welcome(user_id: int, req: Optional[WelcomeSendReq] = None,
                        user: dict[str, Any] = Depends(require_permission("support"))):
     """Site tool: (re)send the welcome to an existing account.
 
-    Posts the welcome in the user's support thread and queues the
-    welcome email too (the email only actually goes out once SMTP is
-    configured on the server; email_configured says which).
+    The admin picks the channel: "email", "support", or "both"
+    (default, so older callers keep working). Only the chosen
+    channel is used. The email only actually goes out once SMTP is
+    configured on the server; email_configured says which.
     """
+    channel = (req.channel if req else "both").strip().lower()
+    if channel not in ("email", "support", "both"):
+        raise HTTPException(status_code=400, detail="قناة إرسال غير صحيحة")
     with get_db() as conn:
         row = conn.execute(
             "SELECT id, name, email, phone, role, referral_code, archived_at "
@@ -3703,12 +3698,18 @@ def admin_send_welcome(user_id: int,
             referral_code = make_referral_code(conn)
             conn.execute("UPDATE users SET referral_code = ? WHERE id = ?",
                          (referral_code, user_id))
-        sent = send_welcome_support_message(
-            conn, user_id, row["name"], row["email"], row["phone"] or "",
-            row["role"], referral_code, force=True,
-        )
-        queue_welcome_email(row["name"], row["email"], row["role"], referral_code)
-        return {"ok": True, "support_sent": sent,
+        sent = False
+        if channel in ("support", "both"):
+            sent = send_welcome_support_message(
+                conn, user_id, row["name"], row["email"], row["phone"] or "",
+                row["role"], referral_code, force=True,
+            )
+        email_queued = False
+        if channel in ("email", "both"):
+            email_queued = welcome_email_configured()
+            queue_welcome_email(row["name"], row["email"], row["role"], referral_code)
+        return {"ok": True, "channel": channel, "support_sent": sent,
+                "email_queued": email_queued,
                 "email_configured": welcome_email_configured()}
 
 

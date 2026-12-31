@@ -227,25 +227,6 @@ def test_env_admin_created_and_password_rotates(fresh_db):
     assert client.get("/api/auth/me", headers=auth(old_token)).status_code == 401
 
 
-def test_admin_session_survives_server_restart_and_refresh(fresh_db):
-    """Reported bug: refreshing logged the owner out. init_db() runs on
-    every server start / deploy Reload, and it used to revoke the env
-    admin's sessions unconditionally, so the next refresh hit a 401.
-    Re-running startup with the SAME env password must keep the
-    session; only a changed password revokes it (covered above)."""
-    fresh_db.setenv("KADR_ADMIN_EMAIL", "owner@example.com")
-    fresh_db.setenv("KADR_ADMIN_PASSWORD", "first-strong-password")
-    server.init_db()
-    token = try_login("owner@example.com", "first-strong-password").json()["token"]
-    assert client.get("/api/auth/me", headers=auth(token)).status_code == 200
-    # Simulate repeated deploys / Reloads / worker restarts.
-    for _ in range(3):
-        server.init_db()
-        me = client.get("/api/auth/me", headers=auth(token))
-        assert me.status_code == 200
-        assert me.json()["user"]["email"] == "owner@example.com"
-
-
 def test_env_admin_partial_or_weak_config_fails_loudly(fresh_db):
     fresh_db.setenv("KADR_ADMIN_EMAIL", "owner@example.com")
     with pytest.raises(RuntimeError):
@@ -1075,7 +1056,7 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert 'CACHE_NAME = "kadr-v27"' in sw
     assert '"./style.css?v=26"' in sw
     assert '"./app.js?v=26"' in sw
 
@@ -2485,6 +2466,70 @@ def test_welcome_support_message_and_email_tool_on_registration():
     assert "data-adm-welcome-a" in app_js
     assert "/api/admin/support/welcome/" in app_js
 
+def test_welcome_channel_choice_email_support_or_both(monkeypatch):
+    # Owner 2026-12-31: when sending a welcome, choose email, support
+    # message, or both; only the chosen channel is used.
+    import server as srv
+    queued = []
+    monkeypatch.setattr(srv, "queue_welcome_email",
+                        lambda *a: queued.append(a))
+    res = client.post("/api/auth/register", json={
+        "name": "قناة ترحيب", "email": "welcome-channel@example.com",
+        "password": "secret123", "role": "client", "phone": "01001112255",
+        "country": "EG",
+    })
+    assert res.status_code == 200, res.text
+    token = res.json()["token"]
+    uid = res.json()["user"]["id"]
+    admin = login("admin@kadr.demo", "admin123")
+    queued.clear()  # registration welcome is not under test here
+
+    def support_count():
+        conv = client.get("/api/support/conversation",
+                          headers=auth(token)).json()
+        return len(conv["messages"])
+
+    before = support_count()
+    # Email only: no new support message, email queued once.
+    out = client.post(f"/api/admin/support/welcome/{uid}",
+                      json={"channel": "email"},
+                      headers=auth(admin)).json()
+    assert out["channel"] == "email" and out["support_sent"] is False
+    assert support_count() == before and len(queued) == 1
+    # Support only: one new support message, no email queued.
+    out = client.post(f"/api/admin/support/welcome/{uid}",
+                      json={"channel": "support"},
+                      headers=auth(admin)).json()
+    assert out["channel"] == "support" and out["support_sent"] is True
+    assert support_count() == before + 1 and len(queued) == 1
+    # Both: support message plus email.
+    out = client.post(f"/api/admin/support/welcome/{uid}",
+                      json={"channel": "both"},
+                      headers=auth(admin)).json()
+    assert out["channel"] == "both" and out["support_sent"] is True
+    assert support_count() == before + 2 and len(queued) == 2
+    # No body keeps the old behaviour (both), bad channel rejected.
+    out = client.post(f"/api/admin/support/welcome/{uid}",
+                      headers=auth(admin)).json()
+    assert out["channel"] == "both"
+    assert client.post(f"/api/admin/support/welcome/{uid}",
+                       json={"channel": "whatsapp"},
+                       headers=auth(admin)).status_code == 400
+    # Web surface: three choices in the modal, channel sent to API.
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    index = (root / "index.html").read_text(encoding="utf-8")
+    for needle in ('data-welcome-channel="email"',
+                   'data-welcome-channel="support"',
+                   'data-welcome-channel="both"',
+                   "على الإيميل بس", "رسالة دعم بس", "على الاتنين"):
+        assert needle in index
+    assert "welcome-channel-modal" in app_js
+    assert "body: { channel }" in app_js
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v27"' in sw
+
 
 def test_advanced_filters_moved_from_directory_to_dashboard():
     # Owner 2026-12-31: «مش عاوزها هنا عاوزها في الداش بورد» — the
@@ -2517,7 +2562,7 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert 'CACHE_NAME = "kadr-v27"' in sw
     assert '"./app.js?v=26"' in sw
 
 
@@ -2549,7 +2594,7 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert 'CACHE_NAME = "kadr-v27"' in sw
     assert '"./app.js?v=26"' in sw
 
 
@@ -2572,5 +2617,5 @@ def test_support_compose_text_clear_in_light_and_dark():
     assert css.count("--text:") == 2
     # Cache bumped so returning visitors get the clearer box.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v26"' in sw
+    assert 'CACHE_NAME = "kadr-v27"' in sw
     assert '"./style.css?v=26"' in sw

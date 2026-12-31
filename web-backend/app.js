@@ -2824,12 +2824,12 @@
         await loadAdmin(); await loadPhotographers(); toast("تم حذف الحساب، ولسه موجود في المستخدمين بعلامة محذوف"); renderAdmin();
       } catch (err) { toast(err.message); }
     }));
-    document.querySelectorAll("[data-adm-welcome-a]").forEach((b) => b.addEventListener("click", async () => {
-      if (!window.confirm(`إرسال رسالة ترحيب لـ«${b.dataset.admName}» في الدعم الفني والإيميل؟`)) return;
-      try {
-        const res = await api(`/api/admin/support/welcome/${b.dataset.admWelcomeA}`, { method: "POST" });
-        toast(res.email_configured ? "اتبعتت رسالة الترحيب في الدعم والإيميل" : "اتبعتت رسالة الترحيب في الدعم الفني، والإيميل لسه محتاج إعداد على السيرفر");
-      } catch (err) { toast(err.message); }
+    document.querySelectorAll("[data-adm-welcome-a]").forEach((b) => b.addEventListener("click", () => {
+      // Owner choice: email, support message, or both.
+      state.welcomeTarget = { id: b.dataset.admWelcomeA, name: b.dataset.admName };
+      document.getElementById("welcome-channel-text").textContent =
+        `تبعت رسالة الترحيب لـ«${b.dataset.admName}» إزاي؟`;
+      openModal("welcome-channel-modal");
     }));
     document.querySelectorAll("[data-adm-restore-a]").forEach((b) => b.addEventListener("click", async () => {
       try {
@@ -3167,6 +3167,18 @@
       } catch (err) { toast(err.message); }
     });
 
+    document.querySelectorAll("[data-welcome-channel]").forEach((b) => b.addEventListener("click", async () => {
+      const target = state.welcomeTarget;
+      if (!target) return;
+      const channel = b.dataset.welcomeChannel;
+      closeModal("welcome-channel-modal");
+      try {
+        const res = await api(`/api/admin/support/welcome/${target.id}`, { method: "POST", body: { channel } });
+        if (channel === "support") toast("اتبعتت رسالة الترحيب في الدعم الفني");
+        else if (channel === "email") toast(res.email_configured ? "اتبعتت رسالة الترحيب على الإيميل" : "الإيميل لسه محتاج إعداد على السيرفر، فما اتبعتش");
+        else toast(res.email_configured ? "اتبعتت رسالة الترحيب في الدعم والإيميل" : "اتبعتت رسالة الترحيب في الدعم الفني، والإيميل لسه محتاج إعداد على السيرفر");
+      } catch (err) { toast(err.message); }
+    }));
     document.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal(b.dataset.closeModal)));
     document.querySelectorAll(".modal-backdrop").forEach((bg) => bg.addEventListener("click", (e) => { if (e.target === bg) closeModal(bg.id); }));
 

@@ -1,10 +1,10 @@
-const CACHE_NAME = "kadr-v26";
+const CACHE_NAME = "kadr-v27";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=26",
+  "./style.css?v=27",
   "./data.js",
-  "./app.js?v=26",
+  "./app.js?v=27",
   "./manifest.json",
   "./assets/icon-192.png",
   "./assets/icon-512.png"

@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=26" />
+  <link rel="stylesheet" href="./style.css?v=27" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -225,6 +225,23 @@
       <p id="about-text-1">كادر منصة مجانية بتجمع المصور والعميل في مكان واحد ومن غير رسوم: العميل يدور على مصور في بلده ومدينته، يشوف شغله وباقاته وتقييماته، ويتواصل معاه أو يحجز مباشرة.</p>
       <p id="about-text-2">هدفنا إن المصور يوصل للعميل بسهولة، والعميل يوصل للمصور المناسب بثقة، في 25 دولة عربية وشرق أوسط، بالعربي والإنجليزي.</p>
       <button type="button" class="btn btn-primary" data-close-modal="about-modal" id="about-start-btn">ابدأ التصفح</button>
+    </div>
+  </div>
+
+  <!-- Welcome channel choice modal (admin) -->
+  <div class="modal-backdrop" id="welcome-channel-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcome-channel-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="welcome-channel-title">إرسال رسالة ترحيب</h2>
+        <button type="button" class="icon-btn" data-close-modal="welcome-channel-modal" aria-label="إغلاق">✕</button>
+      </div>
+      <p id="welcome-channel-text">تبعت رسالة الترحيب إزاي؟</p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <button type="button" class="btn btn-primary" data-welcome-channel="email">📧 على الإيميل بس</button>
+        <button type="button" class="btn btn-primary" data-welcome-channel="support">💬 رسالة دعم بس</button>
+        <button type="button" class="btn btn-accent" data-welcome-channel="both">📧💬 على الاتنين</button>
+        <button type="button" class="btn btn-outline" data-close-modal="welcome-channel-modal">إلغاء</button>
+      </div>
     </div>
   </div>
 
@@ -446,6 +463,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=26"></script>
+  <script src="./app.js?v=27"></script>
 </body>
 </html>
