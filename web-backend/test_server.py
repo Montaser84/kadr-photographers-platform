@@ -680,8 +680,8 @@ def test_english_language_switcher_and_download_compatibility():
     assert footer.index('id="app-version-label"') < footer.index('id="download-compat-note"')
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
-    assert 'href="./style.css?v=14"' in index
-    assert 'src="./app.js?v=14"' in index
+    assert 'href="./style.css?v=15"' in index
+    assert 'src="./app.js?v=15"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1056,9 +1056,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v14"' in sw
-    assert '"./style.css?v=14"' in sw
-    assert '"./app.js?v=14"' in sw
+    assert 'CACHE_NAME = "kadr-v15"' in sw
+    assert '"./style.css?v=15"' in sw
+    assert '"./app.js?v=15"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -1442,6 +1442,28 @@ def test_admin_stat_cards_are_the_section_buttons():
                 encoding="utf-8").read()
     assert "statCard('accounts'" in dart and "statCard('team'" in dart
     assert "_adminSection = section" in dart and "إجمالي الحسابات" in dart
+
+
+def test_my_work_stat_squares_are_clickable():
+    """Reported: the squares in «أعمالي»/photographer page should be the
+    things you tap, each opening its own section (web + app)."""
+    app_js = client.get("/app.js").text
+    for target in ("reviews", "packages", "photos", "bookings"):
+        assert f'data-dstat="{target}"' in app_js
+    # Squares are real buttons, not plain divs.
+    assert '<div class="dash-stat"><strong class="ltr-num">${p.packages.length}' not in app_js
+    assert 'document.querySelectorAll("[data-dstat]")' in app_js
+    assert 'state.dashTab = target' in app_js
+    assert 'state.view = "bookings"' in app_js
+    css = client.get("/style.css").text
+    assert "button.dash-stat" in css
+    dart = open(os.path.join(os.path.dirname(__file__), "..", "mobile-flutter", "lib", "main.dart"),
+                encoding="utf-8").read()
+    for target in ("reviews", "packages", "photos", "bookings"):
+        assert f"myStatCard(\n                      '{target}'" in dart or f"myStatCard('{target}'" in dart
+    assert "Widget myStatCard" in dart and "_mySection = section" in dart
+    assert "الباقات المنشورة" in dart and "حجوزات بانتظار التأكيد" in dart
+    assert "_myPackagesKey" in dart and "_myBookingsKey" in dart
 
 
 def test_hero_text_has_no_commas_and_gold_accent():

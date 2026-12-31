@@ -3191,6 +3191,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _adminFeatured;
   String _accountQuery = '';
   String _adminSection = 'photographers';
+  String _mySection = '';
+  final GlobalKey _myPackagesKey = GlobalKey();
+  final GlobalKey _myBookingsKey = GlobalKey();
   bool _loading = true;
 
   bool get _isStaff => widget.user['admin_role'] != null || widget.user['role'] == 'admin';
@@ -3639,6 +3642,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
+    // Photographer («أعمالي») stat squares are clickable too: each
+    // square opens its own section, same as the website.
+    Widget myStatCard(String section, String count, String label, VoidCallback onTap) {
+      final active = _mySection == section;
+      final scheme = Theme.of(context).colorScheme;
+      return Card(
+        color: active ? scheme.primaryContainer : null,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: active ? scheme.primary : scheme.outlineVariant, width: active ? 2 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            setState(() => _mySection = section);
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(count, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Text(label, style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    void scrollToKey(GlobalKey key) {
+      final ctx = key.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx,
+            duration: const Duration(milliseconds: 400), alignment: 0.05);
+      }
+    }
+
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -3651,6 +3694,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           if (isPhotog) ...[
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
+              final pending = bookings.where((b) => (b as Map)['status'] == 'pending').length;
+              void openMyProfile() {
+                if (me.isEmpty) return;
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ProfileScreen(
+                    api: widget.api,
+                    summary: me,
+                    formatPrice: widget.formatPrice,
+                    currentUser: widget.user,
+                    onDataChanged: _load,
+                  ),
+                ));
+              }
+
+              return GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.9,
+                children: [
+                  myStatCard(
+                      'reviews',
+                      '${(me['rating'] as num?)?.toStringAsFixed(1) ?? '0.0'} ★',
+                      'تقييمك العام (${me['review_count'] ?? 0})',
+                      openMyProfile),
+                  myStatCard(
+                      'packages',
+                      '${((me['packages'] as List<dynamic>?) ?? []).length}',
+                      'الباقات المنشورة',
+                      () => scrollToKey(_myPackagesKey)),
+                  myStatCard(
+                      'photos',
+                      '${((me['portfolio'] as List<dynamic>?) ?? []).length}',
+                      'صور المعرض',
+                      openMyProfile),
+                  myStatCard('bookings', '$pending', 'حجوزات بانتظار التأكيد',
+                      () => scrollToKey(_myBookingsKey)),
+                ],
+              );
+            }),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _editProfileDialog,
@@ -3664,8 +3752,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               label: const Text('إضافة باقة سعرية (تظهر فوراً على الموقع)'),
             ),
             const SizedBox(height: 14),
-            const Text('إدارة نشر بروفايلك وباقاتك',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text('إدارة نشر بروفايلك وباقاتك',
+                key: _myPackagesKey,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             Builder(builder: (context) {
               final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
@@ -4171,7 +4260,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 14),
           ],
           if (!_isStaff || _adminSection == 'bookings') ...[
-          const Text('الحجوزات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          Text('الحجوزات', key: _myBookingsKey, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           if (bookings.isEmpty)
             const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد حجوزات حتى الآن.')))

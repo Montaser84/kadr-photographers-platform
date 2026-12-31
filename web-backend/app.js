@@ -2010,10 +2010,10 @@
       </section>
 
       <div class="dash-stats">
-        <div class="dash-stat"><strong class="ltr-num">${Number(p.rating).toFixed(1)} ★</strong><span>تقييمك العام (${p.review_count})</span></div>
-        <div class="dash-stat"><strong class="ltr-num">${p.packages.length}</strong><span>الباقات المنشورة</span></div>
-        <div class="dash-stat"><strong class="ltr-num">${p.portfolio.length}</strong><span>صور المعرض</span></div>
-        <div class="dash-stat"><strong class="ltr-num">${pendingCount}</strong><span>حجوزات بانتظار التأكيد</span></div>
+        <button type="button" class="dash-stat" data-dstat="reviews" title="افتح تقييماتك"><strong class="ltr-num">${Number(p.rating).toFixed(1)} ★</strong><span>تقييمك العام (${p.review_count})</span></button>
+        <button type="button" class="dash-stat ${state.dashTab === "packages" ? "active" : ""}" data-dstat="packages" title="افتح الباقات والأسعار"><strong class="ltr-num">${p.packages.length}</strong><span>الباقات المنشورة</span></button>
+        <button type="button" class="dash-stat ${state.dashTab === "photos" ? "active" : ""}" data-dstat="photos" title="افتح رفع وإدارة الصور"><strong class="ltr-num">${p.portfolio.length}</strong><span>صور المعرض</span></button>
+        <button type="button" class="dash-stat" data-dstat="bookings" title="افتح الحجوزات"><strong class="ltr-num">${pendingCount}</strong><span>حجوزات بانتظار التأكيد</span></button>
       </div>
 
       <div class="tabs-bar">
@@ -2028,6 +2028,22 @@
     `;
 
     document.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => { state.dashTab = b.dataset.dtab; renderDashboard(); }));
+    // The stat squares themselves are clickable: each opens its section.
+    document.querySelectorAll("[data-dstat]").forEach((b) => b.addEventListener("click", async () => {
+      const target = b.dataset.dstat;
+      if (target === "packages" || target === "photos") {
+        state.dashTab = target;
+        renderDashboard();
+        document.querySelector(".tabs-bar")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (target === "reviews") {
+        await openProfile(p.id);
+      } else if (target === "bookings") {
+        state.view = "bookings"; state.selectedId = null; state.selectedProfile = null;
+        await loadBookings();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        render();
+      }
+    }));
     document.getElementById("featured-order-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
