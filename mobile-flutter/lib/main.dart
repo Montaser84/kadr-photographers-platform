@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String kAppVersion = '1.0.23';
+const String kAppVersion = '1.0.24';
 
 const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
@@ -1099,6 +1099,31 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
               ListTile(
+                leading: const Icon(Icons.gavel_outlined),
+                title: const Text('شروط الاستخدام وحقوق الملكية'),
+                onTap: () {
+                  Navigator.pop(context);
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: const Text('شروط الاستخدام وحقوق الملكية'),
+                      content: const SingleChildScrollView(
+                        child: Text(
+                          'اسم كادر واللوجو وتصميم المنصة ونصوصها وكودها مملوكة لصاحب المنصة منتصر، وكل الحقوق محفوظة. '
+                          'لا يجوز نسخ المنصة أو تقليدها أو استخدام الاسم أو اللوجو تجاريًا من غير إذن كتابي مسبق.\n\n'
+                          'صور معارض الأعمال ومحتوى المستخدمين يظل ملكًا لأصحابه. '
+                          'كادر بتجمع المصور والعميل من غير رسوم، والاتفاق والدفع بينهما مباشرة، وكادر ليست طرفًا في اتفاقهما.\n\n'
+                          '© 2026 كادر — كل الحقوق محفوظة',
+                        ),
+                      ),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context), child: const Text('تمام')),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.settings_outlined),
                 title: const Text('الإعدادات'),
                 onTap: () {
@@ -1107,6 +1132,10 @@ class _HomeShellState extends State<HomeShell> {
                 },
               ),
               const Spacer(),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text('© 2026 كادر — كل الحقوق محفوظة', style: TextStyle(fontSize: 12)),
+              ),
               if (widget.currentUser != null)
                 ListTile(
                   leading: const Icon(Icons.logout, color: Colors.redAccent),

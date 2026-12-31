@@ -480,6 +480,18 @@ def test_photographer_register_login_and_admin_verification_flow():
     assert res.json()["verified"] is False
 
 
+def test_terms_and_copyright_notice_are_public():
+    for path in ("/terms", "/terms-of-use"):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert "شروط الاستخدام وحقوق الملكية" in page.text
+        assert "© 2026 كادر — كل الحقوق محفوظة" in page.text
+        assert "منتصر" in page.text
+    index = client.get("/").text
+    assert "© 2026 كادر — كل الحقوق محفوظة" in index
+    assert 'href="./terms"' in index
+
+
 def test_privacy_policy_page_is_public():
     for path in ("/privacy", "/privacy-policy"):
         res = client.get(path)
@@ -652,7 +664,7 @@ def test_english_language_switcher_and_download_compatibility():
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
-    assert "— منصة مجانية</div>" in index
+    assert "— منصة مجانية<br>" in index
     for term in ("FastAPI", "SQLite", "PWA", "Flutter", "قاعدة بيانات"):
         assert term not in index
 

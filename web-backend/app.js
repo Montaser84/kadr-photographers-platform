@@ -6,6 +6,7 @@
   const LS_USER = "kadr_user_v1";
   const LS_VIEW = "kadr_view_v1";
   const LS_VISITOR = "kadr_visitor_v1";
+  const LS_LOCATION = "kadr_location_v1";
 
   const LS_LANG = "kadr_lang_v1";
 
@@ -36,6 +37,8 @@
     "حسابي": "My account",
     "— منصة مجانية": "— a free platform",
     "سياسة الخصوصية": "Privacy Policy",
+    "شروط الاستخدام وحقوق الملكية": "Terms of Use & Copyright",
+    "© 2026 كادر — كل الحقوق محفوظة": "© 2026 Kadr — All rights reserved",
     "تحميل تطبيق Android (APK)": "Download the Android app (APK)",
     "نزّل التطبيق": "Download the app",
     "فتح القائمة": "Open menu",
@@ -49,6 +52,13 @@
     "هدفنا إن المصور يوصل للعميل بسهولة، والعميل يوصل للمصور المناسب بثقة، في 25 دولة عربية وشرق أوسط، بالعربي والإنجليزي.": "Our goal is for photographers to reach clients easily, and for clients to reach the right photographer with confidence, across 25 Arab and Middle East countries, in Arabic and English.",
     "ابدأ التصفح": "Start browsing",
     "إخفاء زر تحميل التطبيق": "Hide the app download button",
+    "فعّل موقعك عشان نعرضلك مصورين قريبين منك تلقائيًا": "Turn on your location to automatically see photographers near you",
+    "حدد موقعي": "Detect my location",
+    "مش دلوقتي": "Not now",
+    "تحديث موقعي": "Update my location",
+    "جاري تحديد موقعك…": "Detecting your location…",
+    "موقعك بعيد عن الدول المتاحة حاليًا، اختر دولتك ومدينتك يدويًا": "Your location is far from the countries currently available — please choose your country and city manually",
+    "تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا": "Could not detect your location — please choose your country and city manually",
     "يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari": "Works on Android 7.0 or newer · On iPhone: add this site to your Home Screen from Safari",
     // Auth modal
     "تسجيل الدخول أو إنشاء حساب": "Log in or create an account",
@@ -444,6 +454,7 @@
     [/^تم نسخ الرقم: (.+)$/, (m) => `Number copied: ${m[1]}`],
     [/^(.+) \(خروج\)$/, (m) => `${m[1]} (Log out)`],
     [/^نسخة التطبيق ([\d.]+)$/, (m) => `App version ${m[1]}`],
+    [/^تم تحديد موقعك: (.+?)، (.+)$/, (m) => `Location detected: ${tr(m[1])}, ${tr(m[2])}`],
     [/^(.+) · عرض مبدئي$/, (m) => `${tr(m[1])} · Showcase profile`],
     [/^(.+) · بروفايل عرض مبدئي مؤقت$/, (m) => `${tr(m[1])} · Temporary showcase profile`],
     [/^(.+) \(\+(\d+)\)$/, (m) => `${tr(m[1])} (+${m[2]})`],
@@ -561,6 +572,69 @@
   const countryByCode = (code) => countries().find((c) => c.code === code) || countries()[0];
   const locationLabel = (p) => `${p.country_name || countryByCode(p.country).name} · ${p.city}${p.area ? " — " + p.area : ""}`;
 
+  // ---- Auto location (like Noon/Olx) ----
+  // Ask for the browser location permission once, match the nearest
+  // supported country/city ON THIS DEVICE from the public city
+  // coordinates in /api/settings, and pre-select the filters. Precise
+  // coordinates are never sent to or stored on the server. Declining
+  // (or picking manually) is remembered and never re-asked.
+  function nearestSupportedCity(lat, lng, maxKm = 700) {
+    let best = null;
+    for (const c of countries()) {
+      for (const [city, coords] of Object.entries(c.city_coords || {})) {
+        const p1 = lat * Math.PI / 180, p2 = coords[0] * Math.PI / 180;
+        const dp = (coords[0] - lat) * Math.PI / 180;
+        const dl = (coords[1] - lng) * Math.PI / 180;
+        const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+        const km = 6371 * 2 * Math.asin(Math.sqrt(a));
+        if (!best || km < best.km) best = { country: c.code, city, km };
+      }
+    }
+    return best && best.km <= maxKm ? best : null;
+  }
+  function saveLocationChoice(source) {
+    state.locationSource = source;
+    try { localStorage.setItem(LS_LOCATION, JSON.stringify({ country: state.country, city: state.city, source })); } catch {}
+  }
+  async function detectLocation() {
+    if (!navigator.geolocation || state.detectingLocation) return;
+    state.detectingLocation = true;
+    if (state.view === "explore" || state.view === "favorites") renderDirectory();
+    try {
+      const pos = await new Promise((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 600000 }));
+      const hit = nearestSupportedCity(pos.coords.latitude, pos.coords.longitude);
+      state.showLocationBanner = false;
+      if (!hit) {
+        saveLocationChoice("dismissed");
+        toast("موقعك بعيد عن الدول المتاحة حاليًا، اختر دولتك ومدينتك يدويًا");
+      } else {
+        state.country = hit.country;
+        state.city = hit.city;
+        saveLocationChoice("auto");
+        toast(`تم تحديد موقعك: ${hit.city}، ${countryByCode(hit.country).name}`);
+        await loadPhotographers().catch(() => {});
+      }
+    } catch {
+      // Permission denied or unavailable: keep manual choice, don't nag.
+      state.showLocationBanner = false;
+      saveLocationChoice("dismissed");
+      toast("تعذر تحديد موقعك، اختر دولتك ومدينتك يدويًا");
+    } finally {
+      state.detectingLocation = false;
+      if (state.view === "explore" || state.view === "favorites") renderDirectory();
+    }
+  }
+  async function initLocationPrompt() {
+    if (savedLocation || !navigator.geolocation) return;
+    let perm = "prompt";
+    try { perm = (await navigator.permissions.query({ name: "geolocation" })).state; } catch {}
+    if (perm === "granted") { detectLocation(); return; }
+    if (perm === "denied") { saveLocationChoice("dismissed"); return; }
+    state.showLocationBanner = true;
+    if (state.view === "explore" || state.view === "favorites") renderDirectory();
+  }
+
   const STATUS_MAP = {
     pending: { label: "قيد الانتظار", cls: "status-pending" },
     confirmed: { label: "مؤكد", cls: "status-confirmed" },
@@ -584,6 +658,9 @@
   };
 
   const savedViewState = (() => { try { return JSON.parse(localStorage.getItem(LS_VIEW) || "{}"); } catch { return {}; } })();
+  // Saved country/city choice (auto-detected or manual). Only the chosen
+  // country/city names are kept on the device — never raw coordinates.
+  const savedLocation = (() => { try { return JSON.parse(localStorage.getItem(LS_LOCATION) || "null"); } catch { return null; } })();
   const savedToken = localStorage.getItem(LS_TOKEN) || "";
   const savedUser = savedToken ? (() => { try { return JSON.parse(localStorage.getItem(LS_USER) || "null"); } catch { return null; } })() : null;
   const state = {
@@ -595,8 +672,11 @@
     adminTab: savedViewState.adminTab || "photographers",
     query: "",
     category: "all",
-    country: "all",
-    city: "الكل",
+    country: savedLocation?.country || "all",
+    city: savedLocation?.city || "الكل",
+    locationSource: savedLocation?.source || "",
+    showLocationBanner: false,
+    detectingLocation: false,
     sort: "rating",
     token: savedToken,
     // Cached profile renders the correct chrome immediately on refresh;
@@ -823,6 +903,7 @@
     await loadPhotographers().catch(() => {});
     render();
     document.getElementById("boot-overlay")?.remove();
+    initLocationPrompt();
     const deepId = new URLSearchParams(location.search).get("photographer");
     if (deepId) { try { await openProfile(deepId); } catch {} }
   }
@@ -931,6 +1012,19 @@
           </div>
         </div>
 
+        ${state.showLocationBanner ? `
+        <div class="location-bar location-banner">
+          <span class="location-bar-text">${ICONS.pin} فعّل موقعك عشان نعرضلك مصورين قريبين منك تلقائيًا</span>
+          <span class="location-bar-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="detect-location-btn" ${state.detectingLocation ? "disabled" : ""}>${state.detectingLocation ? "جاري تحديد موقعك…" : "حدد موقعي"}</button>
+            <button type="button" class="btn btn-outline btn-sm" id="dismiss-location-btn">مش دلوقتي</button>
+          </span>
+        </div>` : `
+        <div class="location-bar">
+          <span class="location-bar-text">${ICONS.pin} ${state.country !== "all" ? `${esc(state.city !== "الكل" ? state.city + "، " : "")}${esc(countryByCode(state.country).name)}` : "كل الدول"}</span>
+          <button type="button" class="btn btn-outline btn-sm" id="detect-location-btn" ${state.detectingLocation ? "disabled" : ""}>${state.detectingLocation ? "جاري تحديد موقعك…" : (state.country !== "all" ? "تحديث موقعي" : "حدد موقعي")}</button>
+        </div>`}
+
         <div class="filters-panel">
           <div class="filters-top">
             <div class="search-box">
@@ -980,11 +1074,13 @@
         if (nx) { nx.focus(); nx.setSelectionRange(pos, pos); }
       }, 180);
     });
-    document.getElementById("country-filter").addEventListener("change", async (e) => { state.country = e.target.value; state.city = "الكل"; await loadPhotographers(); renderDirectory(); });
-    document.getElementById("city-filter").addEventListener("change", async (e) => { state.city = e.target.value; await loadPhotographers(); renderDirectory(); });
+    document.getElementById("detect-location-btn")?.addEventListener("click", () => detectLocation());
+    document.getElementById("dismiss-location-btn")?.addEventListener("click", () => { state.showLocationBanner = false; saveLocationChoice("dismissed"); renderDirectory(); });
+    document.getElementById("country-filter").addEventListener("change", async (e) => { state.country = e.target.value; state.city = "الكل"; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
+    document.getElementById("city-filter").addEventListener("change", async (e) => { state.city = e.target.value; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
     document.getElementById("sort-select").addEventListener("change", async (e) => { state.sort = e.target.value; await loadPhotographers(); renderDirectory(); });
     document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", async () => { state.category = b.dataset.cat; await loadPhotographers(); renderDirectory(); }));
-    document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.country = "all"; state.city = "الكل"; await loadPhotographers(); renderDirectory(); });
+    document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.country = "all"; state.city = "الكل"; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
     bindCardActions();
   }
 
