@@ -77,7 +77,7 @@ jobs:
           cache: true
       - name: Build release APK from a4624b3 (same steps as Build Kadr APK)
         if: steps.check.outputs.mode != 'artifact'
-        working-directory: mobile-flutter/kadr_app
+        working-directory: mobile-flutter
         shell: bash
         run: |
           set -euo pipefail
