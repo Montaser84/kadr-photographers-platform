@@ -73,12 +73,12 @@ jobs:
             while true; do
               all_done=1
               for id in "${run_ids[@]}"; do
-                run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}")"
+                run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" 2>/dev/null || echo '{}')"
                 head_sha="$(printf '%s' "${run_json}" | jq -r .head_sha)"
                 status="$(printf '%s' "${run_json}" | jq -r .status)"
                 conc="$(printf '%s' "${run_json}" | jq -r '.conclusion // ""')"
                 echo "Build ${id}: head=${head_sha} status=${status} conclusion=${conc}"
-                test "${head_sha}" = "${FULL_SHA}"
+                if [ "${head_sha}" != "null" ]; then test "${head_sha}" = "${FULL_SHA}"; fi
                 if [ "${status}" = "completed" ] && [ "${conc}" = "success" ]; then
                   run_id="${id}"; conclusion="success"
                 fi
@@ -91,7 +91,7 @@ jobs:
                 break
               fi
               if [ "${all_done}" -eq 1 ]; then break; fi
-              sleep 30
+              sleep 120
             done
             echo "Round ${round} conclusion: ${conclusion}"
           done
@@ -140,7 +140,7 @@ jobs:
             if [ "${earlier_active}" -eq 0 ] && [ $((SECONDS - quiet_since)) -ge 180 ]; then
               break
             fi
-            sleep 60
+            sleep 120
           done
           newer="$(gh release list --repo "${GITHUB_REPOSITORY}" --limit 100 --json tagName --jq '[.[] | select(.tagName | test("^v1\\.0\\.(4[6-9]|[5-9][0-9]+)$") or test("^v1\\.[1-9]") or test("^v[2-9]"))] | length')"
           if [ "${newer}" -eq 0 ]; then
