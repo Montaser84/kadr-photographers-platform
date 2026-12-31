@@ -2933,9 +2933,9 @@ def get_photographer(photographer_id: str, user: Optional[dict[str, Any]] = Depe
 
 @app.post("/api/photographers/{photographer_id}/reviews")
 def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
-    # Rating is open to any registered client/visitor from the profile.
-    # Guests must sign in first (so abuse can be traced/limited), a
-    # photographer cannot rate themselves, showcase profiles stay closed,
+    # Rating is for registered CLIENT accounts only (Montaser confirmed):
+    # guests, photographers and staff/admin cannot rate. A photographer
+    # also cannot rate themselves, showcase profiles stay closed,
     # and each account keeps ONE review per photographer: rating again
     # updates the existing review instead of stacking duplicates.
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -2949,6 +2949,8 @@ def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[s
             raise HTTPException(status_code=401, detail="سجّل الدخول الأول عشان تقيّم المصور")
         if prow["user_id"] == user["id"] or user.get("photographer_id") == photographer_id:
             raise HTTPException(status_code=400, detail="مش هينفع تقيّم نفسك")
+        if user.get("role") != "client" or user.get("admin_role") or user.get("photographer_id"):
+            raise HTTPException(status_code=403, detail="التقييم للعملاء المسجلين بس")
         author = (req.author or user["name"]).strip() or user["name"]
         existing = conn.execute(
             "SELECT id FROM reviews WHERE photographer_id = ? AND user_id = ?",

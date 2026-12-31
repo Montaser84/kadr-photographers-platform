@@ -1605,7 +1605,8 @@
 
           ${p.is_showcase ? `<div class="review-form-card"><p style="margin:0;">التقييمات غير متاحة على بروفايل العرض المبدئي.</p></div>`
             : state.user?.photographer_id === p.id ? `<div class="review-form-card"><p style="margin:0;">ده بروفايلك، والتقييم مفتوح لعملائك من هنا.</p></div>`
-            : !state.user ? `<div class="review-form-card"><h3 style="margin:0 0 10px; font-size:1.02rem;">قيّم المصور</h3><p style="margin:0 0 12px;">التقييم مفتوح، سجّل الدخول الأول عشان تقيّم.</p><button type="button" class="btn btn-accent" id="review-login-btn" style="width:100%;">تسجيل الدخول والتقييم</button></div>`
+            : !state.user ? `<div class="review-form-card"><h3 style="margin:0 0 10px; font-size:1.02rem;">قيّم المصور</h3><p style="margin:0 0 12px;">التقييم للعملاء المسجلين بس، سجّل الدخول بحساب عميل عشان تقيّم.</p><button type="button" class="btn btn-accent" id="review-login-btn" style="width:100%;">تسجيل الدخول والتقييم</button></div>`
+            : state.user.role !== "client" || state.user.admin_role || state.user.photographer_id ? `<div class="review-form-card"><p style="margin:0;">التقييم للعملاء المسجلين بس.</p></div>`
             : `<form id="review-form" class="review-form-card">
             <h3 style="margin:0 0 10px; font-size:1.02rem;">أضف تقييمك</h3>
             <div class="form-field">
@@ -1667,7 +1668,7 @@
               </div>
               <div class="big-rating ltr-num">${Number(p.rating).toFixed(1)}</div>
             </button>
-            ${p.is_showcase || state.user?.photographer_id === p.id ? "" : `<button type="button" class="btn btn-accent" data-open-reviews style="width:100%; margin-top:12px;">★ قيّم المصور</button>`}
+            ${p.is_showcase || state.user?.photographer_id === p.id || (state.user && (state.user.role !== "client" || state.user.admin_role || state.user.photographer_id)) ? "" : `<button type="button" class="btn btn-accent" data-open-reviews style="width:100%; margin-top:12px;">★ قيّم المصور</button>`}
             ${!hasPhone ? `
             <div class="phone-box">
               <div><span class="phone-box-label">التواصل</span><span class="phone-box-value">عبر المنصة قريباً — بروفايل عرض مبدئي</span></div>

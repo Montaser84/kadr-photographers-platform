@@ -117,6 +117,17 @@ def test_booking_rejects_past_date_and_foreign_package():
     }
     res = client.post("/api/bookings", json={**base, "booking_date": "2020-01-01"}, headers=auth(token))
     assert res.status_code == 400
+    # Photographers cannot rate other photographers either: clients only.
+    res = client.post("/api/photographers/salma-abdelrahman/reviews",
+                      json={"author": "يوسف", "rating": 5, "comment": "زميل"},
+                      headers=auth(own))
+    assert res.status_code == 403, res.text
+    # Staff/admin cannot rate either.
+    admin = login("admin@kadr.demo", "admin123")
+    res = client.post("/api/photographers/youssef-mansoury/reviews",
+                      json={"author": "أدمن", "rating": 5, "comment": "إدارة"},
+                      headers=auth(admin))
+    assert res.status_code == 403, res.text
     res = client.post("/api/bookings", json={**base, "booking_date": "not-a-date"}, headers=auth(token))
     assert res.status_code == 400
     # A package that belongs to another photographer cannot be booked here.
@@ -3001,7 +3012,7 @@ def test_account_presence_online_and_last_seen_admin_only():
     assert "presenceHtml" in app_js and "أونلاين" in app_js and "أوف" in app_js
 
 
-def test_review_open_to_registered_not_self_no_duplicates():
+def test_review_client_only_not_self_no_duplicates():
     detail = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
     before = detail["review_count"]
     # Guest must sign in first.
