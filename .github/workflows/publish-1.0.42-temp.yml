@@ -52,11 +52,11 @@ jobs:
 
           find_run() {
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/runs?branch=$1&per_page=5" \
-              --jq '[.workflow_runs[] | select(.head_sha == env.TARGET_SHA)] | sort_by(.created_at) | last | .id // empty'
+              --jq '[.workflow_runs[] | select(.head_sha == env.TARGET_SHA)] | sort_by(.created_at) | last | .id // empty' 2>/dev/null || true
           }
           dispatch_run() {
             local branch="$1" prev="${2:-}" id=""
-            gh workflow run build-apk.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" >/dev/null
+            gh workflow run build-apk.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" >/dev/null 2>&1 || { echo "dispatch failed or rate-limited for $branch; backing off" >&2; sleep 60; gh workflow run build-apk.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" >/dev/null 2>&1 || true; }
             for i in $(seq 1 24); do
               sleep 5
               id=$(find_run "$branch")
@@ -93,7 +93,7 @@ jobs:
             [ -n "$success_run" ] && break
             for branch in "${branches[@]}"; do
               id="${run_ids[$branch]}"
-              run_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")
+              run_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" 2>/dev/null || true); if ! jq -e '.id' >/dev/null 2>&1 <<<"$run_json"; then echo "API check failed or rate-limited for run $id; backing off"; sleep 60; break; fi
               status=$(jq -r '.status' <<<"$run_json")
               conclusion=$(jq -r '.conclusion // ""' <<<"$run_json")
               head_sha=$(jq -r '.head_sha' <<<"$run_json")
@@ -113,7 +113,7 @@ jobs:
               fi
             done
             [ -n "$success_run" ] && break
-            sleep 20
+            sleep 60
           done
           test -n "$success_run"
           run_id="$success_run"
@@ -168,7 +168,7 @@ jobs:
           test "$tag_sha" = "$TARGET_SHA"
 
           quiet=0
-          for i in $(seq 1 60); do
+          for i in $(seq 1 30); do
             newer=$(newer_release)
             if [ -n "$newer" ]; then
               echo "Newer release $newer exists; leaving Latest to the newer release"
@@ -192,7 +192,7 @@ jobs:
             else
               quiet=0
             fi
-            sleep 20
+            sleep 60
           done
 
           newer=$(newer_release)
