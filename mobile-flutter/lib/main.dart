@@ -1819,8 +1819,9 @@ class _HomeShellState extends State<HomeShell> {
               if (widget.currentUser != null)
                 _DrawerBanner(logout: true, child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.logout, color: Colors.redAccent)]),
+                  leading: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)),
                   title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.redAccent)),
+                  trailing: const Icon(Icons.logout, size: 22, color: Colors.redAccent),
                   onTap: () async {
                     Navigator.pop(context);
                     try {

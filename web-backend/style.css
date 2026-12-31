@@ -482,6 +482,8 @@ html.session-restoring #boot-overlay {
 .drawer-logout { margin-top: auto; color: #e0655a; background: linear-gradient(135deg, rgba(224,101,90,.10), rgba(184,58,45,.05)); border-color: rgba(224,101,90,.22); }
 .drawer-logout:hover { background: linear-gradient(135deg, rgba(224,101,90,.16), rgba(184,58,45,.08)); border-color: rgba(224,101,90,.32); }
 .drawer-logout::before { background: #e0655a; box-shadow: 0 0 0 3px rgba(224,101,90,.16); }
+.drawer-logout-icon { margin-inline-start: auto; display: inline-flex; align-items: center; color: #e0655a; flex: 0 0 auto; }
+.drawer-logout-icon svg { width: 20px; height: 20px; display: block; }
 .hamburger-btn { flex: none; }
 
 /* Support chat */
