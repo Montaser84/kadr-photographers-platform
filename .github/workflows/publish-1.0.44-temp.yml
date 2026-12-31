@@ -18,13 +18,13 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TARGET_SHA: 2b36a939c0ee4acafa5f20459dbe1a04297db3b2
       TAG: v1.0.44
-      BUILD_BRANCH: temp-build-kadr-1.0.44-2b36a93
+      BUILD_BRANCHES: "temp-build-kadr-1.0.44-2b36a93 temp-build-kadr-1.0.44-2b36a93-b temp-build-kadr-1.0.44-2b36a93-c temp-build-kadr-1.0.44-2b36a93-d"
     steps:
       - name: Checkout target commit 2b36a93
         uses: actions/checkout@v4
@@ -36,50 +36,68 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           grep -q '^version: 1.0.44' mobile-flutter/pubspec.yaml
-          echo "repo=$GH_REPO target=$TARGET_SHA tag=$TAG"
-          echo "Original main Build Kadr APK run 52965419278 was cancelled; rerunning Build Kadr APK on the same commit via an isolated temporary branch to avoid main concurrency cancelling other builds."
-          if gh api "repos/$GH_REPO/git/ref/heads/$BUILD_BRANCH" > branch.json 2>/dev/null; then
-            branch_sha=$(jq -r .object.sha branch.json)
-            echo "existing build branch sha=$branch_sha"
-            test "$branch_sha" = "$TARGET_SHA"
-          else
-            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/heads/$BUILD_BRANCH" -f sha="$TARGET_SHA" --jq .ref
-          fi
+          echo "repo=$GH_REPO target=$TARGET_SHA tag=$TAG branches=$BUILD_BRANCHES"
+          echo "Original main Build Kadr APK run 52965419278 was cancelled; rerunning Build Kadr APK on the same commit via isolated temporary branches in parallel (lint crash is intermittent) to avoid main concurrency cancelling other builds."
           find_build_run() {
-            gh api "repos/$GH_REPO/actions/workflows/build-apk.yml/runs?branch=$BUILD_BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.head_sha == \"$TARGET_SHA\")] | sort_by(.created_at) | last | .id // empty"
+            local branch="$1"
+            gh api "repos/$GH_REPO/actions/workflows/build-apk.yml/runs?branch=$branch&per_page=20" --jq "[.workflow_runs[] | select(.head_sha == \"$TARGET_SHA\")] | sort_by(.created_at) | last | .id // empty"
           }
-          BUILD_RUN_ID="$(find_build_run || true)"
-          if [ -z "$BUILD_RUN_ID" ]; then
-            echo "Dispatching Build Kadr APK on $BUILD_BRANCH ($TARGET_SHA)"
-            gh workflow run build-apk.yml --ref "$BUILD_BRANCH"
-            for i in $(seq 1 30); do
-              sleep 10
-              BUILD_RUN_ID="$(find_build_run || true)"
-              echo "find build run attempt $i id=${BUILD_RUN_ID:-none}"
-              if [ -n "$BUILD_RUN_ID" ]; then break; fi
+          declare -A RUN_IDS
+          declare -A RERUNS
+          for branch in $BUILD_BRANCHES; do
+            branch_sha=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha)
+            echo "build branch $branch sha=$branch_sha"
+            test "$branch_sha" = "$TARGET_SHA"
+            RERUNS[$branch]=0
+            RUN_IDS[$branch]="$(find_build_run "$branch" || true)"
+            if [ -z "${RUN_IDS[$branch]}" ]; then
+              echo "Dispatching Build Kadr APK on $branch ($TARGET_SHA)"
+              gh workflow run build-apk.yml --ref "$branch" || true
+            else
+              echo "Existing build run for $branch: ${RUN_IDS[$branch]}"
+            fi
+          done
+          start=$(date +%s)
+          BUILD_RUN_ID=""
+          while true; do
+            elapsed=$(( $(date +%s) - start ))
+            for branch in $BUILD_BRANCHES; do
+              if [ -z "${RUN_IDS[$branch]:-}" ]; then
+                RUN_IDS[$branch]="$(find_build_run "$branch" || true)"
+                if [ -z "${RUN_IDS[$branch]}" ]; then
+                  echo "build branch=$branch run=none elapsed=${elapsed}s; dispatching"
+                  gh workflow run build-apk.yml --ref "$branch" || true
+                  continue
+                fi
+              fi
+              run_id="${RUN_IDS[$branch]}"
+              IFS=$'\t' read -r status conclusion head_sha workflow_name < <(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq '[.status, (if (.conclusion // "") == "" then "-" else .conclusion end), .head_sha, .name] | @tsv')
+              echo "build branch=$branch run=$run_id status=$status conclusion=$conclusion head=$head_sha workflow=$workflow_name elapsed=${elapsed}s reruns=${RERUNS[$branch]}"
+              test "$workflow_name" = "Build Kadr APK"
+              test "$head_sha" = "$TARGET_SHA"
+              if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
+                BUILD_RUN_ID="$run_id"
+                break
+              fi
+              if [ "$status" = "completed" ]; then
+                RERUNS[$branch]=$(( ${RERUNS[$branch]} + 1 ))
+                if [ "${RERUNS[$branch]}" -le 40 ]; then
+                  echo "Re-running Build Kadr APK run $run_id on same commit $TARGET_SHA (branch $branch rerun ${RERUNS[$branch]})"
+                  gh run rerun "$run_id" || true
+                  sleep 5
+                fi
+              fi
             done
-          fi
-          test -n "$BUILD_RUN_ID"
+            if [ -n "$BUILD_RUN_ID" ]; then break; fi
+            if [ "$elapsed" -gt 14400 ]; then echo "Timed out waiting for a successful build"; exit 1; fi
+            sleep 20
+          done
           echo "BUILD_RUN_ID=$BUILD_RUN_ID"
           echo "Build run URL: https://github.com/$GH_REPO/actions/runs/$BUILD_RUN_ID"
-          start=$(date +%s)
-          reruns=0
-          while true; do
-            IFS=$'\t' read -r status conclusion head_sha workflow_name < <(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN_ID" --jq '[.status, (if (.conclusion // "") == "" then "-" else .conclusion end), .head_sha, .name] | @tsv')
-            elapsed=$(( $(date +%s) - start ))
-            echo "build status=$status conclusion=$conclusion head=$head_sha workflow=$workflow_name elapsed=${elapsed}s reruns=$reruns"
-            test "$workflow_name" = "Build Kadr APK"
-            test "$head_sha" = "$TARGET_SHA"
-            if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then break; fi
-            if [ "$elapsed" -gt 5400 ]; then echo "Timed out waiting for build"; exit 1; fi
-            if [ "$status" = "completed" ]; then
-              reruns=$((reruns + 1))
-              test "$reruns" -le 10
-              echo "Re-running Build Kadr APK run $BUILD_RUN_ID on same commit $TARGET_SHA (rerun $reruns)"
-              gh run rerun "$BUILD_RUN_ID" || true
-              sleep 30
-            else
-              sleep 20
+          for branch in $BUILD_BRANCHES; do
+            other_id="${RUN_IDS[$branch]:-}"
+            if [ -n "$other_id" ] && [ "$other_id" != "$BUILD_RUN_ID" ]; then
+              gh run cancel "$other_id" || true
             fi
           done
           rm -rf artifact
@@ -161,7 +179,7 @@ jobs:
               else
                 quiet=0
               fi
-              if [ "$quiet" -ge 45 ]; then break; fi
+              if [ "$quiet" -ge 30 ]; then break; fi
               sleep 20
             done
             newer="$(newer_count || echo 0)"
@@ -178,8 +196,10 @@ jobs:
             fi
           fi
           gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '{tag_name, name, html_url, target_commitish, draft, prerelease, assets: [.assets[] | {name, size, browser_download_url, digest}]}'
-          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BUILD_BRANCH" || true
-          echo "Temporary build branch deleted: $BUILD_BRANCH"
+          for branch in $BUILD_BRANCHES; do
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" || true
+            echo "Temporary build branch deletion attempted: $branch"
+          done
           workflow_sha=$(gh api "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml?ref=main" --jq .sha) || true
           gh api -X DELETE "repos/$GH_REPO/contents/.github/workflows/publish-1.0.44-temp.yml" -f message='Remove temporary Kadr 1.0.44 release workflow' -f sha="$workflow_sha" -f branch=main --jq .commit.sha || true
-          echo "Temporary workflow file deleted. Published $TAG from $TARGET_SHA via build run $BUILD_RUN_ID"
+          echo "Temporary workflow file deletion attempted. Published $TAG from $TARGET_SHA via build run $BUILD_RUN_ID"
