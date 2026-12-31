@@ -23,6 +23,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -la
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/45d0dae" --jq .sha)
+          echo "Target commit: $SHA"
           cat > notes.md <<'EOF'
           ## تطبيق كادر 1.0.26
 
@@ -35,4 +37,4 @@ jobs:
 
           كل النسخ القديمة باقية ومتاحة للتحميل من صفحة Releases.
           EOF
-          gh release create v1.0.26 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target 45d0dae --title "Kadr App 1.0.26 — شات الدعم الفني" --notes-file notes.md --latest=false
+          gh release create v1.0.26 kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "Kadr App 1.0.26 — شات الدعم الفني" --notes-file notes.md --latest=false
