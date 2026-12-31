@@ -1,0 +1,128 @@
+name: Publish Kadr 1.0.39 temp
+
+on:
+  push:
+    paths:
+      - .github/workflows/publish-1.0.39-temp.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: publish-kadr-1.0.39-temp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN_ID: "52963188248"
+      TAG: v1.0.39
+    steps:
+      - name: Wait for Build Kadr APK and publish Kadr 1.0.39
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/86805f8" --jq .sha)"
+          echo "target=$TARGET_SHA tag=$TAG build_run=$BUILD_RUN_ID"
+          case "$TARGET_SHA" in 86805f8*) ;; *) echo "Unexpected target SHA"; exit 1;; esac
+
+          active_runs() {
+            for s in in_progress queued waiting; do
+              gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=${s}&per_page=100" --jq '.workflow_runs[]'
+            done
+          }
+          earlier_active() {
+            active_runs | jq -s '[.[] | select(.name | test("^Publish Kadr 1\\.0\\.(2[0-9]|3[0-8])\\b"))] | length'
+          }
+          other_builds() {
+            active_runs | jq -s --arg id "$BUILD_RUN_ID" '[.[] | select(.name == "Build Kadr APK" and (.id | tostring) != $id)] | length'
+          }
+
+          for i in $(seq 1 540); do
+            read -r status conclusion head_sha <<<"$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq '[.status, (.conclusion // "null"), .head_sha] | @tsv')"
+            echo "wait-build $i status=$status conclusion=$conclusion head=$head_sha"
+            test "$head_sha" = "$TARGET_SHA"
+            if [ "$status" = "completed" ] && [ "$conclusion" = "success" ]; then
+              break
+            fi
+            if [ "$status" = "completed" ]; then
+              others="$(other_builds)"
+              earlier="$(earlier_active)"
+              echo "completed-not-success other_builds=$others earlier_publish=$earlier"
+              if [ "$others" -eq 0 ] && [ "$earlier" -eq 0 ]; then
+                echo "Re-running Build Kadr APK run $BUILD_RUN_ID on $TARGET_SHA"
+                gh run rerun "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" || true
+                sleep 30
+              else
+                sleep 20
+              fi
+            else
+              sleep 20
+            fi
+            if [ "$i" -eq 540 ]; then
+              echo "Build did not succeed in time"
+              exit 1
+            fi
+          done
+
+          for i in $(seq 1 180); do
+            earlier="$(earlier_active)"
+            echo "wait-earlier-publish $i earlier_publish=$earlier"
+            if [ "$earlier" -eq 0 ]; then
+              break
+            fi
+            sleep 20
+            if [ "$i" -eq 180 ]; then
+              echo "Earlier publish workflows still active"
+              exit 1
+            fi
+          done
+
+          rm -rf artifact
+          mkdir -p artifact
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name kadr-app-release-apk --dir artifact
+          APK="$(find artifact -type f \( -name 'kadr-app-release.apk' -o -name 'app-release.apk' \) | head -n 1)"
+          test -n "$APK"
+          cp "$APK" ./kadr-app-release.apk
+          ls -lh ./kadr-app-release.apk
+          sha256sum ./kadr-app-release.apk
+
+          cat > notes.md <<'EOF'
+          ## كادر 1.0.39
+
+          - تظهر صورة بروفايل المصور الصغيرة بشكل دائري بجانب اسمه على بطاقة المصور وفي صفحته الشخصية.
+          - عند عدم وجود صورة بروفايل، تظهر الأحرف الأولى من اسم المصور كبديل داخل الدائرة.
+          - يبقى ترتيب ظهور عناصر البطاقة واضحًا بحيث لا تحجب الصورة الصغيرة بقية المعلومات.
+
+          ملف التثبيت: `kadr-app-release.apk`
+          EOF
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" ./kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "كادر 1.0.39" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" ./kadr-app-release.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "كادر 1.0.39" --notes-file notes.md --latest
+          fi
+
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,name,url,assets
+
+          for i in $(seq 1 100); do
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest >/dev/null
+            latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+            earlier="$(earlier_active)"
+            echo "latest-guard $i latest=$latest earlier_publish=$earlier"
+            if [ "$i" -ge 24 ] && [ "$earlier" -eq 0 ]; then
+              break
+            fi
+            sleep 15
+          done
+
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          echo "final_latest=$latest"
+          test "$latest" = "$TAG"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '{tag_name, name, html_url, target_commitish, assets: [.assets[] | {name, size, browser_download_url}]}'
