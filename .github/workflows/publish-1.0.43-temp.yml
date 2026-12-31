@@ -44,7 +44,7 @@ jobs:
           test "$3" = "$TARGET_SHA"
           if [ "$1" = "completed" ] && [ "$2" = "success" ]; then USE_RUN="$BUILD_RUN_ID"; fi
           if [ -z "$USE_RUN" ]; then
-            BRANCHES="temp-build-kadr-1.0.43 temp-build-kadr-1.0.43-b temp-build-kadr-1.0.43-c"
+            BRANCHES="temp-build-kadr-1.0.43 temp-build-kadr-1.0.43-b temp-build-kadr-1.0.43-c temp-build-kadr-1.0.43-d temp-build-kadr-1.0.43-e temp-build-kadr-1.0.43-f"
             for BRANCH in $BRANCHES; do
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
               gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$TARGET_SHA" || true
@@ -90,7 +90,7 @@ jobs:
           ls -l "$APK"
           sha256sum "$APK"
           test "$(stat -c%s "$APK")" -gt 10000000
-          for BRANCH in temp-build-kadr-1.0.43 temp-build-kadr-1.0.43-b temp-build-kadr-1.0.43-c; do
+          for BRANCH in temp-build-kadr-1.0.43 temp-build-kadr-1.0.43-b temp-build-kadr-1.0.43-c temp-build-kadr-1.0.43-d temp-build-kadr-1.0.43-e temp-build-kadr-1.0.43-f; do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
           done
           stable=0
