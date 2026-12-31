@@ -31,53 +31,72 @@ jobs:
             *) echo "Resolved SHA does not match target"; exit 1 ;;
           esac
           test "${#FULL_SHA}" -eq 40
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${TEMP_BRANCH}" >/dev/null 2>&1; then
-            branch_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${TEMP_BRANCH}" --jq .object.sha)"
-            echo "Existing temp branch at ${branch_sha}"
-            test "${branch_sha}" = "${FULL_SHA}"
-          else
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${TEMP_BRANCH}" -f sha="${FULL_SHA}"
-          fi
-          run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${TEMP_BRANCH}" --limit 20 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .status == \"completed\" and .conclusion == \"success\")][0].databaseId // empty")"
+          branches=("${TEMP_BRANCH}" "${TEMP_BRANCH}-b" "${TEMP_BRANCH}-c" "${TEMP_BRANCH}-d" "${TEMP_BRANCH}-e" "${TEMP_BRANCH}-f")
+          for branch in "${branches[@]}"; do
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${branch}" >/dev/null 2>&1; then
+              branch_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${branch}" --jq .object.sha)"
+              echo "Existing temp branch ${branch} at ${branch_sha}"
+              test "${branch_sha}" = "${FULL_SHA}"
+            else
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${branch}" -f sha="${FULL_SHA}" >/dev/null
+              echo "Created temp branch ${branch}"
+            fi
+          done
+          run_id=""
           conclusion=""
-          if [ -n "${run_id}" ]; then
-            echo "Reusing successful Build Kadr APK run ${run_id} for ${FULL_SHA}"
-            conclusion="success"
-          fi
-          for attempt in 1 2 3 4 5 6; do
+          for branch in "${branches[@]}"; do
+            found="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${branch}" --limit 20 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .status == \"completed\" and .conclusion == \"success\")][0].databaseId // empty")"
+            if [ -n "${found}" ]; then run_id="${found}"; conclusion="success"; echo "Reusing successful build ${run_id} on ${branch}"; break; fi
+          done
+          for round in 1 2 3; do
             if [ "${conclusion}" = "success" ]; then break; fi
             before="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             sleep 2
-            dispatched=0
-            for d in 1 2 3 4 5; do
-              if gh workflow run build-apk.yml --repo "${GITHUB_REPOSITORY}" --ref "${TEMP_BRANCH}"; then dispatched=1; break; fi
-              echo "Dispatch attempt ${d} failed; retrying"
-              sleep 30
+            for branch in "${branches[@]}"; do
+              for d in 1 2 3 4 5; do
+                if gh workflow run build-apk.yml --repo "${GITHUB_REPOSITORY}" --ref "${branch}"; then echo "Dispatched build on ${branch}"; break; fi
+                echo "Dispatch on ${branch} attempt ${d} failed; retrying"
+                sleep 20
+              done
             done
-            test "${dispatched}" -eq 1
-            run_id=""
-            for i in $(seq 1 30); do
-              sleep 10
-              run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${TEMP_BRANCH}" --event workflow_dispatch --limit 20 --json databaseId,headSha,createdAt --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .createdAt >= \"${before}\")][0].databaseId // empty")"
-              if [ -n "${run_id}" ]; then break; fi
+            run_ids=()
+            for branch in "${branches[@]}"; do
+              found=""
+              for i in $(seq 1 30); do
+                found="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-apk.yml --branch "${branch}" --event workflow_dispatch --limit 20 --json databaseId,headSha,createdAt --jq "[.[] | select(.headSha == \"${FULL_SHA}\" and .createdAt >= \"${before}\")][0].databaseId // empty")"
+                if [ -n "${found}" ]; then break; fi
+                sleep 10
+              done
+              if [ -n "${found}" ]; then run_ids+=("${found}"); echo "Round ${round} ${branch} run ${found}"; fi
             done
-            test -n "${run_id}"
-            echo "Build Kadr APK run ${run_id} for ${FULL_SHA} attempt ${attempt}"
+            test "${#run_ids[@]}" -gt 0
             while true; do
-              run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
-              head_sha="$(printf '%s' "${run_json}" | jq -r .head_sha)"
-              status="$(printf '%s' "${run_json}" | jq -r .status)"
-              conclusion="$(printf '%s' "${run_json}" | jq -r '.conclusion // ""')"
-              echo "Build run ${run_id}: head=${head_sha} status=${status} conclusion=${conclusion}"
-              test "${head_sha}" = "${FULL_SHA}"
-              if [ "${status}" = "completed" ]; then break; fi
+              all_done=1
+              for id in "${run_ids[@]}"; do
+                run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}")"
+                head_sha="$(printf '%s' "${run_json}" | jq -r .head_sha)"
+                status="$(printf '%s' "${run_json}" | jq -r .status)"
+                conc="$(printf '%s' "${run_json}" | jq -r '.conclusion // ""')"
+                echo "Build ${id}: head=${head_sha} status=${status} conclusion=${conc}"
+                test "${head_sha}" = "${FULL_SHA}"
+                if [ "${status}" = "completed" ] && [ "${conc}" = "success" ]; then
+                  run_id="${id}"; conclusion="success"
+                fi
+                if [ "${status}" != "completed" ]; then all_done=0; fi
+              done
+              if [ "${conclusion}" = "success" ]; then
+                for id in "${run_ids[@]}"; do
+                  if [ "${id}" != "${run_id}" ]; then gh run cancel "${id}" --repo "${GITHUB_REPOSITORY}" || true; fi
+                done
+                break
+              fi
+              if [ "${all_done}" -eq 1 ]; then break; fi
               sleep 30
             done
-            if [ "${conclusion}" = "success" ]; then break; fi
-            echo "Build attempt ${attempt} ended: ${conclusion}; retrying on same commit"
-            sleep 20
+            echo "Round ${round} conclusion: ${conclusion}"
           done
           test "${conclusion}" = "success"
+          test -n "${run_id}"
           rm -rf artifact
           mkdir -p artifact
           gh run download "${run_id}" --repo "${GITHUB_REPOSITORY}" --name kadr-app-release-apk --dir artifact
@@ -130,7 +149,9 @@ jobs:
             echo "Final Latest: ${latest_tag}"
             test "${latest_tag}" = "v1.0.45"
           fi
-          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${TEMP_BRANCH}" || true
+          for branch in "${branches[@]}"; do
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}" || true
+          done
           for i in 1 2 3 4 5 6 7 8 9 10; do
             file_sha="$(gh api "repos/${GITHUB_REPOSITORY}/contents/.github/workflows/publish-1.0.45-temp.yml" --jq .sha 2>/dev/null || echo "")"
             if [ -z "${file_sha}" ]; then break; fi
