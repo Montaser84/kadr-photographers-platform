@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=29" />
+  <link rel="stylesheet" href="./style.css?v=30" />
 </head>
 <body>
   <div id="boot-overlay" role="status" aria-label="جارٍ التحميل"><div class="boot-spinner"></div></div>
@@ -471,12 +471,13 @@
     <div class="lightbox-frame">
       <button type="button" class="lightbox-ctrl" id="lightbox-prev" style="position:absolute; inset-inline-end:10px;">‹</button>
       <img id="lightbox-img" src="" alt="" />
+      <video id="lightbox-video" controls playsinline hidden></video>
       <button type="button" class="lightbox-ctrl" id="lightbox-next" style="position:absolute; inset-inline-start:10px;">›</button>
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=29"></script>
+  <script src="./app.js?v=30"></script>
 </body>
 </html>

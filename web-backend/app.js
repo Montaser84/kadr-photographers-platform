@@ -257,9 +257,18 @@
     "المميزات (ميزة في كل سطر)": "Features (one per line)",
     "+ إضافة الباقة": "+ Add package",
     "حذف الباقة": "Delete package",
-    "رفع صورة حقيقية إلى معرض أعمالك": "Upload a real photo to your portfolio",
-    "اختر الصورة (JPG / PNG / WebP)": "Choose the photo (JPG / PNG / WebP)",
-    "عنوان الصورة": "Photo title",
+    "رفع صورة أو فيديو إلى معرض أعمالك": "Upload a photo or video to your portfolio",
+    "اختر صورة أو فيديو (JPG / PNG / WebP / MP4)": "Choose a photo or video (JPG / PNG / WebP / MP4)",
+    "عنوان الصورة أو الفيديو": "Photo or video title",
+    "الفيديو لحد 25 ميجابايت، والصورة لحد 8 ميجابايت": "Videos up to 25 MB, photos up to 8 MB",
+    "فيديو": "Video",
+    "أعمال المعرض": "Portfolio items",
+    "رفع وإدارة الصور والفيديو": "Upload & manage photos & videos",
+    "افتح رفع وإدارة الصور والفيديو": "Open photo & video upload",
+    "حذف العمل": "Delete item",
+    "تم حذف العمل": "Item deleted",
+    "تم رفع الفيديو وحفظه على السيرفر!": "Video uploaded and saved on the server!",
+    "رفع للسيرفر": "Upload to server",
     "مثال: جلسة تصوير في القاهرة": "e.g. A photo session in Cairo",
     "رفع الصورة للسيرفر": "Upload photo to server",
     "حذف الصورة": "Delete photo",
@@ -277,7 +286,7 @@
     "حجوزات بانتظار التأكيد": "Bookings awaiting confirmation",
     "البيانات الأساسية": "Basic details",
     "الباقات والأسعار": "Packages & prices",
-    "رفع وإدارة الصور": "Upload & manage photos",
+    "رفع وإدارة الصور والفيديو": "Upload & manage photos",
     // Admin
     "لوحة تحكم الإدارة": "Admin dashboard",
     "سجّل الدخول بحساب مدير الموقع": "Log in with the site admin account",
@@ -1522,6 +1531,10 @@
     bindCardActions();
   }
 
+  function isVideoItem(it) {
+    return it && (it.media_type === "video" || /\.(mp4|webm|mov)(\?|$)/i.test(it.src || ""));
+  }
+
   function renderProfile(p) {
     const faved = state.favorites.has(p.id);
     const hasPhone = Boolean(p.phone_raw);
@@ -1533,7 +1546,9 @@
       <div class="gallery-grid">
         ${(p.portfolio || []).map((it, i) => `
           <button type="button" class="gallery-item" data-lb="${i}">
-            <img src="${esc(it.src)}" alt="${esc(it.title)}" loading="lazy" />
+            ${isVideoItem(it)
+              ? `<video src="${esc(it.src)}" muted playsinline preload="metadata"></video><span class="gallery-video-badge">▶ فيديو</span>`
+              : `<img src="${esc(it.src)}" alt="${esc(it.title)}" loading="lazy" />`}
             <span class="gallery-caption">${esc(it.title)}</span>
           </button>
         `).join("")}
@@ -2000,17 +2015,19 @@
 
     const photosPane = `
       <div class="panel-card">
-        <h2 class="panel-title">رفع صورة حقيقية إلى معرض أعمالك</h2>
+        <h2 class="panel-title">رفع صورة أو فيديو إلى معرض أعمالك</h2>
         <form id="dash-upload-form" class="form-grid" style="align-items:end;">
-          <div class="form-field" style="margin:0;"><label>اختر الصورة (JPG / PNG / WebP)</label><input id="up-file" type="file" accept="image/*" class="input" required /></div>
-          <div class="form-field" style="margin:0;"><label>عنوان الصورة</label><input id="up-title" class="input" placeholder="مثال: جلسة تصوير في القاهرة" /></div>
-          <button type="submit" class="btn btn-accent">رفع الصورة للسيرفر</button>
+          <div class="form-field" style="margin:0;"><label>اختر صورة أو فيديو (JPG / PNG / WebP / MP4)</label><input id="up-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" class="input" required /><small>الفيديو لحد 25 ميجابايت، والصورة لحد 8 ميجابايت</small></div>
+          <div class="form-field" style="margin:0;"><label>عنوان الصورة أو الفيديو</label><input id="up-title" class="input" placeholder="مثال: جلسة تصوير في القاهرة" /></div>
+          <button type="submit" class="btn btn-accent">رفع للسيرفر</button>
         </form>
         <div class="dash-portfolio-grid">
           ${(p.portfolio || []).map((it) => `
             <div class="dash-photo-tile">
-              <img src="${esc(it.src)}" alt="${esc(it.title)}" />
-              <button type="button" class="dash-photo-del" data-del-photo="${it.id}" title="حذف الصورة">✕</button>
+              ${isVideoItem(it)
+                ? `<video src="${esc(it.src)}" muted playsinline preload="metadata" controls></video><span class="gallery-video-badge">▶ فيديو</span>`
+                : `<img src="${esc(it.src)}" alt="${esc(it.title)}" />`}
+              <button type="button" class="dash-photo-del" data-del-photo="${it.id}" title="حذف العمل">✕</button>
             </div>
           `).join("")}
         </div>
@@ -2113,7 +2130,7 @@
       <div class="dash-stats">
         <button type="button" class="dash-stat" data-dstat="reviews" title="افتح تقييماتك"><strong class="ltr-num">${Number(p.rating).toFixed(1)} ★</strong><span>تقييمك العام (${p.review_count})</span></button>
         <button type="button" class="dash-stat ${state.dashTab === "packages" ? "active" : ""}" data-dstat="packages" title="افتح الباقات والأسعار"><strong class="ltr-num">${p.packages.length}</strong><span>الباقات المنشورة</span></button>
-        <button type="button" class="dash-stat ${state.dashTab === "photos" ? "active" : ""}" data-dstat="photos" title="افتح رفع وإدارة الصور"><strong class="ltr-num">${p.portfolio.length}</strong><span>صور المعرض</span></button>
+        <button type="button" class="dash-stat ${state.dashTab === "photos" ? "active" : ""}" data-dstat="photos" title="افتح رفع وإدارة الصور والفيديو"><strong class="ltr-num">${p.portfolio.length}</strong><span>أعمال المعرض</span></button>
         <button type="button" class="dash-stat" data-dstat="bookings" title="افتح الحجوزات"><strong class="ltr-num">${pendingCount}</strong><span>حجوزات بانتظار التأكيد</span></button>
       </div>
 
@@ -2325,10 +2342,11 @@
         const fd = new FormData();
         fd.append("file", file);
         const up = await api("/api/upload", { method: "POST", body: fd });
-        const title = document.getElementById("up-title").value.trim() || "صورة جديدة";
-        const res = await api("/api/me/portfolio", { method: "POST", body: { image_url: up.url, title } });
+        const isVideo = up.media_type === "video";
+        const title = document.getElementById("up-title").value.trim() || (isVideo ? "فيديو جديد" : "صورة جديدة");
+        const res = await api("/api/me/portfolio", { method: "POST", body: { image_url: up.url, title, media_type: up.media_type || "" } });
         state.dashData.photographer = res.photographer;
-        toast("تم رفع الصورة وحفظها على السيرفر!");
+        toast(isVideo ? "تم رفع الفيديو وحفظه على السيرفر!" : "تم رفع الصورة وحفظها على السيرفر!");
         renderDashboard();
       } catch (err) { toast(err.message); }
     });
@@ -2337,7 +2355,7 @@
       try {
         const res = await api(`/api/me/portfolio/${b.dataset.delPhoto}`, { method: "DELETE" });
         state.dashData.photographer = res.photographer;
-        toast("تم حذف الصورة");
+        toast("تم حذف العمل");
         renderDashboard();
       } catch (err) { toast(err.message); }
     }));
@@ -2960,10 +2978,24 @@
     document.getElementById("bk-date-warning").hidden = !busy;
   }
 
+  function closeLightbox() {
+    const vid = document.getElementById("lightbox-video");
+    if (vid) { vid.pause(); vid.removeAttribute("src"); vid.load(); }
+    document.getElementById("lightbox").hidden = true;
+  }
+
   function openLightbox() {
     const it = state.lightboxItems[state.lightboxIndex];
     if (!it) return;
-    document.getElementById("lightbox-img").src = it.src;
+    const img = document.getElementById("lightbox-img");
+    const vid = document.getElementById("lightbox-video");
+    if (isVideoItem(it)) {
+      img.hidden = true; img.removeAttribute("src");
+      vid.hidden = false; vid.src = it.src;
+    } else {
+      vid.pause(); vid.hidden = true; vid.removeAttribute("src"); vid.load();
+      img.hidden = false; img.src = it.src;
+    }
     document.getElementById("lightbox-caption").textContent = it.title;
     document.getElementById("lightbox-counter").textContent = `${state.lightboxIndex + 1} / ${state.lightboxItems.length}`;
     document.getElementById("lightbox").hidden = false;
@@ -3274,7 +3306,7 @@
       applySettings();
     });
 
-    document.getElementById("lightbox-close").addEventListener("click", () => { document.getElementById("lightbox").hidden = true; });
+    document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
     document.getElementById("lightbox-prev").addEventListener("click", () => { state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxItems.length) % state.lightboxItems.length; openLightbox(); });
     document.getElementById("lightbox-next").addEventListener("click", () => { state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxItems.length; openLightbox(); });
   }

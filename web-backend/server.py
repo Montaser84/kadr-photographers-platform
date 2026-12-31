@@ -293,6 +293,15 @@ def specialty_labels(specialties):
 
 
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+# Portfolio videos sit beside the photos in the gallery. MP4/WebM play
+# in every browser; MOV covers iPhone recordings (plays in Safari and
+# most Android browsers).
+VIDEO_EXTS = {".mp4", ".webm", ".mov"}
+
+
+def media_type_for_url(url):
+    ext = Path((url or "").split("?")[0]).suffix.lower()
+    return "video" if ext in VIDEO_EXTS else "photo"
 
 # ---- Admin team roles (Facebook-page style) ----
 # The platform owner is fixed: this account can never be removed or
@@ -328,7 +337,8 @@ def effective_admin_role(email, stored, account_role=""):
 def user_permissions(admin_role):
     return sorted(ROLE_PERMISSIONS.get(admin_role or "", set()))
 
-MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB photos
+MAX_VIDEO_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB portfolio videos
 
 
 @contextmanager
@@ -978,6 +988,11 @@ def init_db():
             """
         )
 
+        # Migration: portfolio items can be a photo or a video.
+        pcols = [r[1] for r in conn.execute("PRAGMA table_info(portfolio_items)").fetchall()]
+        if pcols and "media_type" not in pcols:
+            conn.execute("ALTER TABLE portfolio_items ADD COLUMN media_type TEXT DEFAULT 'photo'")
+
         # Migration for databases created before showcase profiles existed.
         cols = [r[1] for r in conn.execute("PRAGMA table_info(photographers)").fetchall()]
         if "is_showcase" not in cols:
@@ -1535,7 +1550,7 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
     }
     if include_details:
         p_items = conn.execute(
-            "SELECT id, image_url, title, created_at FROM portfolio_items WHERE photographer_id = ? ORDER BY id DESC",
+            "SELECT id, image_url, title, created_at, media_type FROM portfolio_items WHERE photographer_id = ? ORDER BY id DESC",
             (pid,),
         ).fetchall()
         pkgs = conn.execute(
@@ -1555,7 +1570,9 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
             (pid,),
         ).fetchall()
         data["portfolio"] = [
-            {"id": x["id"], "src": x["image_url"], "title": x["title"], "created_at": x["created_at"]}
+            {"id": x["id"], "src": x["image_url"], "title": x["title"], "created_at": x["created_at"],
+             "media_type": (x["media_type"] if "media_type" in x.keys() and x["media_type"] in ("photo", "video")
+                            else media_type_for_url(x["image_url"]))}
             for x in p_items
         ]
         data["packages"] = [
@@ -1721,6 +1738,7 @@ class PackageReq(BaseModel):
 class PortfolioAddReq(BaseModel):
     image_url: str
     title: str = "صورة من معرض الأعمال"
+    media_type: str = ""
 
 
 class AvailabilityReq(BaseModel):
@@ -2432,15 +2450,19 @@ def me(user: dict[str, Any] = Depends(get_current_user)):
 @app.post("/api/upload")
 async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depends(get_current_user)):
     ext = Path(file.filename or "photo.jpg").suffix.lower()
-    if ext not in ALLOWED_EXTS:
-        raise HTTPException(status_code=400, detail="يُسمح فقط بصور JPG أو PNG أو WebP")
+    is_video = ext in VIDEO_EXTS
+    if ext not in ALLOWED_EXTS and not is_video:
+        raise HTTPException(status_code=400, detail="يُسمح فقط بصور JPG أو PNG أو WebP أو فيديو MP4 أو WebM أو MOV")
     content = await file.read()
-    if len(content) > MAX_UPLOAD_BYTES:
+    if is_video and len(content) > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="حجم الفيديو يجب ألا يتجاوز 25 ميجابايت")
+    if not is_video and len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=400, detail="حجم الصورة يجب ألا يتجاوز 8 ميجابايت")
     filename = f"{secrets.token_hex(12)}{ext}"
     out_path = UPLOAD_DIR / filename
     out_path.write_bytes(content)
-    return {"url": f"./uploads/{filename}", "filename": filename}
+    return {"url": f"./uploads/{filename}", "filename": filename,
+            "media_type": "video" if is_video else "photo"}
 
 
 STAFF_LINKED_PROFILE_SQL = """
@@ -3062,10 +3084,13 @@ def delete_package(pkg_id: int, user: dict[str, Any] = Depends(require_photograp
 def add_portfolio_photo(req: PortfolioAddReq, user: dict[str, Any] = Depends(require_photographer)):
     pid = user["photographer_id"]
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # The extension is the truth: a .mp4 is a video even if the client
+    # forgot to say so, and a photo can never be labelled a video.
+    media_type = media_type_for_url(req.image_url)
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at) VALUES (?, ?, ?, ?)",
-            (pid, req.image_url, req.title.strip() or "عمل جديد", now),
+            "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at, media_type) VALUES (?, ?, ?, ?, ?)",
+            (pid, req.image_url, req.title.strip() or "عمل جديد", now, media_type),
         )
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
         return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
