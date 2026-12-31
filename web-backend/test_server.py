@@ -2999,3 +2999,30 @@ def test_account_presence_online_and_last_seen_admin_only():
     # UI: presence pill in the admin accounts list.
     app_js = client.get("/app.js").text
     assert "presenceHtml" in app_js and "أونلاين" in app_js and "أوف" in app_js
+
+
+def test_review_open_to_registered_not_self_no_duplicates():
+    detail = client.get("/api/photographers/youssef-mansoury").json()["photographer"]
+    before = detail["review_count"]
+    # Guest must sign in first.
+    res = client.post("/api/photographers/youssef-mansoury/reviews",
+                      json={"author": "زائر", "rating": 5, "comment": "رائع"})
+    assert res.status_code == 401
+    # Registered client can rate; rating again updates, no duplicate.
+    reg = client.post("/api/auth/register", json={
+        "name": "عميل التقييم", "email": "review-client@example.com",
+        "password": "secret123", "role": "client", "phone": "01055550000"})
+    assert reg.status_code == 200, reg.text
+    token = reg.json()["token"]
+    for rating in (5, 4):
+        res = client.post("/api/photographers/youssef-mansoury/reviews",
+                          json={"author": "عميل التقييم", "rating": rating, "comment": "تجربة"},
+                          headers=auth(token))
+        assert res.status_code == 200, res.text
+    assert res.json()["photographer"]["review_count"] == before + 1
+    # Photographer cannot rate themselves.
+    own = login("youssef@kadr.demo", "123456")
+    res = client.post("/api/photographers/youssef-mansoury/reviews",
+                      json={"author": "يوسف", "rating": 5, "comment": "أنا"},
+                      headers=auth(own))
+    assert res.status_code == 400

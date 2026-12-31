@@ -1603,7 +1603,10 @@
             </div>
           </div>
 
-          <form id="review-form" class="review-form-card">
+          ${p.is_showcase ? `<div class="review-form-card"><p style="margin:0;">التقييمات غير متاحة على بروفايل العرض المبدئي.</p></div>`
+            : state.user?.photographer_id === p.id ? `<div class="review-form-card"><p style="margin:0;">ده بروفايلك، والتقييم مفتوح لعملائك من هنا.</p></div>`
+            : !state.user ? `<div class="review-form-card"><h3 style="margin:0 0 10px; font-size:1.02rem;">قيّم المصور</h3><p style="margin:0 0 12px;">التقييم مفتوح، سجّل الدخول الأول عشان تقيّم.</p><button type="button" class="btn btn-accent" id="review-login-btn" style="width:100%;">تسجيل الدخول والتقييم</button></div>`
+            : `<form id="review-form" class="review-form-card">
             <h3 style="margin:0 0 10px; font-size:1.02rem;">أضف تقييمك</h3>
             <div class="form-field">
               <div class="star-picker">${[1,2,3,4,5].map((s) => `<button type="button" class="star-pick-btn ${s <= state.draftStars ? "active" : ""}" data-star="${s}">★</button>`).join("")}</div>
@@ -1611,7 +1614,7 @@
             <div class="form-field"><input id="rev-author" class="input" placeholder="اسمك" value="${esc(state.user?.name || "")}" required /></div>
             <div class="form-field"><textarea id="rev-comment" rows="3" class="textarea" placeholder="رأيك في الشغل، المواعيد، والأسعار..." required></textarea></div>
             <button type="submit" class="btn btn-accent" style="width:100%;">إرسال التقييم</button>
-          </form>
+          </form>`}
         </div>
         <div class="review-list">
           ${(p.reviews || []).map((r) => `
@@ -1656,14 +1659,15 @@
           </div>
 
           <aside class="contact-card">
-            <div class="contact-rating-box">
+            <button type="button" class="contact-rating-box" data-open-reviews style="width:100%; text-align:inherit; cursor:pointer;" title="قيّم المصور">
               <div>
                 <span style="font-size:0.78rem; color:var(--text-muted); font-weight:700;">التقييم العام</span>
                 <div class="stars-row" style="display:flex; margin-top:3px;">${[1,2,3,4,5].map((s) => `<span style="opacity:${s <= Math.round(p.rating) ? 1 : 0.25}">${ICONS.star}</span>`).join("")}</div>
                 <span style="font-size:0.78rem; color:var(--text-muted);">${p.review_count} تقييم</span>
               </div>
               <div class="big-rating ltr-num">${Number(p.rating).toFixed(1)}</div>
-            </div>
+            </button>
+            ${p.is_showcase || state.user?.photographer_id === p.id ? "" : `<button type="button" class="btn btn-accent" data-open-reviews style="width:100%; margin-top:12px;">★ قيّم المصور</button>`}
             ${!hasPhone ? `
             <div class="phone-box">
               <div><span class="phone-box-label">التواصل</span><span class="phone-box-value">عبر المنصة قريباً — بروفايل عرض مبدئي</span></div>
@@ -1697,6 +1701,8 @@
 
     document.getElementById("back-btn").addEventListener("click", () => { state.selectedId = null; state.selectedProfile = null; render(); });
     document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { state.profileTab = b.dataset.ptab; renderProfile(p); }));
+    document.querySelectorAll("[data-open-reviews]").forEach((b) => b.addEventListener("click", () => { state.profileTab = "reviews"; renderProfile(p); document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }));
+    document.getElementById("review-login-btn")?.addEventListener("click", () => openModal("auth-modal"));
     document.querySelectorAll("[data-lb]").forEach((b) => b.addEventListener("click", () => {
       state.lightboxItems = p.portfolio; state.lightboxIndex = Number(b.dataset.lb); openLightbox();
     }));

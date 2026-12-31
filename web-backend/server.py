@@ -2933,20 +2933,37 @@ def get_photographer(photographer_id: str, user: Optional[dict[str, Any]] = Depe
 
 @app.post("/api/photographers/{photographer_id}/reviews")
 def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
-    author = (req.author or (user["name"] if user else "")).strip()
-    if not author:
-        raise HTTPException(status_code=400, detail="من فضلك اكتب اسمك")
+    # Rating is open to any registered client/visitor from the profile.
+    # Guests must sign in first (so abuse can be traced/limited), a
+    # photographer cannot rate themselves, showcase profiles stay closed,
+    # and each account keeps ONE review per photographer: rating again
+    # updates the existing review instead of stacking duplicates.
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     with get_db() as conn:
-        prow = conn.execute("SELECT id, is_showcase FROM photographers WHERE id = ? AND archived_at IS NULL", (photographer_id,)).fetchone()
+        prow = conn.execute("SELECT id, is_showcase, user_id FROM photographers WHERE id = ? AND archived_at IS NULL", (photographer_id,)).fetchone()
         if not prow:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         if prow["is_showcase"]:
             raise HTTPException(status_code=400, detail="ده بروفايل عرض مبدئي مؤقت، والتقييمات غير متاحة عليه بعد")
-        conn.execute(
-            "INSERT INTO reviews (photographer_id, user_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (photographer_id, user["id"] if user else None, author, req.rating, req.comment.strip(), now),
-        )
+        if not user:
+            raise HTTPException(status_code=401, detail="سجّل الدخول الأول عشان تقيّم المصور")
+        if prow["user_id"] == user["id"] or user.get("photographer_id") == photographer_id:
+            raise HTTPException(status_code=400, detail="مش هينفع تقيّم نفسك")
+        author = (req.author or user["name"]).strip() or user["name"]
+        existing = conn.execute(
+            "SELECT id FROM reviews WHERE photographer_id = ? AND user_id = ?",
+            (photographer_id, user["id"]),
+        ).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE reviews SET author = ?, rating = ?, comment = ?, created_at = ? WHERE id = ?",
+                (author, req.rating, req.comment.strip(), now, existing["id"]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO reviews (photographer_id, user_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (photographer_id, user["id"], author, req.rating, req.comment.strip(), now),
+            )
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (photographer_id,)).fetchone()
         return {"photographer": serialize_photographer(conn, row, include_details=True)}
 

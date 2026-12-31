@@ -2949,6 +2949,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _addReview() async {
+    if (widget.currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('سجّل الدخول الأول عشان تقيّم المصور')));
+      return;
+    }
     final nameCtrl = TextEditingController(text: widget.currentUser?['name']?.toString() ?? '');
     final commentCtrl = TextEditingController();
     int stars = 5;
@@ -3240,7 +3244,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text('تقييمات العملاء', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                    TextButton.icon(onPressed: _addReview, icon: const Icon(Icons.rate_review), label: const Text('أضف تقييم')),
+                    if (_data['is_showcase'] != true && widget.currentUser?['photographer_id'] != _data['id'])
+                      TextButton.icon(onPressed: _addReview, icon: const Icon(Icons.rate_review), label: const Text('قيّم المصور')),
                   ],
                 ),
                 const SizedBox(height: 6),
