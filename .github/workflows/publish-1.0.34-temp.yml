@@ -31,7 +31,9 @@ jobs:
           ref: 0216f03ae0cb654c30a642e80f3ecc8fc7a38f15
 
       - name: Verify app version is 1.0.34
-        run: grep -n '^version:' mobile-flutter/pubspec.yaml && grep -q '^version: 1.0.34' mobile-flutter/pubspec.yaml
+        run: |
+          grep -n '^version:' mobile-flutter/pubspec.yaml
+          grep -q '^version: 1.0.34' mobile-flutter/pubspec.yaml
 
       - name: Try Build Kadr APK run for 0216f03 (rerun if cancelled)
         id: buildrun
