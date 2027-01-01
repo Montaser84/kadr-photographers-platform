@@ -2660,6 +2660,8 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
 
 Widget supportBubble(Map<String, dynamic> m, String mineType, BuildContext context) {
   final mine = m['sender_type'] == mineType;
+  // «Seen» ticks on my own messages: ✓ sent, ✓✓ seen by the other side.
+  final seen = m['seen'] == true || (m['read_at']?.toString().isNotEmpty ?? false);
   final scheme = Theme.of(context).colorScheme;
   final when = (m['created_at']?.toString() ?? '');
   return Align(
@@ -2679,8 +2681,12 @@ Widget supportBubble(Map<String, dynamic> m, String mineType, BuildContext conte
           Text(m['body']?.toString() ?? ''),
           const SizedBox(height: 3),
           Text(
-            '${mine ? 'أنت' : 'فريق كادر'} · ${when.length >= 16 ? when.substring(0, 16).replaceAll('T', ' ') : when}',
-            style: const TextStyle(fontSize: 11),
+            '${mine ? 'أنت' : 'فريق كادر'} · ${when.length >= 16 ? when.substring(0, 16).replaceAll('T', ' ') : when}${mine ? (seen ? '  ✓✓ اتشافت' : '  ✓ اتبعتت') : ''}',
+            style: TextStyle(
+              fontSize: 11,
+              color: mine && seen ? const Color(0xFF1D7A4F) : null,
+              fontWeight: mine && seen ? FontWeight.w700 : null,
+            ),
           ),
         ],
       ),
@@ -3246,6 +3252,7 @@ class AdminSupportThreadScreen extends StatefulWidget {
 
 class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
   final _input = TextEditingController();
+  Timer? _poll;
   List<dynamic> _messages = [];
   String _status = 'open';
   String _contact = '';
@@ -3255,10 +3262,12 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
   void initState() {
     super.initState();
     _load();
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load());
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     _input.dispose();
     super.dispose();
   }

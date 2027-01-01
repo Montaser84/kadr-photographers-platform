@@ -385,6 +385,8 @@
     "إغلاق المحادثة": "Close conversation",
     "فتح المحادثة": "Reopen conversation",
     "اتقفلت المحادثة": "Conversation closed",
+    "اتشافت": "Seen",
+    "اتبعتت": "Sent",
     "اتفتحت المحادثة": "Conversation reopened",
     "مغلقة": "Closed",
     "مفتوحة": "Open",
@@ -1213,7 +1215,12 @@
   function supportMsgHtml(m, mineType) {
     const mine = m.sender_type === mineType;
     const when = (m.created_at || "").slice(0, 16).replace("T", " ");
-    return `<div class="support-msg ${mine ? "mine" : "theirs"}">${esc(m.body)}<small>${mine ? tr("أنت") : tr("فريق كادر")} · <span class="ltr-num">${esc(when)}</span></small></div>`;
+    // «Seen» ticks on my own messages: ✓ sent, ✓✓ seen by the other side.
+    const seen = !!(m.seen || m.read_at);
+    const ticks = mine
+      ? ` <span class="support-ticks${seen ? " seen" : ""}" title="${esc(tr(seen ? "اتشافت" : "اتبعتت"))}" aria-label="${esc(tr(seen ? "اتشافت" : "اتبعتت"))}">${seen ? "✓✓" : "✓"}</span>`
+      : "";
+    return `<div class="support-msg ${mine ? "mine" : "theirs"}">${esc(m.body)}<small>${mine ? tr("أنت") : tr("فريق كادر")} · <span class="ltr-num">${esc(when)}</span>${ticks}</small></div>`;
   }
   function renderSupportMessages() {
     const box = document.getElementById("support-messages");
@@ -1330,9 +1337,20 @@
     const toggle = document.getElementById("admin-support-modal-toggle");
     if (toggle) toggle.textContent = conv.status === "closed" ? tr("فتح المحادثة") : tr("إغلاق المحادثة");
   }
+  let adminSupportPoll = null;
   function openAdminSupportModal() {
     renderAdminSupportModal();
     openModal("admin-support-modal");
+    clearInterval(adminSupportPoll);
+    adminSupportPoll = setInterval(async () => {
+      if (document.getElementById("admin-support-modal").hidden) { clearInterval(adminSupportPoll); return; }
+      const convId = state.adminSupportThread?.conversation?.id;
+      if (!convId) return;
+      try {
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${convId}`);
+        renderAdminSupportModal();
+      } catch {}
+    }, 15000);
     document.getElementById("admin-support-modal-input")?.focus();
   }
 

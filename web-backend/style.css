@@ -541,6 +541,8 @@ html.session-restoring #boot-overlay {
 .support-msg.mine { align-self: flex-start; background: linear-gradient(135deg, #d9a441, #b87c32); color: #181816; border-end-start-radius: 4px; }
 .support-msg.theirs { align-self: flex-end; background: rgba(184,124,50,.16); color: inherit; border-end-end-radius: 4px; }
 .support-msg small { display: block; opacity: .7; font-size: .72rem; margin-top: 3px; }
+.support-ticks { font-size: .78rem; letter-spacing: -2px; opacity: .75; }
+.support-ticks.seen { color: #1d7a4f; opacity: 1; font-weight: 700; }
 .support-compose { display: flex; gap: 8px; align-items: stretch; }
 /* Support/chat compose box: explicit colors so typed text stays clear
    in both themes (the bare textarea used the browser's white background,

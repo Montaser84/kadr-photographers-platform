@@ -1187,7 +1187,8 @@ def init_db():
                 sender_type TEXT NOT NULL CHECK(sender_type IN ('user','admin')),
                 sender_user_id INTEGER REFERENCES users(id),
                 body TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                read_at TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_support_messages_conv
                 ON support_messages(conversation_id, id);
@@ -1422,6 +1423,13 @@ def init_db():
             conn.execute("ALTER TABLE support_conversations ADD COLUMN contact_email TEXT NOT NULL DEFAULT ''")
         if "contact_phone" not in support_cols:
             conn.execute("ALTER TABLE support_conversations ADD COLUMN contact_phone TEXT NOT NULL DEFAULT ''")
+
+        # Migration: «seen» ticks in support chat. read_at is set when
+        # the other side opens the thread (user opens -> admin replies
+        # seen; admin opens -> user messages seen).
+        support_msg_cols = [r[1] for r in conn.execute("PRAGMA table_info(support_messages)").fetchall()]
+        if support_msg_cols and "read_at" not in support_msg_cols:
+            conn.execute("ALTER TABLE support_messages ADD COLUMN read_at TEXT")
 
         # Migration: easy profile/package management (pause/republish a
         # profile, hide a package) — existing rows stay published/active.
@@ -4737,6 +4745,18 @@ def support_contact(req, user):
     return email, phone
 
 
+def support_mark_seen(conn, conv_id, sender_type):
+    """Mark the other side's messages as seen (✓✓) in this thread."""
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(support_messages)").fetchall()]
+    if "read_at" not in cols:
+        return
+    conn.execute(
+        "UPDATE support_messages SET read_at = ? WHERE conversation_id = ? "
+        "AND sender_type = ? AND read_at IS NULL",
+        (datetime.now(timezone.utc).isoformat(), conv_id, sender_type),
+    )
+
+
 def support_serialize(conn, conv, include_messages=True):
     if conv is None:
         return {"conversation": None, "messages": [], "unread": 0}
@@ -4754,14 +4774,17 @@ def support_serialize(conn, conv, include_messages=True):
     }
     messages = []
     if include_messages:
-        messages = [
-            dict(r)
-            for r in conn.execute(
-                "SELECT id, sender_type, body, created_at FROM support_messages "
-                "WHERE conversation_id = ? ORDER BY id ASC LIMIT 500",
-                (conv["id"],),
-            ).fetchall()
-        ]
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(support_messages)").fetchall()]
+        read_expr = "read_at" if "read_at" in cols else "NULL AS read_at"
+        messages = []
+        for r in conn.execute(
+            f"SELECT id, sender_type, body, created_at, {read_expr} FROM support_messages "
+            "WHERE conversation_id = ? ORDER BY id ASC LIMIT 500",
+            (conv["id"],),
+        ).fetchall():
+            msg = dict(r)
+            msg["seen"] = bool(msg.get("read_at"))
+            messages.append(msg)
     return {"conversation": data, "messages": messages}
 
 
@@ -4778,6 +4801,7 @@ def support_my_conversation(
         conn.execute(
             "UPDATE support_conversations SET unread_user = 0 WHERE id = ?", (conv["id"],)
         )
+        support_mark_seen(conn, conv["id"], "admin")
         conv = conn.execute(
             "SELECT * FROM support_conversations WHERE id = ?", (conv["id"],)
         ).fetchone()
@@ -4865,6 +4889,7 @@ def support_send_message(
             raise HTTPException(status_code=429, detail="وصلت لحد الرسائل دلوقتي، حاول بعد ساعة")
         if recent and recent[0]["body"] == body and recent[0]["created_at"] >= minute_ago:
             raise HTTPException(status_code=400, detail="الرسالة دي اتبعتت خلاص")
+        support_mark_seen(conn, conv_id, "admin")
         conn.execute(
             "INSERT INTO support_messages (conversation_id, sender_type, sender_user_id, body, created_at) "
             "VALUES (?, 'user', ?, ?, ?)",
@@ -4931,6 +4956,7 @@ def admin_support_conversation(
         conn.execute(
             "UPDATE support_conversations SET unread_admin = 0 WHERE id = ?", (conversation_id,)
         )
+        support_mark_seen(conn, conversation_id, "user")
         conv = conn.execute(
             "SELECT c.*, COALESCE(NULLIF(c.contact_email, ''), u.email, '') AS contact_email, "
             "COALESCE(NULLIF(c.contact_phone, ''), u.phone, '') AS contact_phone "
@@ -4954,6 +4980,7 @@ def admin_support_reply(
         ).fetchone()
         if conv is None:
             raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+        support_mark_seen(conn, conversation_id, "user")
         conn.execute(
             "INSERT INTO support_messages (conversation_id, sender_type, sender_user_id, body, created_at) "
             "VALUES (?, 'admin', ?, ?, ?)",
