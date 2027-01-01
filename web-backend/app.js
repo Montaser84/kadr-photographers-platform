@@ -54,8 +54,8 @@
     "© 2026 كادر — كل الحقوق محفوظة": "© 2026 Kadr — All rights reserved",
     "تحميل تطبيق Android (APK)": "Download the Android app (APK)",
     "نزّل التطبيق": "Download the app",
-    "🎬 نزّل كادر مونتاج": "🎬 Get Kadr Montage",
-    "🎬 كادر مونتاج": "🎬 Kadr Montage",
+    "🎬 نزّل كادر قط": "🎬 Get Kadr Cut",
+    "🎬 كادر قط": "🎬 Kadr Cut",
     "فتح القائمة": "Open menu",
     "إغلاق القائمة": "Close menu",
     "القائمة": "Menu",
@@ -2388,7 +2388,7 @@
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
           <button type="button" class="btn btn-outline" data-open-editor="photo">🎨 تعديل صورة</button>
           <button type="button" class="btn btn-outline" data-open-editor="video">🎬 مونتاج فيديو</button>
-          <a class="btn btn-outline" href="./montage/" target="_blank" rel="noopener">🎬 كادر مونتاج</a>
+          <a class="btn btn-outline" href="./montage/" target="_blank" rel="noopener">🎬 كادر قط</a>
         </div>
         <small>أدوات خفيفة على جهازك: فلاتر وألوان للصور، وقص ودمج وكتابة على الفيديو.</small>
         <div class="dash-portfolio-grid">

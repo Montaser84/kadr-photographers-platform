@@ -70,7 +70,7 @@ DB_PATH = Path(os.environ.get("KADR_DB_PATH", str(BASE_DIR / "kadr.db")))
 UPLOAD_DIR = Path(os.environ.get("KADR_UPLOAD_DIR", str(BASE_DIR / "uploads")))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-# «كادر مونتاج» (Kadr Montage): a separate product whose built static web
+# «كادر قط» (Kadr Cut): a separate product whose built static web
 # app is served under /montage/ on this site; the Kadr app opens the same
 # page. Only the built files live on the server (web-backend/montage/ by
 # default, or KADR_MONTAGE_DIR); its source stays in a private repository
@@ -1916,7 +1916,7 @@ def _clear_login_failures(key: str) -> None:
 
 
 def _security_headers(scope) -> list[tuple[bytes, bytes]]:
-    # كادر مونتاج runs entirely on the visitor's device: its editor needs
+    # كادر قط runs entirely on the visitor's device: its editor needs
     # blob workers and WebAssembly, which the main site's CSP forbids.
     # Relax only under /montage/; every other path keeps the strict CSP.
     if (scope.get("path") or "").startswith("/montage"):
@@ -5585,7 +5585,7 @@ def download_apk(filename: str = "kadr-app-release.apk"):
     # the versioned name (kadr-app-<version>.apk) works from 1.0.48 on.
     from fastapi.responses import RedirectResponse
     if filename == "kadr-montage":
-        # «نزّل كادر مونتاج» link used on the website and in the app.
+        # «نزّل كادر قط» link used on the website and in the app.
         return RedirectResponse(url="/montage/")
     if filename not in ("kadr-app-release.apk", APP_APK_FILENAME):
         raise HTTPException(status_code=404, detail="Not found")
@@ -5615,7 +5615,7 @@ def serve_terms():
     return FileResponse(BASE_DIR / "terms.html", media_type="text/html")
 
 
-# ---- كادر مونتاج (Kadr Montage) ----
+# ---- كادر قط (Kadr Cut) ----
 # Separate montage product served as a static page of this site at
 # /montage/; the Kadr app opens the same page. The built files are placed
 # on the server only (MONTAGE_DIR) — the source is kept private and is
@@ -5664,9 +5664,9 @@ def serve_kadr_montage(path: str = ""):
                             status_code=404)
     return HTMLResponse(
         "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head>"
-        "<meta charset=\"utf-8\"><title>كادر مونتاج</title></head>"
+        "<meta charset=\"utf-8\"><title>كادر قط</title></head>"
         "<body style=\"font-family:sans-serif;text-align:center;padding:40px\">"
-        "<h1>🎬 كادر مونتاج</h1><p>بيجهّز دلوقتي، جرّب كمان شوية.</p>"
+        "<h1>🎬 كادر قط</h1><p>بيجهّز دلوقتي، جرّب كمان شوية.</p>"
         "<p><a href=\"/\">ارجع لكادر</a></p></body></html>",
         status_code=503,
     )
