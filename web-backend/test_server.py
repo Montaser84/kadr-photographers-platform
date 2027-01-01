@@ -743,7 +743,7 @@ def test_english_language_switcher_and_download_compatibility():
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
     assert 'href="./style.css?v=31"' in index
-    assert 'src="./app.js?v=59"' in index
+    assert 'src="./app.js?v=60"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1118,9 +1118,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v71"' in sw
+    assert 'CACHE_NAME = "kadr-v72"' in sw
     assert '"./style.css?v=31"' in sw
-    assert '"./app.js?v=59"' in sw
+    assert '"./app.js?v=60"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2638,7 +2638,7 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
     assert "welcome-channel-modal" in app_js
     assert "body: { channel }" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v71"' in sw
+    assert 'CACHE_NAME = "kadr-v72"' in sw
 
 
 
@@ -2724,8 +2724,8 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v71"' in sw
-    assert '"./app.js?v=59"' in sw
+    assert 'CACHE_NAME = "kadr-v72"' in sw
+    assert '"./app.js?v=60"' in sw
 
 
 def test_new_photographer_alert_saved_on_total_accounts_square():
@@ -2756,8 +2756,8 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v71"' in sw
-    assert '"./app.js?v=59"' in sw
+    assert 'CACHE_NAME = "kadr-v72"' in sw
+    assert '"./app.js?v=60"' in sw
 
 
 def test_support_compose_text_clear_in_light_and_dark():
@@ -2779,7 +2779,7 @@ def test_support_compose_text_clear_in_light_and_dark():
     assert css.count("--text:") == 2
     # Cache bumped so returning visitors get the clearer box.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v71"' in sw
+    assert 'CACHE_NAME = "kadr-v72"' in sw
     assert '"./style.css?v=31"' in sw
 
 
@@ -2826,8 +2826,8 @@ def test_photographer_qr_code_auto_generated_and_profile_button():
     assert 'id="qr-modal"' in index and 'id="qr-profile-img"' in index
     assert "تنزيل الباركود" in index
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v71"' in sw
-    assert '"./app.js?v=59"' in sw
+    assert 'CACHE_NAME = "kadr-v72"' in sw
+    assert '"./app.js?v=60"' in sw
 
 
 def test_app_qr_barcode_download_button_saves_png():
@@ -2924,7 +2924,7 @@ def test_five_colour_strength_badge_levels():
     assert "other_cooperative_color" in app_js
     assert "author_cooperative_color" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v71"' in sw
+    assert 'CACHE_NAME = "kadr-v72"' in sw
 
 
 def test_photographer_portfolio_video_beside_photos():
@@ -2985,7 +2985,7 @@ def test_photographer_portfolio_video_beside_photos():
     assert "video/mp4" in app_js and "isVideoItem" in app_js
     assert "lightbox-video" in app_js and "lightbox-video" in index
     assert "رفع صورة أو فيديو إلى معرض أعمالك" in app_js
-    assert 'CACHE_NAME = "kadr-v71"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v72"' in (root / "sw.js").read_text(encoding="utf-8")
 
     # Clean up so later tests see the seeded gallery unchanged.
     client.delete(f"/api/me/portfolio/{video['id']}", headers=auth(token))
@@ -3650,8 +3650,8 @@ def test_admin_raises_photographer_total_storage_from_profile():
     assert "_canManageStorageLimit" in dart
     assert "زوّد المساحة" in dart and "storage-limit" in dart
     assert "storageLimitMb" in dart
-    assert 'CACHE_NAME = "kadr-v71"' in (root / "sw.js").read_text(encoding="utf-8")
-    assert "./app.js?v=59" in (root / "index.html").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v72"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=60" in (root / "index.html").read_text(encoding="utf-8")
 
 
 def test_app_drawer_logout_always_visible():
@@ -3668,3 +3668,35 @@ def test_app_drawer_logout_always_visible():
     # at the drawer bottom, and only for signed-in users.
     assert drawer.rindex("],\n                ),\n              ),") < drawer.index("تسجيل الخروج")
     assert "if (widget.currentUser != null)" in drawer[drawer.rindex("],\n                ),\n              ),"):]
+
+
+def test_admin_photographers_list_shows_email_copy_and_profile_button():
+    # Owner request (app screenshot of the dashboard photographers
+    # list): from that list the email is visible, with a copy-email
+    # button and a button that enters the photographer's profile —
+    # on the website and in the app. The account email is admin-only:
+    # the public photographers list must never carry it.
+    public = client.get("/api/photographers").json()["photographers"]
+    assert public and all("email" not in p for p in public)
+    detail = client.get(f"/api/photographers/{public[0]['id']}").json()["photographer"]
+    assert "email" not in detail
+
+    admin = login("admin@kadr.demo", "admin123")
+    overview = client.get("/api/admin/overview", headers=auth(admin)).json()
+    rows = overview["photographers"]
+    assert rows and all("email" in p for p in rows)
+    assert any(p["email"] for p in rows)
+
+    from pathlib import Path
+    root = Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    # Website admin list: email line + copy button + profile button.
+    assert "data-copy-email" in app_js and "نسخ الإيميل" in app_js
+    assert "دخول البروفايل" in app_js
+    assert "تم نسخ الإيميل" in app_js
+    # App admin list: same email + copy + enter-profile buttons.
+    assert "نسخ الإيميل" in dart and "دخول البروفايل" in dart
+    assert "تم نسخ الإيميل" in dart
+    assert 'CACHE_NAME = "kadr-v72"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=60" in (root / "index.html").read_text(encoding="utf-8")

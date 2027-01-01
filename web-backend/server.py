@@ -1899,7 +1899,7 @@ def own_cover_photos(conn: sqlite3.Connection, pid: str, is_showcase: bool) -> l
     return photos
 
 
-def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False, include_visit_stats: bool = False, include_storage_limit: bool = False) -> dict[str, Any]:
+def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False, include_visit_stats: bool = False, include_storage_limit: bool = False, include_email: bool = False) -> dict[str, Any]:
     import json
 
     pid = row["id"]
@@ -1964,6 +1964,13 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "review_count": int(rev_stats["cnt"]),
         "min_price_egp": int(min_pkg["mp"]),
     }
+    if include_email:
+        # Account email for the admin dashboard photographers list
+        # only (owner request: see + copy the email from the list).
+        # Never on the public list/profile, so login emails are not
+        # harvested by visitors.
+        u = conn.execute("SELECT email FROM users WHERE id = ?", (row["user_id"],)).fetchone()
+        data["email"] = (u["email"] if u else "") or ""
     if include_visit_stats:
         # Only for the photographer's own dashboard: how many people
         # opened their profile. Never sent on the public profile.
@@ -5256,7 +5263,7 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
             "featured_enabled": featured_config(conn)["enabled"],
         }
         photographers = [
-            serialize_photographer(conn, r, include_details=False)
+            serialize_photographer(conn, r, include_details=False, include_email=True)
             for r in conn.execute("SELECT * FROM photographers WHERE archived_at IS NULL ORDER BY created_at DESC").fetchall()
         ]
         bookings = [

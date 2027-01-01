@@ -195,6 +195,8 @@
     "البروفايل والأسعار": "Profile & prices",
     "واتساب": "WhatsApp",
     "نسخ": "Copy",
+    "نسخ الإيميل": "Copy email",
+    "دخول البروفايل": "Open profile",
     // Profile
     "الأكثر طلباً": "Most popular",
     "الحجز غير متاح — عرض مبدئي": "Booking unavailable — showcase profile",
@@ -732,6 +734,7 @@
     [/^لوحة تحكم المصور — (.+)$/, (m) => `Photographer dashboard — ${m[1]}`],
     [/^أهلاً بك يا (.+)!$/, (m) => `Welcome, ${m[1]}!`],
     [/^تم نسخ الرقم: (.+)$/, (m) => `Number copied: ${m[1]}`],
+    [/^تم نسخ الإيميل: (.+)$/, (m) => `Email copied: ${m[1]}`],
     [/^(.+) \(خروج\)$/, (m) => `${m[1]} (Log out)`],
     [/^نسخة التطبيق ([\d.]+)$/, (m) => `App version ${m[1]}`],
     [/^تم تحديد موقعك: (.+?)، (.+)$/, (m) => `Location detected: ${tr(m[1])}, ${tr(m[2])}`],
@@ -2951,10 +2954,12 @@
             <div style="font-size:0.86rem; color:var(--text-secondary);">
               <div>${esc(specialtiesLabel(p))} · ${esc(locationLabel(p))}</div>
               <div>الموبايل: <span class="ltr-num">${esc(p.phone_display)}</span> · التقييم: ${p.rating} ★ (${p.review_count})</div>
+              ${p.email ? `<div dir="ltr" style="text-align:right;">${esc(p.email)}</div>` : ""}
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto;">
               ${can("verify") ? `<button type="button" class="btn btn-accent btn-sm" data-adm-verify="${esc(p.id)}">${p.verified ? "إلغاء التوثيق" : "توثيق المصور"}</button>` : ""}
-              <button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة</button>
+              ${p.email ? `<button type="button" class="btn btn-outline btn-sm" data-copy-email="${esc(p.email)}">نسخ الإيميل</button>` : ""}
+              <button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">دخول البروفايل</button>
               ${!p.archived && can("delete") ? `<button type="button" class="btn btn-danger btn-sm" data-adm-del-p="${esc(p.id)}" data-adm-name="${esc(p.name)}">حذف</button>` : ""}
               ${p.archived && can("delete_account") ? `<button type="button" class="btn btn-accent btn-sm" data-adm-restore-p="${esc(p.id)}">استرجاع</button>
               <button type="button" class="btn btn-danger btn-sm" data-adm-perm-p="${esc(p.id)}" data-adm-name="${esc(p.name)}">حذف نهائي</button>` : ""}
@@ -3459,6 +3464,11 @@
       e.stopPropagation();
       const phone = btn.dataset.copyPhone;
       navigator.clipboard?.writeText(phone).then(() => toast(`تم نسخ الرقم: ${phone}`)).catch(() => toast(phone));
+    }));
+    document.querySelectorAll("[data-copy-email]").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const email = btn.dataset.copyEmail;
+      navigator.clipboard?.writeText(email).then(() => toast(`تم نسخ الإيميل: ${email}`)).catch(() => toast(email));
     }));
   }
 

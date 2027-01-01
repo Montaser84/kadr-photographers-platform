@@ -1763,6 +1763,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                                         ),
                                       ],
                                     ),
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: FilledButton.icon(
+                                        onPressed: () => _openProfile(p),
+                                        icon: const Icon(Icons.person_outline, size: 16),
+                                        label: const Text('دخول البروفايل'),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -6158,10 +6167,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
             else
               ...adminPhotographers.map((raw) {
                 final p = Map<String, dynamic>.from(raw as Map);
+                final email = (p['email'] ?? '').toString();
+                void openProfile() {
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => ProfileScreen(
+                      api: widget.api,
+                      summary: p,
+                      formatPrice: widget.formatPrice,
+                      currentUser: widget.user,
+                      onDataChanged: _load,
+                    ),
+                  ));
+                }
+
                 return Card(
-                  child: ListTile(
-                    title: Text('${p['name']}'),
-                    subtitle: Text('${p['specialty_label'] ?? p['specialty'] ?? ''} · ${p['city'] ?? ''}${p['verified'] == true ? ' · موثّق' : ''}'),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${p['name']}',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text('${p['specialty_label'] ?? p['specialty'] ?? ''} · ${p['city'] ?? ''}${p['verified'] == true ? ' · موثّق' : ''}'),
+                        if (email.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(email),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (email.isNotEmpty)
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(text: email));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('تم نسخ الإيميل: $email')),
+                                  );
+                                },
+                                icon: const Icon(Icons.copy, size: 16),
+                                label: const Text('نسخ الإيميل'),
+                              ),
+                            FilledButton.icon(
+                              onPressed: openProfile,
+                              icon: const Icon(Icons.person_outline, size: 16),
+                              label: const Text('دخول البروفايل'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }),
