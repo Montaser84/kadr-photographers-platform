@@ -237,6 +237,7 @@
     "افتح بروفايل أي مصور واختر باقة لإرسال طلب حجز.": "Open any photographer's profile and choose a package to send a booking request.",
     // Photographer dashboard
     "لوحة تحكم المصور": "Photographer dashboard",
+    "لوحة تحكم المصور —": "Photographer dashboard —",
     "سجّل الدخول بحساب مصور لإدارة بروفايلك": "Log in with a photographer account to manage your profile",
     "أنشئ حساب مصور جديد مجانًا لإدارة بروفايلك وباقاتك وحجوزاتك، ويمنحك مدير المنصة علامة التوثيق بعد مراجعة حسابك.": "Create a free photographer account to manage your profile, packages and bookings. The platform admin grants the verified badge after reviewing your account.",
     "دخول كمصور": "Log in as photographer",
@@ -2372,7 +2373,7 @@
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
           <div>
             <div style="display:flex; align-items:center; gap:12px;">
-              <h1 class="hero-title" style="margin-bottom:0;">لوحة تحكم المصور — ${esc(p.name)}</h1>
+              <h1 class="hero-title dash-title" style="margin-bottom:0;">لوحة تحكم المصور — <span class="dash-name">${esc(p.name)}</span></h1>
               ${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}
             </div>
             <p class="hero-desc">عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.</p>

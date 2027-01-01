@@ -4914,7 +4914,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // Profile photo right after the name in the greeting.
           Row(
             children: [
-              Flexible(child: Text('أهلاً ${widget.user['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              Flexible(child: RichText(text: TextSpan(style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface), children: [const TextSpan(text: 'أهلاً '), TextSpan(text: '${widget.user['name']}', style: const TextStyle(color: Color(0xFFD9A056)))]))),
               if (isPhotog && myPhotographer.isNotEmpty) ...[
                 const SizedBox(width: 10),
                 PhotographerAvatar(
