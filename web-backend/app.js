@@ -29,6 +29,7 @@
     "أعمالي": "My work",
     "محادثاتي": "My chats",
     "تنبيهاتي": "My alerts",
+    "معاينة البروفايل": "Preview profile",
     "مراسلة": "Message",
     "الأقرب لي": "Nearest to me",
     "الأحدث": "Newest",
@@ -1436,9 +1437,14 @@
     const box = document.getElementById("alerts-list");
     const items = state.alertsData?.alerts || [];
     box.innerHTML = items.length ? items.map((a) => `
-      <div class="chat-list-item" style="cursor:default;">
-        <span><strong>${esc(alertLabel(a))}</strong>
-        ${(a.notifications || []).map((n) => `<small>مصور جديد: <a href="#" data-alert-profile="${esc(n.photographer_id)}">${esc(n.name || "")}</a> · ${esc([n.area, n.city].filter(Boolean).join("، "))}</small>`).join("") || "<small>لسه مفيش مصورين جداد مطابقين</small>"}
+      <div class="chat-list-item" style="cursor:default;align-items:flex-start;">
+        <span style="flex:1;min-width:0;"><strong>${esc(alertLabel(a))}</strong>
+        ${(a.notifications || []).length ? `<span style="display:grid;gap:10px;margin-top:10px;">${(a.notifications || []).map((n) => `
+          <span class="alert-photographer-box" style="display:grid;gap:6px;padding:12px;border:1px solid rgba(217,160,86,.45);border-radius:14px;">
+            <strong>مصور جديد: ${esc(n.name || "")}</strong>
+            ${[n.area, n.city].filter(Boolean).length ? `<small>${esc([n.area, n.city].filter(Boolean).join("، "))}</small>` : ""}
+            <button type="button" class="btn btn-outline btn-sm" data-alert-profile="${esc(n.photographer_id)}" style="justify-self:start;">معاينة البروفايل</button>
+          </span>`).join("")}</span>` : "<small>لسه مفيش مصورين جداد مطابقين</small>"}
         </span>
         <button type="button" class="btn btn-danger btn-sm" data-del-alert="${a.id}">حذف</button>
       </div>`).join("")

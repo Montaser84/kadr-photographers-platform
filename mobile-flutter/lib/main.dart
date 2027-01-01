@@ -3014,18 +3014,41 @@ class _AlertsScreenState extends State<AlertsScreen> {
                             else
                               ...notes.map((nRaw) {
                                 final n = Map<String, dynamic>.from(nRaw as Map);
-                                return ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: const Icon(Icons.photo_camera_outlined),
-                                  title: Text('مصور جديد: ${n['name'] ?? ''}'),
-                                  subtitle: Text([n['area'], n['city']]
-                                      .map((v) => (v ?? '').toString())
-                                      .where((v) => v.isNotEmpty)
-                                      .join('، ')),
-                                  onTap: () => widget.onOpenProfile({
-                                    'id': n['photographer_id'],
-                                    'name': n['name'] ?? '',
-                                  }),
+                                final place = [n['area'], n['city']]
+                                    .map((v) => (v ?? '').toString())
+                                    .where((v) => v.isNotEmpty)
+                                    .join('، ');
+                                return Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(top: 10),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: const Color(0xFFD9A056)),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(children: [
+                                        const Icon(Icons.photo_camera_outlined),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: Text('مصور جديد: ${n['name'] ?? ''}',
+                                            style: const TextStyle(fontWeight: FontWeight.w700))),
+                                      ]),
+                                      if (place.isNotEmpty) ...[
+                                        const SizedBox(height: 6),
+                                        Text(place),
+                                      ],
+                                      const SizedBox(height: 10),
+                                      OutlinedButton(
+                                        onPressed: () => widget.onOpenProfile({
+                                          'id': n['photographer_id'],
+                                          'name': n['name'] ?? '',
+                                        }),
+                                        child: const Text('معاينة البروفايل'),
+                                      ),
+                                    ],
+                                  ),
                                 );
                               }),
                           ],
