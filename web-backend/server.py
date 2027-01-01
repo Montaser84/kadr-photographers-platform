@@ -5555,7 +5555,7 @@ def serve_index(lang: str = ""):
 
 @app.get("/{filename}")
 def serve_root_file(filename: str):
-    if filename in ("style.css", "app.js", "data.js", "manifest.json", "sw.js", "favicon.ico"):
+    if filename in ("style.css", "app.js", "editor.js", "data.js", "manifest.json", "sw.js", "favicon.ico"):
         fp = BASE_DIR / filename
         if fp.exists():
             return FileResponse(fp)

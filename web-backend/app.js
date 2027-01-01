@@ -269,6 +269,9 @@
     "تم حذف العمل": "Item deleted",
     "تم رفع الفيديو وحفظه على السيرفر!": "Video uploaded and saved on the server!",
     "رفع للسيرفر": "Upload to server",
+    "🎨 تعديل صورة": "🎨 Edit photo",
+    "🎬 مونتاج فيديو": "🎬 Video montage",
+    "أدوات خفيفة على جهازك: فلاتر وألوان للصور، وقص ودمج وكتابة على الفيديو.": "Light on-device tools: photo filters & colours, video trim, merge & text.",
     "مثال: جلسة تصوير في القاهرة": "e.g. A photo session in Cairo",
     "رفع الصورة للسيرفر": "Upload photo to server",
     "حذف الصورة": "Delete photo",
@@ -2264,6 +2267,11 @@
           <div class="form-field" style="margin:0;"><label>عنوان الصورة أو الفيديو</label><input id="up-title" class="input" placeholder="مثال: جلسة تصوير في القاهرة" /></div>
           <button type="submit" class="btn btn-accent">رفع للسيرفر</button>
         </form>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+          <button type="button" class="btn btn-outline" data-open-editor="photo">🎨 تعديل صورة</button>
+          <button type="button" class="btn btn-outline" data-open-editor="video">🎬 مونتاج فيديو</button>
+        </div>
+        <small>أدوات خفيفة على جهازك: فلاتر وألوان للصور، وقص ودمج وكتابة على الفيديو.</small>
         <div class="dash-portfolio-grid">
           ${(p.portfolio || []).map((it) => `
             <div class="dash-photo-tile">
@@ -2596,6 +2604,19 @@
         renderDashboard();
       } catch (err) { toast(err.message); }
     });
+
+    document.querySelectorAll("[data-open-editor]").forEach((b) => b.addEventListener("click", () => {
+      if (!window.openKadrEditor) { toast("أدوات المونتاج لسه بتحمّل، جرّب تاني"); return; }
+      window.openKadrEditor(b.dataset.openEditor, async (blob, name, mediaType) => {
+        const fd = new FormData();
+        fd.append("file", blob, name);
+        const up = await api("/api/upload", { method: "POST", body: fd });
+        const res = await api("/api/me/portfolio", { method: "POST", body: { image_url: up.url, title: mediaType === "video" ? "فيديو بعد المونتاج" : "صورة معدّلة", media_type: up.media_type || mediaType } });
+        state.dashData.photographer = res.photographer;
+        toast(mediaType === "video" ? "تم رفع الفيديو وحفظه على السيرفر!" : "تم رفع الصورة وحفظها على السيرفر!");
+        renderDashboard();
+      });
+    }));
 
     document.querySelectorAll("[data-del-photo]").forEach((b) => b.addEventListener("click", async () => {
       try {

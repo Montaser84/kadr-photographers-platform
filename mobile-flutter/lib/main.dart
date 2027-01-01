@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
@@ -4224,6 +4227,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  /// Light photo editor (filters + colours) beside the upload buttons.
+  Future<void> _openPhotoEditor() async {
+    final picked =
+        await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PhotoEditorPage(
+          imageBytes: bytes,
+          onSave: (png) async {
+            final up = await widget.api.uploadMedia(png, 'kadr-photo.png');
+            await widget.api.request('/api/me/portfolio', method: 'POST', body: {
+              'image_url': up['url'],
+              'title': 'صورة معدّلة',
+              'media_type': up['media_type'] ?? 'photo',
+            });
+          },
+        ),
+      ),
+    );
+    if (saved == true) {
+      await _load();
+      await widget.onRefreshCatalog();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم رفع الصورة المعدّلة في معرضك!')));
+      }
+    }
+  }
+
+  /// Video trim/merge/text runs in the site editor on the device itself
+  /// (no heavy native encoder, nothing processed on the free server):
+  /// edit there, download the result, then upload it with «رفع فيديو».
+  Future<void> _openVideoMontage() async {
+    final base = widget.api.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    await launchUrl(Uri.parse('$base/?editor=video'),
+        mode: LaunchMode.externalApplication);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'قص وادمج واكتب على الفيديو، نزّل النتيجة، وبعدين ارفعها من «رفع فيديو»')));
+    }
+  }
+
   /// Admin welcome message with channel choice: email / support / both.
   Future<void> _sendWelcome(Map<String, dynamic> a) async {
     final channel = await showDialog<String>(
@@ -4953,6 +5002,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _openPhotoEditor,
+                  icon: const Icon(Icons.auto_fix_high_outlined),
+                  label: const Text('🎨 تعديل صورة'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _openVideoMontage,
+                  icon: const Icon(Icons.movie_creation_outlined),
+                  label: const Text('🎬 مونتاج فيديو'),
+                ),
+              ),
+            ]),
+            const Text(
+                'أدوات خفيفة على جهازك: فلاتر وألوان للصور، وقص ودمج وكتابة على الفيديو.',
+                style: TextStyle(fontSize: 12)),
             Builder(builder: (context) {
               final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
               final items = (me['portfolio'] as List<dynamic>?) ?? [];
@@ -5652,6 +5722,186 @@ class _DashboardScreenState extends State<DashboardScreen> {
               );
             }),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Light on-device photo editor: filter presets + colour sliders.
+/// The edited PNG is captured from the preview and handed to [onSave]
+/// (upload to the portfolio). No server processing.
+class PhotoEditorPage extends StatefulWidget {
+  final Uint8List imageBytes;
+  final Future<void> Function(Uint8List png) onSave;
+  const PhotoEditorPage(
+      {super.key, required this.imageBytes, required this.onSave});
+
+  @override
+  State<PhotoEditorPage> createState() => _PhotoEditorPageState();
+}
+
+class _PhotoEditorPageState extends State<PhotoEditorPage> {
+  final _boundaryKey = GlobalKey();
+  double _bri = 100, _con = 100, _sat = 100, _sepia = 0, _gray = 0;
+  bool _saving = false;
+
+  static const _presets = <(String, Map<String, double>)>[
+    ('طبيعي', {}),
+    ('أبيض وأسود', {'gray': 100}),
+    ('سيبيا', {'sepia': 70, 'sat': 80}),
+    ('حيوي', {'sat': 160, 'con': 115}),
+    ('دافي', {'sepia': 35, 'sat': 120, 'bri': 105}),
+    ('بارد', {'sat': 110, 'bri': 102}),
+    ('سينمائي', {'con': 125, 'sat': 75, 'bri': 96}),
+    ('ناعم', {'bri': 112, 'con': 88, 'sat': 90}),
+  ];
+
+  List<double> _matrix() {
+    List<double> mul(List<double> a, List<double> b) {
+      final out = List<double>.filled(20, 0);
+      for (var r = 0; r < 4; r++) {
+        for (var c = 0; c < 5; c++) {
+          var v = c == 4 ? a[r * 5 + 4] : 0.0;
+          for (var k = 0; k < 4; k++) {
+            v += a[r * 5 + k] * b[k * 5 + c];
+          }
+          out[r * 5 + c] = v;
+        }
+      }
+      return out;
+    }
+
+    final b = _bri / 100, c = _con / 100;
+    final off = (1 - c) / 2 * 255 * b;
+    var m = <double>[
+      b * c, 0, 0, 0, off, //
+      0, b * c, 0, 0, off,
+      0, 0, b * c, 0, off,
+      0, 0, 0, 1, 0,
+    ];
+    final s = _sat / 100;
+    const lr = 0.2126, lg = 0.7152, lb = 0.0722;
+    m = mul(m, <double>[
+      lr + (1 - lr) * s, lg - lg * s, lb - lb * s, 0, 0,
+      lr - lr * s, lg + (1 - lg) * s, lb - lb * s, 0, 0,
+      lr - lr * s, lg - lg * s, lb + (1 - lb) * s, 0, 0,
+      0, 0, 0, 1, 0,
+    ]);
+    List<double> blend(List<double> target, double amount) {
+      final a = amount / 100;
+      return List.generate(20, (i) {
+        final ident = (i % 6 == 0) ? 1.0 : 0.0;
+        return ident + (target[i] - ident) * a;
+      });
+    }
+
+    if (_sepia > 0) {
+      m = mul(
+          m,
+          blend(<double>[
+            0.393, 0.769, 0.189, 0, 0,
+            0.349, 0.686, 0.168, 0, 0,
+            0.272, 0.534, 0.131, 0, 0,
+            0, 0, 0, 1, 0,
+          ], _sepia));
+    }
+    if (_gray > 0) {
+      m = mul(
+          m,
+          blend(<double>[
+            lr, lg, lb, 0, 0,
+            lr, lg, lb, 0, 0,
+            lr, lg, lb, 0, 0,
+            0, 0, 0, 1, 0,
+          ], _gray));
+    }
+    return m;
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final boundary = _boundaryKey.currentContext!.findRenderObject()
+          as RenderRepaintBoundary;
+      for (final ratio in [2.0, 1.5, 1.0]) {
+        final image = await boundary.toImage(pixelRatio: ratio);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        final png = data!.buffer.asUint8List();
+        if (png.length <= 8 * 1024 * 1024 || ratio == 1.0) {
+          await widget.onSave(png);
+          if (mounted) Navigator.of(context).pop(true);
+          return;
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _slider(String label, double value, double min, double max,
+      ValueChanged<double> onChanged) {
+    return Row(children: [
+      SizedBox(width: 92, child: Text(label)),
+      Expanded(
+        child: Slider(
+            value: value, min: min, max: max, onChanged: onChanged),
+      ),
+      SizedBox(width: 40, child: Text('${value.round()}')),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('🎨 تعديل صورة')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          RepaintBoundary(
+            key: _boundaryKey,
+            child: ColorFiltered(
+              colorFilter: ColorFilter.matrix(_matrix()),
+              child: Image.memory(widget.imageBytes, fit: BoxFit.contain),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _presets
+                .map((p) => ChoiceChip(
+                      label: Text(p.$1),
+                      selected: false,
+                      onSelected: (_) => setState(() {
+                        _bri = p.$2['bri'] ?? 100;
+                        _con = p.$2['con'] ?? 100;
+                        _sat = p.$2['sat'] ?? 100;
+                        _sepia = p.$2['sepia'] ?? 0;
+                        _gray = p.$2['gray'] ?? 0;
+                      }),
+                    ))
+                .toList(),
+          ),
+          _slider('السطوع', _bri, 40, 180, (v) => setState(() => _bri = v)),
+          _slider('التباين', _con, 40, 180, (v) => setState(() => _con = v)),
+          _slider('تشبع الألوان', _sat, 0, 220,
+              (v) => setState(() => _sat = v)),
+          _slider('سيبيا', _sepia, 0, 100, (v) => setState(() => _sepia = v)),
+          _slider('أبيض وأسود', _gray, 0, 100,
+              (v) => setState(() => _gray = v)),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: const Icon(Icons.cloud_upload_outlined),
+            label: Text(_saving ? 'جاري الرفع…' : 'رفع للمعرض'),
+          ),
         ],
       ),
     );
