@@ -5689,6 +5689,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات', badge: (stats['new_accounts'] as num?)?.toInt() ?? 0),
                 statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),
+                statCard('visitors', ((_visitors?['registered'] as Map?)?['total']) ?? 0, 'الزوار المسجلين (${((_visitors?['registered'] as Map?)?['today']) ?? 0} النهاردة)'),
                 statCard('bookings', stats['bookings_count'], 'كل الحجوزات (${stats['pending_bookings'] ?? 0} جديد)'),
                 statCard('reviews', stats['reviews_count'], 'إجمالي التقييمات'),
                 statCard('visitors', _visitors?['now'] ?? 0, 'الزوار الآن'),
@@ -5709,12 +5710,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: ListTile(
                 title: Text('الزوار الآن: ${_visitors?['now'] ?? 0}'),
                 subtitle: const Text('نشطون الآن لحظيًا'),
-              ),
-            ),
-            Card(
-              child: ListTile(
-                title: Text('الزوار المسجلين: ${((_visitors?['registered'] as Map?)?['total']) ?? 0}'),
-                subtitle: Text('حسابات عملاء مسجلة · ${((_visitors?['registered'] as Map?)?['today']) ?? 0} النهاردة'),
               ),
             ),
             for (final period in const [

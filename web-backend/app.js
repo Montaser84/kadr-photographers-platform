@@ -3045,11 +3045,6 @@
         ${visitorCard("الأسبوع (آخر 7 أيام)", v.week, "week")}
         ${visitorCard("الشهر (آخر 30 يوم)", v.month, "month")}
         ${visitorCard("السنة (آخر 365 يوم)", v.year, "year")}
-        <div class="dash-stat">
-          <strong class="ltr-num" data-live-registered-visitors>${v.registered?.total ?? 0}</strong>
-          <span>الزوار المسجلين</span>
-          <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;">حسابات عملاء مسجلة · <span class="ltr-num" data-live-registered-today>${v.registered?.today ?? 0}</span> النهاردة</div>
-        </div>
       </div>
       <p style="font-size:0.84rem; color:var(--text-secondary);">«الزوار الآن» لحظي: بيزيد وينقص في ثواني مع دخول وخروج الزوار. الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.</p>
     `;
@@ -3173,6 +3168,7 @@
           ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">${s.new_accounts ? `<span class="support-unread-badge dash-stat-badge ltr-num" title="حسابات جديدة">${s.new_accounts > 99 ? "99+" : s.new_accounts}</span>` : ""}<strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></button>`
           : `<div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></div>`}
         <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
+        <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-registered-visitors>${v.registered?.total ?? 0}</strong><span>الزوار المسجلين</span><small class="dash-stat-sub"><span class="ltr-num" data-live-registered-today>${v.registered?.today ?? 0}</span> النهاردة</small></button>
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-visitors-now>${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
