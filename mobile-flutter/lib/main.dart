@@ -2186,6 +2186,9 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
   bool _testing = false;
   String? _statusMsg;
   bool _statusOk = false;
+  bool _checkingUpdate = false;
+  String? _updateMsg;
+  bool _updateOk = false;
 
   @override
   void initState() {
@@ -2238,11 +2241,93 @@ class _SettingsAndLinkViewState extends State<SettingsAndLinkView> {
     }
   }
 
+  /// «التحقق من تحديثات التطبيق»: ask the server for the newest
+  /// published version right now, compare it with this installed
+  /// build, and download it when it is newer. When this build is
+  /// already the newest, say so plainly instead of downloading.
+  Future<void> _checkForUpdate() async {
+    setState(() {
+      _checkingUpdate = true;
+      _updateMsg = null;
+    });
+    try {
+      final settings = await widget.api.request('/api/settings');
+      final latest = settings['app_version'] as String?;
+      if (!mounted) return;
+      if (appUpdateAvailable(latest)) {
+        setState(() {
+          _updateOk = true;
+          _updateMsg = 'في إصدار أحدث ($latest) — بننزّله دلوقتي.';
+        });
+        await launchUrl(
+          apkDownloadUrl(latest),
+          mode: LaunchMode.externalApplication,
+        );
+      } else {
+        setState(() {
+          _updateOk = true;
+          _updateMsg = 'نسختك محدثة ($kAppVersion) — دي أحدث نسخة.';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _updateOk = false;
+        _updateMsg = 'معرفناش نتحقق من التحديثات — اتأكد من النت وحاول تاني.';
+      });
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('تحديثات التطبيق', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                const Text(
+                  'النسخة المثبتة عندك: $kAppVersion',
+                  style: TextStyle(fontSize: 12),
+                ),
+                if (_updateMsg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _updateMsg!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _updateOk ? Colors.green : Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _checkingUpdate ? null : _checkForUpdate,
+                    icon: _checkingUpdate
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.system_update_outlined),
+                    label: Text(_checkingUpdate ? 'جاري التحقق...' : 'التحقق من تحديثات التطبيق'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
         if (widget.isAdmin) ...[
         Card(
           child: Padding(
