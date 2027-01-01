@@ -1,0 +1,78 @@
+name: Publish Kadr Cut app
+
+# Builds the standalone Kadr Cut Android app and publishes it on GitHub
+# Releases under its own tag (kadr-cut-v<version>) with the version in
+# the download file name (kadr-cut-app-<version>.apk). Every version
+# stays available forever, exactly like the Kadr app — never delete an
+# old Kadr Cut release. It is published with --latest=false so the Kadr
+# app keeps the "Latest" badge.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Kadr Cut version to publish"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+
+      - name: Fixed signing key (generate once, keep forever)
+        run: |
+          mkdir -p kadr-cut-app/signing
+          if [ -f kadr-cut-app/signing/keystore.b64 ]; then
+            base64 -d kadr-cut-app/signing/keystore.b64 > kadr-cut-app/signing/kadr-cut.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore kadr-cut-app/signing/kadr-cut.keystore \
+              -alias kadr-cut -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass kadr-cut -keypass kadr-cut \
+              -dname "CN=Kadr Cut, O=Kadr, C=EG"
+            base64 -w0 kadr-cut-app/signing/kadr-cut.keystore > kadr-cut-app/signing/keystore.b64
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add kadr-cut-app/signing/keystore.b64
+            git commit -m "ci: fixed Kadr Cut signing key (generated once, kept for all versions)"
+            git push
+          fi
+
+      - name: Build release APK
+        env:
+          KADR_CUT_KEYSTORE: ${{ github.workspace }}/kadr-cut-app/signing/kadr-cut.keystore
+        run: gradle -p kadr-cut-app assembleRelease --no-daemon
+
+      - name: Name the download file with its version
+        run: |
+          cp kadr-cut-app/app/build/outputs/apk/release/app-release.apk \
+             "kadr-cut-app-${{ inputs.version }}.apk"
+          ls -lh "kadr-cut-app-${{ inputs.version }}.apk"
+
+      - name: Publish release (kept forever, not Latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="kadr-cut-v${{ inputs.version }}"
+          FILE="kadr-cut-app-${{ inputs.version }}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" \
+              --title "Kadr Cut ${{ inputs.version }}" \
+              --notes "تطبيق Kadr Cut ${{ inputs.version }} — برنامج المونتاج المستقل من كادر. كل النسخ محفوظة ومتاحة من أول نسخة لآخر نسخة." \
+              --latest=false
+          fi
