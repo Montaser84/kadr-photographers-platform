@@ -5711,6 +5711,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 subtitle: const Text('نشطون الآن لحظيًا'),
               ),
             ),
+            Card(
+              child: ListTile(
+                title: Text('الزوار المسجلين: ${((_visitors?['registered'] as Map?)?['total']) ?? 0}'),
+                subtitle: Text('حسابات عملاء مسجلة · ${((_visitors?['registered'] as Map?)?['today']) ?? 0} النهاردة'),
+              ),
+            ),
             for (final period in const [
               ['today', 'اليوم'],
               ['week', 'الأسبوع (آخر 7 أيام)'],

@@ -1688,9 +1688,32 @@ def test_visitor_statistics_now_and_periods_privacy_light():
     assert stats["month"]["unique_visitors"] == before["month"]["unique_visitors"] + 5
     assert stats["year"]["unique_visitors"] == before["year"]["unique_visitors"] + 6
 
+    # Registered visitors: client accounts only (total + periods),
+    # archived clients and photographers excluded.
+    reg_before = stats["registered"]
+    assert reg_before["total"] >= 1  # seeded demo client
+    with server.get_db() as conn:
+        for email, role, days_ago, archived in [
+            ("reg-visitor-today@kadr.test", "client", 0, None),
+            ("reg-visitor-old@kadr.test", "client", 40, None),
+            ("reg-visitor-archived@kadr.test", "client", 0, "2027-01-01"),
+            ("reg-photographer@kadr.test", "photographer", 0, None),
+        ]:
+            conn.execute(
+                "INSERT INTO users (name, email, password_hash, role, phone, created_at, archived_at) "
+                "VALUES (?, ?, 'x', ?, '', ?, ?)",
+                (email, email, role, (now - timedelta(days=days_ago)).isoformat(), archived),
+            )
+    reg = client.get("/api/admin/visitors", headers=auth(admin)).json()["visitors"]["registered"]
+    assert reg["total"] == reg_before["total"] + 2
+    assert reg["today"] == reg_before["today"] + 1
+    assert reg["month"] == reg_before["month"] + 1
+    assert reg["year"] == reg_before["year"] + 2
+
     # Overview embeds the same stats for the dashboard cards.
     overview = client.get("/api/admin/overview", headers=auth(admin)).json()
     assert overview["visitors"]["now"] == stats["now"]
+    assert overview["visitors"]["registered"]["total"] == reg["total"]
     assert stats["active_seconds"] == server.VISITOR_ACTIVE_SECONDS <= 30
 
     # Leaving ping drops a visitor out of "now" immediately, while the

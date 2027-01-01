@@ -817,8 +817,24 @@ def visitor_stats(conn, now: Optional[datetime] = None) -> dict[str, Any]:
             (start,),
         ).fetchone()
         periods[key] = {"unique_visitors": row[0], "visits": row[1]}
+    # Registered visitors = client accounts (visitors in Kadr terms),
+    # total plus how many registered in each period. Archived
+    # (soft-deleted) accounts do not count.
+    registered = {
+        "total": conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'client' AND archived_at IS NULL"
+        ).fetchone()[0],
+    }
+    for key, days in (("today", 1), ("week", 7), ("month", 30), ("year", 365)):
+        start = (today - timedelta(days=days - 1)).isoformat()
+        registered[key] = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'client' "
+            "AND archived_at IS NULL AND substr(created_at, 1, 10) >= ?",
+            (start,),
+        ).fetchone()[0]
     return {
         "now": now_count,
+        "registered": registered,
         "active_seconds": VISITOR_ACTIVE_SECONDS,
         "today": periods["today"],
         "week": periods["week"],

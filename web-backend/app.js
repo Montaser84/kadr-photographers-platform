@@ -347,6 +347,8 @@
     "المصورون المسجلون": "Registered photographers",
     "إجمالي التقييمات": "Total reviews",
     "الزوار الآن": "Visitors now",
+    "الزوار المسجلين": "Registered visitors",
+    "حسابات عملاء مسجلة": "Registered client accounts",
     "الدعم الفني": "Support",
     "واتساب": "WhatsApp",
     "واتساب الدعم": "WhatsApp support",
@@ -2837,6 +2839,8 @@
       state.visitorsData = visitors;
       if (state.adminData) state.adminData.visitors = visitors;
       document.querySelectorAll("[data-live-visitors-now]").forEach((el) => { el.textContent = visitors.now ?? 0; });
+      document.querySelectorAll("[data-live-registered-visitors]").forEach((el) => { el.textContent = visitors.registered?.total ?? 0; });
+      document.querySelectorAll("[data-live-registered-today]").forEach((el) => { el.textContent = visitors.registered?.today ?? 0; });
       ["today", "week", "month", "year"].forEach((period) => {
         document.querySelectorAll(`[data-live-visitors-unique="${period}"]`).forEach((el) => { el.textContent = visitors[period]?.unique_visitors ?? 0; });
         document.querySelectorAll(`[data-live-visitors-visits="${period}"]`).forEach((el) => { el.textContent = visitors[period]?.visits ?? 0; });
@@ -3041,6 +3045,11 @@
         ${visitorCard("الأسبوع (آخر 7 أيام)", v.week, "week")}
         ${visitorCard("الشهر (آخر 30 يوم)", v.month, "month")}
         ${visitorCard("السنة (آخر 365 يوم)", v.year, "year")}
+        <div class="dash-stat">
+          <strong class="ltr-num" data-live-registered-visitors>${v.registered?.total ?? 0}</strong>
+          <span>الزوار المسجلين</span>
+          <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;">حسابات عملاء مسجلة · <span class="ltr-num" data-live-registered-today>${v.registered?.today ?? 0}</span> النهاردة</div>
+        </div>
       </div>
       <p style="font-size:0.84rem; color:var(--text-secondary);">«الزوار الآن» لحظي: بيزيد وينقص في ثواني مع دخول وخروج الزوار. الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.</p>
     `;
