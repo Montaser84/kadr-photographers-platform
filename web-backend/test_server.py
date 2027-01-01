@@ -3628,3 +3628,19 @@ def test_admin_raises_photographer_total_storage_from_profile():
     assert "storageLimitMb" in dart
     assert 'CACHE_NAME = "kadr-v71"' in (root / "sw.js").read_text(encoding="utf-8")
     assert "./app.js?v=59" in (root / "index.html").read_text(encoding="utf-8")
+
+
+def test_app_drawer_logout_always_visible():
+    # The drawer menu grew past one screen: a plain Column pushed
+    # «تسجيل الخروج» off the bottom. Menu items must scroll in a
+    # ListView and logout must stay pinned after (outside) it.
+    from pathlib import Path
+    dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    drawer = dart[dart.index("endDrawer: Drawer("):dart.index("body: pages[_tab]")]
+    assert "child: ListView(" in drawer
+    assert "const Spacer(),\n              const Padding(" not in drawer
+    assert drawer.index("child: ListView(") < drawer.index("تسجيل الخروج")
+    # Logout comes after the ListView/Expanded close, i.e. pinned
+    # at the drawer bottom, and only for signed-in users.
+    assert drawer.rindex("],\n                ),\n              ),") < drawer.index("تسجيل الخروج")
+    assert "if (widget.currentUser != null)" in drawer[drawer.rindex("],\n                ),\n              ),"):]

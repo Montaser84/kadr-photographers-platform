@@ -1864,6 +1864,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
+              // Menu items scroll; logout stays pinned below so it is
+              // always visible however many items the menu grows to.
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  children: [
               _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.home_outlined)]),
@@ -2215,10 +2221,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   setState(() => _tab = 2);
                 },
               )),
-              const Spacer(),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Text('© 2026 كادر — كل الحقوق محفوظة', style: TextStyle(fontSize: 12)),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text('© 2026 كادر — كل الحقوق محفوظة', style: TextStyle(fontSize: 12)),
+                  ),
+                  ],
+                ),
               ),
               if (widget.currentUser != null)
                 _DrawerBanner(logout: true, child: ListTile(
