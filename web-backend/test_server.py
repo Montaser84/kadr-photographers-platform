@@ -3322,3 +3322,12 @@ def test_cover_slider_uses_photographers_own_photos_not_stock():
     main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "PageView.builder" in main_dart
     assert "_startTimer" in main_dart
+    # Temporary note for photographers only: add photos of your work.
+    # Site: inside the photographer dashboard, dismissible per profile.
+    assert "ملحوظة: يُفضّل تضيف صور من شغلك" in app_js
+    assert "kadr_photo_note_dismissed_" in app_js
+    assert "photo-note-close" in app_js
+    # App: same note, only in the photographer section, dismissible.
+    assert "ملحوظة: يُفضّل تضيف صور من شغلك" in main_dart
+    assert "_photoNoteDismissed" in main_dart
+    assert "kadr_photo_note_dismissed_" in main_dart

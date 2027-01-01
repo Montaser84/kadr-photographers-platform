@@ -2563,6 +2563,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   void initState() {
     super.initState();
+    _loadPhotoNoteState();
     _load();
   }
 
@@ -4216,6 +4217,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _accountSection = 'all';
   String _adminSection = 'photographers';
   String _mySection = '';
+  // Temporary note for photographers only (add photos of your work):
+  // shown until the photographer closes it, remembered per profile.
+  bool _photoNoteDismissed = false;
   final GlobalKey _myPackagesKey = GlobalKey();
   final GlobalKey _myBookingsKey = GlobalKey();
   final GlobalKey _myProfileKey = GlobalKey();
@@ -4241,6 +4245,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     _visitorsLiveTimer?.cancel();
     super.dispose();
+  }
+
+  String get _photoNoteKey =>
+      'kadr_photo_note_dismissed_${widget.user['photographer_id'] ?? ''}';
+
+  Future<void> _loadPhotoNoteState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() => _photoNoteDismissed = prefs.getBool(_photoNoteKey) ?? false);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _dismissPhotoNote() async {
+    setState(() => _photoNoteDismissed = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_photoNoteKey, true);
+    } catch (_) {}
   }
 
   Future<void> _refreshVisitorsLive() async {
@@ -5049,6 +5073,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           if (isPhotog) ...[
+            if (!_photoNoteDismissed) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0x59D9A056), Color(0x26B87C32)],
+                  ),
+                  border: Border.all(color: const Color(0x8CD9A056)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '📸 ملحوظة: يُفضّل تضيف صور من شغلك',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          tooltip: 'إغلاق الملحوظة',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _dismissPhotoNote,
+                        ),
+                      ],
+                    ),
+                    const Text(
+                      'صور شغلك بتظهر في السلايدر اللي فوق بروفايلك، وبتخلي العملاء يشوفوا مستواك ويثقوا فيك ويحجزوا أسرع.',
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() => _mySection = 'photos');
+                        scrollToKey(_myPhotosKey);
+                      },
+                      child: const Text('ضيف صور شغلك'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Builder(builder: (context) {
               final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});

@@ -237,6 +237,10 @@
     "افتح بروفايل أي مصور واختر باقة لإرسال طلب حجز.": "Open any photographer's profile and choose a package to send a booking request.",
     // Photographer dashboard
     "لوحة تحكم المصور": "Photographer dashboard",
+    "ملحوظة: يُفضّل تضيف صور من شغلك": "Note: it's better to add photos of your work",
+    "صور شغلك بتظهر في السلايدر اللي فوق بروفايلك، وبتخلي العملاء يشوفوا مستواك ويثقوا فيك ويحجزوا أسرع.": "Photos of your work appear in the slider at the top of your profile, so clients can see your level, trust you and book faster.",
+    "ضيف صور شغلك": "Add photos of your work",
+    "إغلاق الملحوظة": "Dismiss note",
     "لوحة تحكم المصور —": "Photographer dashboard —",
     "سجّل الدخول بحساب مصور لإدارة بروفايلك": "Log in with a photographer account to manage your profile",
     "أنشئ حساب مصور جديد مجانًا لإدارة بروفايلك وباقاتك وحجوزاتك، ويمنحك مدير المنصة علامة التوثيق بعد مراجعة حسابك.": "Create a free photographer account to manage your profile, packages and bookings. The platform admin grants the verified badge after reviewing your account.",
@@ -2479,12 +2483,27 @@
         `).join("")}
       </div>
     ` : "";
+    // Temporary note for photographers only: add photos of their work.
+    // It stays until the photographer closes it (remembered per profile
+    // on this device), and never shows to clients, guests or staff --
+    // this dashboard itself is photographer-only.
+    const showPhotoNote = (() => { try { return !localStorage.getItem("kadr_photo_note_dismissed_" + p.id); } catch { return true; } })();
     document.getElementById("app-main").innerHTML = `
       <section class="hero">
         <div class="dash-banner"><h1 class="hero-title dash-title">لوحة تحكم المصور</h1></div>
         <p class="hero-desc dash-hero-desc">عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.</p>
         <div class="dash-hero-actions"><button type="button" class="btn btn-outline btn-sm" data-qr-profile="${esc(p.id)}" data-qr-name="${esc(p.name)}" aria-label="الباركود">${ICONS.qr}<span>الباركود</span></button><button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة بروفايلي العام</button></div>
       </section>
+
+      ${showPhotoNote ? `
+      <div class="photo-note" role="note">
+        <div class="photo-note-text">
+          <strong>📸 ملحوظة: يُفضّل تضيف صور من شغلك</strong>
+          <p>صور شغلك بتظهر في السلايدر اللي فوق بروفايلك، وبتخلي العملاء يشوفوا مستواك ويثقوا فيك ويحجزوا أسرع.</p>
+        </div>
+        <button type="button" class="btn btn-accent btn-sm" id="photo-note-add">ضيف صور شغلك</button>
+        <button type="button" class="photo-note-close" id="photo-note-close" aria-label="إغلاق الملحوظة" title="إغلاق الملحوظة">✕</button>
+      </div>` : ""}
 
       <div class="dash-stats">
         <button type="button" class="dash-stat" data-dstat="reviews" title="افتح تقييماتك"><strong class="ltr-num">${Number(p.rating).toFixed(1)} ★</strong><span>تقييمك العام (${p.review_count})</span></button>
@@ -2504,6 +2523,15 @@
       ${state.dashTab === "profile" ? profilePane : state.dashTab === "packages" ? packagesPane : state.dashTab === "photos" ? photosPane : state.dashTab === "featured" && fd?.enabled ? featuredPane : availPane}
     `;
 
+    document.getElementById("photo-note-close")?.addEventListener("click", () => {
+      try { localStorage.setItem("kadr_photo_note_dismissed_" + p.id, "1"); } catch {}
+      document.querySelector(".photo-note")?.remove();
+    });
+    document.getElementById("photo-note-add")?.addEventListener("click", () => {
+      state.dashTab = "photos";
+      renderDashboard();
+      document.querySelector(".tabs-bar")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     document.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => { state.dashTab = b.dataset.dtab; renderDashboard(); }));
     // The stat squares themselves are clickable: each opens its section.
     document.querySelectorAll("[data-dstat]").forEach((b) => b.addEventListener("click", async () => {
