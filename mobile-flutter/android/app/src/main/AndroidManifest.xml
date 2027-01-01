@@ -3,6 +3,9 @@
     <!-- Auto-select the nearest country/city on-device; coordinates never leave the phone. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Saving the QR barcode PNG into Downloads on Android 9 and older;
+         Android 10+ uses MediaStore and needs no permission. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application
         android:label="@string/app_name"
         android:usesCleartextTraffic="true"

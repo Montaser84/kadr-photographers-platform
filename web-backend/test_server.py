@@ -2830,6 +2830,30 @@ def test_photographer_qr_code_auto_generated_and_profile_button():
     assert '"./app.js?v=59"' in sw
 
 
+def test_app_qr_barcode_download_button_saves_png():
+    # Owner 2027-01-01: the app QR dialog had share only, no download.
+    # Both QR dialogs (photographer profile + own dashboard) now have
+    # «تنزيل الباركود», rendering a PNG locally and saving it through
+    # the native side into Downloads (Android) / share sheet (iOS).
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    dart = (root / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert dart.count("تنزيل الباركود") >= 2
+    assert "downloadQrBarcode" in dart and "QrPainter" in dart
+    assert "toImageData(1024" in dart and "'saveImage'" in dart
+    assert "kadr-qr-" in dart and "تم تنزيل الباركود في التنزيلات" in dart
+    kotlin = (root / "mobile-flutter" / "android" / "app" / "src" / "main"
+              / "kotlin" / "com" / "kadr" / "kadr_app"
+              / "MainActivity.kt").read_text(encoding="utf-8")
+    assert '"saveImage"' in kotlin and "MediaStore.Downloads" in kotlin
+    manifest = (root / "mobile-flutter" / "android" / "app" / "src" / "main"
+                / "AndroidManifest.xml").read_text(encoding="utf-8")
+    assert "WRITE_EXTERNAL_STORAGE" in manifest and 'maxSdkVersion="28"' in manifest
+    swift = (root / "mobile-flutter" / "ios" / "Runner"
+             / "AppDelegate.swift").read_text(encoding="utf-8")
+    assert '"saveImage"' in swift
+
+
 def test_five_colour_strength_badge_levels():
     # Five colours only, weakest to strongest, by successful invite signups.
     cases = [

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -52,6 +53,35 @@ const String kDefaultServerUrl = String.fromEnvironment(
   'KADR_API_URL',
   defaultValue: 'https://kadrplatform.pythonanywhere.com',
 );
+
+/// Downloads the photographer QR barcode as a PNG image: renders it
+/// locally at print size and hands the bytes to the native side
+/// ("kadr/share" saveImage), which saves it into the phone Downloads
+/// folder on Android (share sheet on iOS) so it can be printed on a
+/// card or banner.
+Future<void> downloadQrBarcode(
+    BuildContext context, String url, Object photographerId) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final data = await QrPainter(
+      data: url,
+      version: QrVersions.auto,
+      gapless: true,
+    ).toImageData(1024, format: ui.ImageByteFormat.png);
+    if (data == null) throw StateError('qr render failed');
+    await const MethodChannel('kadr/share').invokeMethod('saveImage', {
+      'filename': 'kadr-qr-$photographerId.png',
+      'bytes': data.buffer.asUint8List(),
+    });
+    messenger.showSnackBar(
+      const SnackBar(content: Text('تم تنزيل الباركود في التنزيلات')),
+    );
+  } catch (_) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text('ما قدرناش ننزّل الباركود، جرّب تاني')),
+    );
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -3489,6 +3519,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await downloadQrBarcode(context, url, _data['id']);
+            },
+            icon: const Icon(Icons.download),
+            label: const Text('تنزيل الباركود'),
+          ),
           FilledButton.icon(
             onPressed: () async {
               Navigator.pop(ctx);
@@ -5479,6 +5517,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+                        FilledButton.icon(
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await downloadQrBarcode(context, url, me['id']);
+                          },
+                          icon: const Icon(Icons.download),
+                          label: const Text('تنزيل الباركود'),
+                        ),
                       ],
                     ),
                   );

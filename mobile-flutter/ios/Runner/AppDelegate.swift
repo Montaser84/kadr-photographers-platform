@@ -37,19 +37,38 @@ import UIKit
       let shareChannel = FlutterMethodChannel(
         name: "kadr/share", binaryMessenger: registrar.messenger())
       shareChannel.setMethodCallHandler { call, result in
-        guard call.method == "shareText" else {
+        guard call.method == "shareText" || call.method == "saveImage" else {
           result(FlutterMethodNotImplemented)
           return
         }
         let args = call.arguments as? [String: Any]
-        let text = args?["text"] as? String ?? ""
+        // saveImage (QR barcode PNG): iOS has no Downloads folder, so
+        // open the share sheet with the image file — "Save Image"
+        // there stores it in Photos for printing.
+        var items: [Any] = [args?["text"] as? String ?? ""]
+        if call.method == "saveImage" {
+          guard let typed = args?["bytes"] as? FlutterStandardTypedData else {
+            result(FlutterError(code: "BAD_ARGS", message: "No image bytes", details: nil))
+            return
+          }
+          let filename = args?["filename"] as? String ?? "kadr-qr.png"
+          let fileUrl = FileManager.default.temporaryDirectory
+            .appendingPathComponent(filename)
+          do {
+            try typed.data.write(to: fileUrl)
+          } catch {
+            result(FlutterError(code: "SAVE_FAILED", message: error.localizedDescription, details: nil))
+            return
+          }
+          items = [fileUrl]
+        }
         guard let root = UIApplication.shared.connectedScenes
           .compactMap({ ($0 as? UIWindowScene)?.keyWindow })
           .first?.rootViewController else {
           result(FlutterError(code: "UNAVAILABLE", message: "No root view controller", details: nil))
           return
         }
-        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         // iPad needs an anchor or the popover crashes.
         sheet.popoverPresentationController?.sourceView = root.view
         sheet.popoverPresentationController?.sourceRect =
