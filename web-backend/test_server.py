@@ -1688,7 +1688,7 @@ def test_visitor_statistics_now_and_periods_privacy_light():
     assert stats["month"]["unique_visitors"] == before["month"]["unique_visitors"] + 5
     assert stats["year"]["unique_visitors"] == before["year"]["unique_visitors"] + 6
 
-    # Registered visitors: client accounts only (total + periods),
+    # Clients card: client accounts only (total + periods),
     # archived clients and photographers excluded.
     reg_before = stats["registered"]
     assert reg_before["total"] >= 1  # seeded demo client

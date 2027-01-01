@@ -348,7 +348,7 @@
     "المصورون المسجلون": "Registered photographers",
     "إجمالي التقييمات": "Total reviews",
     "الزوار الآن": "Visitors now",
-    "الزوار المسجلين": "Registered visitors",
+    "العملاء": "Clients",
     "حسابات عملاء مسجلة": "Registered client accounts",
     "الدعم الفني": "Support",
     "واتساب": "WhatsApp",
@@ -3170,7 +3170,7 @@
           ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">${s.new_accounts ? `<span class="support-unread-badge dash-stat-badge ltr-num" title="حسابات جديدة">${s.new_accounts > 99 ? "99+" : s.new_accounts}</span>` : ""}<strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></button>`
           : `<div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></div>`}
         <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
-        <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-registered-visitors>${v.registered?.total ?? 0}</strong><span>الزوار المسجلين</span><small class="dash-stat-sub"><span class="ltr-num" data-live-registered-today>${v.registered?.today ?? 0}</span> النهاردة</small></button>
+        <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-registered-visitors>${v.registered?.total ?? 0}</strong><span>العملاء</span><small class="dash-stat-sub"><span class="ltr-num" data-live-registered-today>${v.registered?.today ?? 0}</span> النهاردة</small></button>
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-visitors-now>${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
