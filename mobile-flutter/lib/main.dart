@@ -6024,7 +6024,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات', badge: (stats['new_accounts'] as num?)?.toInt() ?? 0),
                 statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),
-                statCard('visitors', ((_visitors?['registered'] as Map?)?['total']) ?? 0, 'العملاء المسجلون (${((_visitors?['registered'] as Map?)?['today']) ?? 0} النهاردة)'),
+                statCard('clients', ((_visitors?['registered'] as Map?)?['total']) ?? 0, 'العملاء المسجلون (${((_visitors?['registered'] as Map?)?['today']) ?? 0} النهاردة)'),
                 statCard('bookings', stats['bookings_count'], 'كل الحجوزات (${stats['pending_bookings'] ?? 0} جديد)'),
                 statCard('reviews', stats['reviews_count'], 'إجمالي التقييمات'),
                 statCard('visitors', _visitors?['now'] ?? 0, 'الزوار الآن'),
@@ -6036,6 +6036,67 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       stats['featured_enabled'] == true ? 'المصور المميز' : 'المصور المميز (مقفولة)'),
               ],
             ),
+            const SizedBox(height: 14),
+          ],
+          if (_isStaff && _adminSection == 'clients') ...[
+            // Registered clients have their own section (separate from
+            // visitors now): tapping the card shows client profiles.
+            Builder(builder: (context) {
+              final clients = ((_accounts?['accounts'] as List<dynamic>?) ?? [])
+                  .map((raw) => Map<String, dynamic>.from(raw as Map))
+                  .where((a) => a['account_role'] == 'client' && a['archived'] != true)
+                  .toList();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('بروفايلات العملاء المسجلين (${clients.length})',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  if (clients.isEmpty)
+                    const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا يوجد عملاء مسجلون بعد')))
+                  else
+                    for (final a in clients)
+                      Card(
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            child: Text(a['name'].toString().trim().isEmpty
+                                ? '؟'
+                                : a['name'].toString().trim().characters.first),
+                          ),
+                          title: Text('${a['name']}'),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (a['email'] != null) Text('${a['email']}'),
+                              if (a['phone'] != null && a['phone'].toString().isNotEmpty)
+                                Text('الموبايل: ${a['phone']}'),
+                              Text('تاريخ التسجيل: ${a['created_at'] ?? ''}'),
+                              Text(a['email_verified'] == true ? '✅ إيميل مؤكد' : '✉️ إيميل غير مؤكد'),
+                              Text(presenceLabel(a),
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: a['online'] == true ? const Color(0xFF1E9E57) : null)),
+                              if (a['email'] != null)
+                                Wrap(spacing: 6, children: [
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      Clipboard.setData(ClipboardData(text: '${a['email']}'));
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('تم نسخ الإيميل: ${a['email']}')),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.copy, size: 16),
+                                    label: const Text('نسخ الإيميل'),
+                                  ),
+                                ]),
+                            ],
+                          ),
+                          isThreeLine: true,
+                        ),
+                      ),
+                ],
+              );
+            }),
             const SizedBox(height: 14),
           ],
           if (_isStaff && _adminSection == 'visitors') ...[

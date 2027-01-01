@@ -356,6 +356,8 @@
     "إجمالي التقييمات": "Total reviews",
     "الزوار الآن": "Visitors now",
     "العملاء المسجلون": "Registered clients",
+    "بروفايلات العملاء المسجلين": "Registered client profiles",
+    "لا يوجد عملاء مسجلون بعد": "No registered clients yet",
     "حسابات عملاء مسجلة": "Registered client accounts",
     "الدعم الفني": "Support",
     "واتساب": "WhatsApp",
@@ -3116,6 +3118,31 @@
         `).join("") || `<div class="empty-state"><p>لا توجد حسابات مطابقة</p></div>`}
       </div>
     `;
+    // Registered clients have their own tab (separate from visitors
+    // now): tapping the card shows each client's profile card.
+    const registeredClients = allAccounts.filter((a) => a.account_role === "client" && !a.archived);
+    const clientsPane = `
+      <h3 style="margin:0 0 10px;">بروفايلات العملاء المسجلين (<span class="ltr-num">${registeredClients.length}</span>)</h3>
+      <div class="bookings-list">
+        ${registeredClients.map((a) => `
+          <article class="booking-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="ph-name-row">${avatarHtml(a.name, "")}<strong>${esc(a.name)}</strong> ${coopBadge(a.cooperative, a.cooperative_label, a.cooperative_color)}</span>
+              <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                ${a.email_verified ? `<span class="status-pill" style="background:#1e9e57;color:#fff;">✅ إيميل مؤكد</span>` : `<span class="status-pill">✉️ إيميل غير مؤكد</span>`}
+                ${presenceHtml(a)}
+              </span>
+            </div>
+            <div style="font-size:0.86rem; color:var(--text-secondary);">
+              ${a.email ? `<div dir="ltr" style="text-align:right;">${esc(a.email)}</div>` : ""}
+              ${a.phone ? `<div>الموبايل: <span class="ltr-num">${esc(a.phone)}</span></div>` : ""}
+              <div>تاريخ التسجيل: <span class="ltr-num">${esc(a.created_at || "")}</span></div>
+            </div>
+            ${a.email ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;"><button type="button" class="btn btn-outline btn-sm" data-copy-email="${esc(a.email)}">نسخ الإيميل</button></div>` : ""}
+          </article>
+        `).join("") || `<div class="empty-state"><p>لا يوجد عملاء مسجلون بعد</p></div>`}
+      </div>
+    `;
     const v = state.visitorsData || d.visitors || { now: 0, today: {}, week: {}, month: {}, year: {} };
     const visitorCard = (label, period, key) => `
       <div class="dash-stat">
@@ -3259,7 +3286,7 @@
           ? `<button type="button" class="dash-stat ${state.adminTab === "accounts" ? "active" : ""}" data-atab="accounts">${s.new_accounts ? `<span class="support-unread-badge dash-stat-badge ltr-num" title="حسابات جديدة">${s.new_accounts > 99 ? "99+" : s.new_accounts}</span>` : ""}<strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></button>`
           : `<div class="dash-stat"><strong class="ltr-num">${s.users_count}</strong><span>إجمالي الحسابات</span><small class="dash-stat-alert-hint">🔔 نبّهني بمصور جديد</small></div>`}
         <button type="button" class="dash-stat ${state.adminTab === "photographers" ? "active" : ""}" data-atab="photographers"><strong class="ltr-num">${s.photographers_count}</strong><span>المصورون المسجلون</span></button>
-        <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-registered-visitors>${v.registered?.total ?? 0}</strong><span>العملاء المسجلون</span><small class="dash-stat-sub"><span class="ltr-num" data-live-registered-today>${v.registered?.today ?? 0}</span> النهاردة</small></button>
+        <button type="button" class="dash-stat ${state.adminTab === "clients" ? "active" : ""}" data-atab="clients"><strong class="ltr-num" data-live-registered-visitors>${v.registered?.total ?? 0}</strong><span>العملاء المسجلون</span><small class="dash-stat-sub"><span class="ltr-num" data-live-registered-today>${v.registered?.today ?? 0}</span> النهاردة</small></button>
         <button type="button" class="dash-stat ${state.adminTab === "bookings" ? "active" : ""}" data-atab="bookings"><strong class="ltr-num">${s.bookings_count}</strong><span>كل الحجوزات (${s.pending_bookings} جديد)</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "reviews" ? "active" : ""}" data-atab="reviews"><strong class="ltr-num">${s.reviews_count}</strong><span>إجمالي التقييمات</span></button>
         <button type="button" class="dash-stat ${state.adminTab === "visitors" ? "active" : ""}" data-atab="visitors"><strong class="ltr-num" data-live-visitors-now>${(state.visitorsData || d.visitors)?.now ?? 0}</strong><span>الزوار الآن</span></button>
@@ -3268,7 +3295,7 @@
         ${can("featured") ? `<button type="button" class="dash-stat ${state.adminTab === "featured" ? "active" : ""}" data-atab="featured"><strong class="ltr-num">${s.featured_pending ?? 0}</strong><span>المصور المميز${s.featured_enabled ? "" : " (مقفولة)"}</span></button>` : ""}
       </div>
 
-      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : state.adminTab === "visitors" ? visitorsPane : state.adminTab === "support" ? supportPane : state.adminTab === "featured" ? featuredPane : reviewsPane}
+      ${state.adminTab === "photographers" ? photographersPane : state.adminTab === "bookings" ? bookingsPane : state.adminTab === "accounts" ? accountsPane : state.adminTab === "team" ? teamPane : state.adminTab === "clients" ? clientsPane : state.adminTab === "visitors" ? visitorsPane : state.adminTab === "support" ? supportPane : state.adminTab === "featured" ? featuredPane : reviewsPane}
     `;
 
     document.getElementById("adm-open-settings")?.addEventListener("click", () => document.getElementById("open-settings-btn").click());
