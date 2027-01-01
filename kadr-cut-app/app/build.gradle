@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.kadr.cut'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.kadr.cut'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    // Fixed signing key (generated once by the publish workflow and kept
+    // in kadr-cut-app/signing/ so every later version installs over the
+    // previous one, exactly like the Kadr app). Not a Play Store key.
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KADR_CUT_KEYSTORE') ?: '../signing/kadr-cut.keystore')
+            storePassword System.getenv('KADR_CUT_STORE_PASSWORD') ?: 'kadr-cut'
+            keyAlias 'kadr-cut'
+            keyPassword System.getenv('KADR_CUT_STORE_PASSWORD') ?: 'kadr-cut'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

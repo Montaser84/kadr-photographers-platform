@@ -1852,7 +1852,7 @@ class _HomeShellState extends State<HomeShell> {
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.movie_creation_outlined)]),
                 title: const Text('🎬 نزّل Kadr Cut'),
                 onTap: () => launchUrl(
-                  Uri.parse('$kDefaultServerUrl/montage/'),
+                  Uri.parse('$kDefaultServerUrl/download/kadr-cut-app-1.0.0.apk'),
                   mode: LaunchMode.externalApplication,
                 ),
               )),

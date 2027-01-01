@@ -3348,15 +3348,28 @@ def test_kadr_montage_page_and_download_links(tmp_path, monkeypatch):
     # Never serve files outside the montage folder.
     res = client.get("/montage/%2e%2e/server.py")
     assert res.status_code in (404, 503) and "FastAPI" not in res.text
-    res = client.get("/download/kadr-montage", follow_redirects=False)
-    assert res.status_code in (302, 307)
-    assert res.headers["location"] == "/montage/"
+    # Kadr Cut is its own standalone app: the download button delivers
+    # the versioned APK file (kadr-cut-app-<version>.apk) from its own
+    # GitHub release tag, and every version stays available forever.
+    expected_cut = (
+        "https://github.com/Montaser84/kadr-photographers-platform"
+        f"/releases/download/kadr-cut-v{server.CUT_APP_VERSION}"
+        f"/{server.CUT_APP_APK_FILENAME}"
+    )
+    assert server.CUT_APP_APK_FILENAME == f"kadr-cut-app-{server.CUT_APP_VERSION}.apk"
+    for path in ("/download/kadr-montage",
+                 f"/download/{server.CUT_APP_APK_FILENAME}"):
+        res = client.get(path, follow_redirects=False)
+        assert res.status_code in (302, 307)
+        assert res.headers["location"] == expected_cut
     home = client.get("/").text
-    assert "نزّل Kadr Cut" in home and 'href="./montage/"' in home
+    assert "نزّل Kadr Cut" in home
+    assert f'href="./download/{server.CUT_APP_APK_FILENAME}"' in home
     from pathlib import Path
     main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "نزّل Kadr Cut" in main_dart
-    assert "/montage/" in main_dart
+    assert "/download/kadr-cut-app-" in main_dart
+    assert "/montage/" in main_dart  # big editor button still opens it
     # Light montage tools removed: Kadr Cut is the only editor, with a
     # big professional button on the site and in the app.
     app_js = (Path(__file__).resolve().parent / "app.js").read_text(encoding="utf-8")
