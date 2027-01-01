@@ -375,77 +375,113 @@ def effective_admin_role(email, stored, account_role=""):
 def user_permissions(admin_role):
     return sorted(ROLE_PERMISSIONS.get(admin_role or "", set()))
 
-# Every photographer starts with a 50 MB limit for each portfolio
-# video and an 8 MB limit for each photo. The owner/admin can raise
-# that photographer's own limits from their profile page; the values
-# are stored per photographer in photographers.video_upload_limit_mb
-# and photographers.image_upload_limit_mb (see the admin endpoints).
+# Every photographer starts with ONE total storage space of 50 MB for
+# everything they upload together (portfolio photos + videos, avatar
+# and cover). The limit is on the total, not on each file. The
+# owner/admin can raise that photographer's total from their profile
+# page; the value is stored per photographer in
+# photographers.storage_limit_mb (see the admin endpoint). The old
+# per-file video/photo columns stay in the table for history but no
+# longer limit anything.
+DEFAULT_STORAGE_LIMIT_MB = 50
 DEFAULT_VIDEO_UPLOAD_LIMIT_MB = 50
 MAX_VIDEO_UPLOAD_BYTES = DEFAULT_VIDEO_UPLOAD_LIMIT_MB * 1024 * 1024
 DEFAULT_IMAGE_UPLOAD_LIMIT_MB = 8
 MAX_UPLOAD_BYTES = DEFAULT_IMAGE_UPLOAD_LIMIT_MB * 1024 * 1024
 
 
-def normalize_video_upload_limit_mb(value) -> int:
-    """A photographer's video limit in MB; never below the default."""
+def normalize_storage_limit_mb(value) -> int:
+    """A photographer's total storage limit in MB; never below default."""
     try:
         limit = int(value)
     except (TypeError, ValueError):
-        return DEFAULT_VIDEO_UPLOAD_LIMIT_MB
-    return max(DEFAULT_VIDEO_UPLOAD_LIMIT_MB, limit)
+        return DEFAULT_STORAGE_LIMIT_MB
+    return max(DEFAULT_STORAGE_LIMIT_MB, limit)
 
 
-def video_upload_limit_mb_from_row(row) -> int:
+def storage_limit_mb_from_row(row) -> int:
     if row is None:
-        return DEFAULT_VIDEO_UPLOAD_LIMIT_MB
+        return DEFAULT_STORAGE_LIMIT_MB
     try:
         keys = row.keys()
     except Exception:
         keys = []
-    if "video_upload_limit_mb" not in keys:
-        return DEFAULT_VIDEO_UPLOAD_LIMIT_MB
-    return normalize_video_upload_limit_mb(row["video_upload_limit_mb"])
+    if "storage_limit_mb" not in keys:
+        return DEFAULT_STORAGE_LIMIT_MB
+    return normalize_storage_limit_mb(row["storage_limit_mb"])
 
 
-def video_upload_limit_mb_for_photographer(conn, photographer_id) -> int:
+def _local_upload_filename(url):
+    """Filename for our own ./uploads/<name> URLs, else None."""
+    text = str(url or "").strip()
+    for prefix in ("./uploads/", "/uploads/", "uploads/"):
+        if text.startswith(prefix):
+            name = text[len(prefix):].split("?")[0].split("#")[0]
+            if name and "/" not in name and "\\" not in name and name not in (".", ".."):
+                return name
+            return None
+    return None
+
+
+def photographer_storage_used_bytes(conn, photographer_id) -> int:
+    """Bytes this photographer's own uploaded files take on disk.
+
+    Counts every local upload referenced by their portfolio, avatar
+    and cover (each file once). Stock/external URLs are not our
+    storage and never count.
+    """
     if not photographer_id:
-        return DEFAULT_VIDEO_UPLOAD_LIMIT_MB
+        return 0
+    names = set()
+    for r in conn.execute(
+            "SELECT image_url FROM portfolio_items WHERE photographer_id = ?",
+            (photographer_id,)):
+        name = _local_upload_filename(r["image_url"])
+        if name:
+            names.add(name)
     row = conn.execute(
-        "SELECT video_upload_limit_mb FROM photographers WHERE id = ?",
-        (photographer_id,),
-    ).fetchone()
-    return video_upload_limit_mb_from_row(row)
+        "SELECT avatar_url, cover_url FROM photographers WHERE id = ?",
+        (photographer_id,)).fetchone()
+    if row:
+        for key in ("avatar_url", "cover_url"):
+            try:
+                name = _local_upload_filename(row[key])
+            except Exception:
+                name = None
+            if name:
+                names.add(name)
+    total = 0
+    for name in names:
+        try:
+            total += (UPLOAD_DIR / name).stat().st_size
+        except OSError:
+            pass
+    return total
 
 
-def normalize_image_upload_limit_mb(value) -> int:
-    """A photographer's photo limit in MB; never below the default."""
-    try:
-        limit = int(value)
-    except (TypeError, ValueError):
-        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
-    return max(DEFAULT_IMAGE_UPLOAD_LIMIT_MB, limit)
+def photographer_storage_state(conn, photographer_id, row=None) -> dict:
+    """Total limit + used + remaining for one photographer."""
+    if row is None and photographer_id:
+        row = conn.execute(
+            "SELECT storage_limit_mb FROM photographers WHERE id = ?",
+            (photographer_id,)).fetchone()
+    limit_mb = storage_limit_mb_from_row(row)
+    used = photographer_storage_used_bytes(conn, photographer_id)
+    limit_bytes = limit_mb * 1024 * 1024
+    return {
+        "storage_limit_mb": limit_mb,
+        "storage_used_mb": round(used / (1024 * 1024), 1),
+        "storage_remaining_mb": round(max(0, limit_bytes - used) / (1024 * 1024), 1),
+        "_used_bytes": used,
+        "_remaining_bytes": max(0, limit_bytes - used),
+    }
 
 
-def image_upload_limit_mb_from_row(row) -> int:
-    if row is None:
-        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
-    try:
-        keys = row.keys()
-    except Exception:
-        keys = []
-    if "image_upload_limit_mb" not in keys:
-        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
-    return normalize_image_upload_limit_mb(row["image_upload_limit_mb"])
-
-
-def image_upload_limit_mb_for_photographer(conn, photographer_id) -> int:
-    if not photographer_id:
-        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
-    row = conn.execute(
-        "SELECT image_upload_limit_mb FROM photographers WHERE id = ?",
-        (photographer_id,),
-    ).fetchone()
-    return image_upload_limit_mb_from_row(row)
+def storage_full_detail(state) -> str:
+    return (f"مساحتك الإجمالية {state['storage_limit_mb']} ميجابايت "
+            f"(المستخدم {state['storage_used_mb']} والمتبقي "
+            f"{state['storage_remaining_mb']}) — امسح حاجة من أعمالك "
+            f"أو اطلب من الإدارة تزود مساحتك")
 
 
 @contextmanager
@@ -1006,6 +1042,7 @@ def init_db():
                 featured_until TEXT,
                 video_upload_limit_mb INTEGER NOT NULL DEFAULT 50,
                 image_upload_limit_mb INTEGER NOT NULL DEFAULT 8,
+                storage_limit_mb INTEGER NOT NULL DEFAULT 50,
                 bio TEXT DEFAULT '',
                 gear TEXT DEFAULT '',
                 cover_url TEXT NOT NULL,
@@ -1428,6 +1465,27 @@ def init_db():
             (DEFAULT_IMAGE_UPLOAD_LIMIT_MB, DEFAULT_IMAGE_UPLOAD_LIMIT_MB),
         )
 
+        # Migration: ONE total storage limit per photographer (photos
+        # + videos together) replacing the per-file limits. Everyone
+        # starts at 50 MB total; a photographer whose per-video limit
+        # the admin had already raised keeps at least that as total.
+        photographer_cols = [r[1] for r in conn.execute("PRAGMA table_info(photographers)").fetchall()]
+        if "storage_limit_mb" not in photographer_cols:
+            conn.execute(
+                "ALTER TABLE photographers ADD COLUMN storage_limit_mb "
+                "INTEGER NOT NULL DEFAULT 50"
+            )
+            conn.execute(
+                "UPDATE photographers SET storage_limit_mb = MAX(?, "
+                "COALESCE(video_upload_limit_mb, ?))",
+                (DEFAULT_STORAGE_LIMIT_MB, DEFAULT_STORAGE_LIMIT_MB),
+            )
+        conn.execute(
+            "UPDATE photographers SET storage_limit_mb = ? "
+            "WHERE storage_limit_mb IS NULL OR storage_limit_mb < ?",
+            (DEFAULT_STORAGE_LIMIT_MB, DEFAULT_STORAGE_LIMIT_MB),
+        )
+
         # Default platform settings
         defaults = {
             "brand_name": "كادر",
@@ -1841,7 +1899,7 @@ def own_cover_photos(conn: sqlite3.Connection, pid: str, is_showcase: bool) -> l
     return photos
 
 
-def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False, include_visit_stats: bool = False, include_video_upload_limit: bool = False, include_image_upload_limit: bool = False) -> dict[str, Any]:
+def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False, include_visit_stats: bool = False, include_storage_limit: bool = False) -> dict[str, Any]:
     import json
 
     pid = row["id"]
@@ -1910,13 +1968,14 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         # Only for the photographer's own dashboard: how many people
         # opened their profile. Never sent on the public profile.
         data["profile_visits"] = profile_visit_stats(conn, pid)
-    if include_video_upload_limit or include_hidden_packages:
+    if include_storage_limit or include_hidden_packages:
         # Private allocation: sent to the photographer themself (their
         # dashboard responses carry hidden packages) and to the
         # owner/admin opening the profile, never to public visitors.
-        data["video_upload_limit_mb"] = video_upload_limit_mb_from_row(row)
-    if include_image_upload_limit or include_hidden_packages:
-        data["image_upload_limit_mb"] = image_upload_limit_mb_from_row(row)
+        state = photographer_storage_state(conn, pid, row)
+        data["storage_limit_mb"] = state["storage_limit_mb"]
+        data["storage_used_mb"] = state["storage_used_mb"]
+        data["storage_remaining_mb"] = state["storage_remaining_mb"]
     if include_details:
         p_items = conn.execute(
             "SELECT id, image_url, title, created_at, media_type FROM portfolio_items WHERE photographer_id = ? ORDER BY id DESC",
@@ -2197,14 +2256,13 @@ def _security_headers(scope) -> list[tuple[bytes, bytes]]:
 def _upload_video_limit_mb(scope) -> int:
     """Upload cap (MB) for /api/upload based on the uploader.
 
-    The default cap is the 50 MB video limit. A photographer whose
-    video or photo limit the admin raised gets the larger of the two
-    here too, otherwise this guard would reject their file before the
-    upload endpoint (which enforces the exact per-photographer limit
-    for the file type) ever sees it. Anyone without a valid
-    session/photographer profile keeps the default cap.
+    The default cap is the 50 MB total storage. A photographer whose
+    total the admin raised gets that total here too, otherwise this
+    guard would reject their file before the upload endpoint (which
+    enforces the exact remaining space) ever sees it. Anyone without
+    a valid session/photographer profile keeps the default cap.
     """
-    limit_mb = DEFAULT_VIDEO_UPLOAD_LIMIT_MB
+    limit_mb = DEFAULT_STORAGE_LIMIT_MB
     authorization = ""
     for name, value in scope.get("headers") or []:
         if name.lower() == b"authorization":
@@ -2215,7 +2273,7 @@ def _upload_video_limit_mb(scope) -> int:
             with get_db() as conn:
                 row = conn.execute(
                     """
-                    SELECT p.video_upload_limit_mb, p.image_upload_limit_mb
+                    SELECT p.storage_limit_mb
                     FROM sessions s
                     JOIN users u ON u.id = s.user_id
                     LEFT JOIN photographers p
@@ -2226,10 +2284,9 @@ def _upload_video_limit_mb(scope) -> int:
                     (authorization[7:], datetime.now(timezone.utc).isoformat()),
                 ).fetchone()
             if row is not None:
-                limit_mb = max(video_upload_limit_mb_from_row(row),
-                               image_upload_limit_mb_from_row(row))
+                limit_mb = storage_limit_mb_from_row(row)
         except Exception:
-            limit_mb = DEFAULT_VIDEO_UPLOAD_LIMIT_MB
+            limit_mb = DEFAULT_STORAGE_LIMIT_MB
     return limit_mb
 
 
@@ -2533,17 +2590,12 @@ class AdminPhotographerEditReq(BaseModel):
     response_time: Optional[str] = None
 
 
-class AdminVideoUploadLimitReq(BaseModel):
-    # The admin writes the photographer's new per-video limit in MB.
-    # 50 is the default every photographer starts with; the admin can
-    # raise it to any larger space for that photographer.
-    video_upload_limit_mb: int = Field(ge=DEFAULT_VIDEO_UPLOAD_LIMIT_MB, le=1000000)
-
-
-class AdminImageUploadLimitReq(BaseModel):
-    # Same for photos: 8 MB is the default every photographer starts
-    # with; the admin can raise it to any larger space.
-    image_upload_limit_mb: int = Field(ge=DEFAULT_IMAGE_UPLOAD_LIMIT_MB, le=1000000)
+class AdminStorageLimitReq(BaseModel):
+    # The admin writes the photographer's new TOTAL storage in MB
+    # (photos + videos together). 50 is the default every
+    # photographer starts with; the admin can raise it to any larger
+    # space for that photographer.
+    storage_limit_mb: int = Field(ge=DEFAULT_STORAGE_LIMIT_MB, le=1000000)
 
 
 class VisitorPingReq(BaseModel):
@@ -3462,16 +3514,22 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
     is_video = ext in VIDEO_EXTS
     if ext not in ALLOWED_EXTS and not is_video:
         raise HTTPException(status_code=400, detail="يُسمح فقط بصور JPG أو PNG أو WebP أو فيديو MP4 أو WebM أو MOV")
-    video_limit_mb = DEFAULT_VIDEO_UPLOAD_LIMIT_MB
-    image_limit_mb = DEFAULT_IMAGE_UPLOAD_LIMIT_MB
+    # ONE total space per photographer: photos and videos together
+    # must fit inside storage_limit_mb. The file itself may use up
+    # to whatever space is still free. Accounts without a
+    # photographer profile keep the old small per-file defaults.
+    pid = user.get("photographer_id")
+    state = None
     with get_db() as conn:
-        if is_video:
-            video_limit_mb = video_upload_limit_mb_for_photographer(
-                conn, user.get("photographer_id"))
-        else:
-            image_limit_mb = image_upload_limit_mb_for_photographer(
-                conn, user.get("photographer_id"))
-    cap = (video_limit_mb if is_video else image_limit_mb) * 1024 * 1024
+        if pid:
+            state = photographer_storage_state(conn, pid)
+    if state is not None:
+        cap = state["_remaining_bytes"]
+        if cap <= 0:
+            raise HTTPException(status_code=400, detail=storage_full_detail(state))
+    else:
+        cap = (DEFAULT_VIDEO_UPLOAD_LIMIT_MB if is_video
+               else DEFAULT_IMAGE_UPLOAD_LIMIT_MB) * 1024 * 1024
     filename = f"{secrets.token_hex(12)}{ext}"
     out_path = UPLOAD_DIR / filename
     part_path = UPLOAD_DIR / f".{filename}.part"
@@ -3486,8 +3544,9 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
                 if size > cap:
                     raise HTTPException(
                         status_code=400,
-                        detail=(f"حجم الفيديو يجب ألا يتجاوز {video_limit_mb} ميجابايت" if is_video
-                                else f"حجم الصورة يجب ألا يتجاوز {image_limit_mb} ميجابايت"),
+                        detail=(storage_full_detail(state) if state is not None
+                                else (f"حجم الفيديو يجب ألا يتجاوز {DEFAULT_VIDEO_UPLOAD_LIMIT_MB} ميجابايت" if is_video
+                                      else f"حجم الصورة يجب ألا يتجاوز {DEFAULT_IMAGE_UPLOAD_LIMIT_MB} ميجابايت")),
                     )
                 out.write(chunk)
         if size == 0:
@@ -3496,10 +3555,15 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
     except BaseException:
         part_path.unlink(missing_ok=True)
         raise
-    return {"url": f"./uploads/{filename}", "filename": filename,
-            "media_type": "video" if is_video else "photo",
-            "video_upload_limit_mb": video_limit_mb,
-            "image_upload_limit_mb": image_limit_mb}
+    result = {"url": f"./uploads/{filename}", "filename": filename,
+              "media_type": "video" if is_video else "photo"}
+    if state is not None:
+        used_mb = round((state["_used_bytes"] + size) / (1024 * 1024), 1)
+        result["storage_limit_mb"] = state["storage_limit_mb"]
+        result["storage_used_mb"] = used_mb
+        result["storage_remaining_mb"] = round(
+            max(0.0, state["storage_limit_mb"] - used_mb), 1)
+    return result
 
 
 STAFF_LINKED_PROFILE_SQL = """
@@ -3599,14 +3663,13 @@ def get_photographer(photographer_id: str, user: Optional[dict[str, Any]] = Depe
         is_owner = bool(user) and user.get("photographer_id") == photographer_id
         if not published and not is_owner and not (user and _is_staff_user(user)):
             raise HTTPException(status_code=404, detail="المصور غير موجود")
-        # The video/photo limits are visible on the profile only to
+        # The total storage is visible on the profile only to
         # the photographer themself and to the owner/admin (the
         # settings permission), who gets the buttons that raise them.
         can_manage_upload_limits = bool(user) and "settings" in user.get("permissions", [])
         return {"photographer": serialize_photographer(
             conn, row, include_details=True,
-            include_video_upload_limit=is_owner or can_manage_upload_limits,
-            include_image_upload_limit=is_owner or can_manage_upload_limits)}
+            include_storage_limit=is_owner or can_manage_upload_limits)}
 
 
 @app.post("/api/photographers/{photographer_id}/visit")
@@ -4168,6 +4231,28 @@ def add_portfolio_photo(req: PortfolioAddReq, user: dict[str, Any] = Depends(req
     # forgot to say so, and a photo can never be labelled a video.
     media_type = media_type_for_url(req.image_url)
     with get_db() as conn:
+        # Attaching an already-uploaded file must still fit the
+        # photographer's TOTAL space (unless it already counts, e.g.
+        # the same file is their avatar/cover).
+        name = _local_upload_filename(req.image_url)
+        if name:
+            state = photographer_storage_state(conn, pid)
+            counted = conn.execute(
+                "SELECT 1 FROM portfolio_items WHERE photographer_id = ? AND image_url = ?",
+                (pid, req.image_url)).fetchone()
+            prow = conn.execute(
+                "SELECT avatar_url, cover_url FROM photographers WHERE id = ?",
+                (pid,)).fetchone()
+            already = bool(counted) or (prow and req.image_url in (
+                prow["avatar_url"] or "", prow["cover_url"] or ""))
+            if not already:
+                try:
+                    fsize = (UPLOAD_DIR / name).stat().st_size
+                except OSError:
+                    fsize = 0
+                if fsize > state["_remaining_bytes"]:
+                    raise HTTPException(status_code=400,
+                                        detail=storage_full_detail(state))
         conn.execute(
             "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at, media_type) VALUES (?, ?, ?, ?, ?)",
             (pid, req.image_url, req.title.strip() or "عمل جديد", now, media_type),
@@ -4192,6 +4277,17 @@ def delete_portfolio_photo(item_id: int, user: dict[str, Any] = Depends(require_
         ).fetchone()
         conn.execute("DELETE FROM portfolio_items WHERE id = ? AND photographer_id = ?", (item_id, pid))
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        if item:
+            # Deleting frees the space for real: remove the file when
+            # nothing else (portfolio/avatar/cover) still uses it.
+            name = _local_upload_filename(item["image_url"])
+            if name:
+                still = conn.execute(
+                    "SELECT 1 FROM portfolio_items WHERE image_url = ? LIMIT 1",
+                    (item["image_url"],)).fetchone()
+                if not still and row and item["image_url"] not in (
+                        row["avatar_url"] or "",):
+                    (UPLOAD_DIR / name).unlink(missing_ok=True)
         if item and row and row["cover_url"] == item["image_url"]:
             nxt = own_cover_photos(conn, pid, bool(row["is_showcase"]) if "is_showcase" in row.keys() else False)
             conn.execute("UPDATE photographers SET cover_url = ? WHERE id = ?", (nxt[0] if nxt else "", pid))
@@ -5529,16 +5625,17 @@ def admin_toggle_verify(photographer_id: str, user: dict[str, Any] = Depends(req
         return {"ok": True, "verified": bool(new_val)}
 
 
-@app.put("/api/admin/photographers/{photographer_id}/video-upload-limit")
-def admin_set_video_upload_limit(photographer_id: str, req: AdminVideoUploadLimitReq,
-                                 user: dict[str, Any] = Depends(require_permission("settings"))):
-    """Owner/admin only: raise one photographer's per-video limit.
+@app.put("/api/admin/photographers/{photographer_id}/storage-limit")
+def admin_set_storage_limit(photographer_id: str, req: AdminStorageLimitReq,
+                            user: dict[str, Any] = Depends(require_permission("settings"))):
+    """Owner/admin only: raise one photographer's TOTAL storage.
 
-    Every photographer starts at 50 MB per portfolio video. From the
-    photographer's profile page the admin writes any larger limit in
-    MB for that photographer alone; nobody else can see or change it.
+    Every photographer starts at 50 MB total for photos and videos
+    together. From the photographer's profile page the admin writes
+    any larger total in MB for that photographer alone; nobody else
+    can see or change it.
     """
-    limit_mb = normalize_video_upload_limit_mb(req.video_upload_limit_mb)
+    limit_mb = normalize_storage_limit_mb(req.storage_limit_mb)
     with get_db() as conn:
         row = conn.execute(
             "SELECT * FROM photographers WHERE id = ? AND archived_at IS NULL",
@@ -5547,59 +5644,23 @@ def admin_set_video_upload_limit(photographer_id: str, req: AdminVideoUploadLimi
         if not row:
             raise HTTPException(status_code=404, detail="المصور غير موجود")
         if "is_showcase" in row.keys() and row["is_showcase"]:
-            raise HTTPException(status_code=400, detail="بروفايل العرض المبدئي مالوش حساب يرفع فيديو")
+            raise HTTPException(status_code=400, detail="بروفايل العرض المبدئي مالوش حساب يرفع ملفات")
         conn.execute(
-            "UPDATE photographers SET video_upload_limit_mb = ? WHERE id = ?",
+            "UPDATE photographers SET storage_limit_mb = ? WHERE id = ?",
             (limit_mb, photographer_id),
         )
         row = conn.execute(
             "SELECT * FROM photographers WHERE id = ?", (photographer_id,)
         ).fetchone()
+        state = photographer_storage_state(conn, photographer_id, row)
         return {
             "ok": True,
             "id": photographer_id,
-            "video_upload_limit_mb": limit_mb,
+            "storage_limit_mb": limit_mb,
+            "storage_used_mb": state["storage_used_mb"],
+            "storage_remaining_mb": state["storage_remaining_mb"],
             "photographer": serialize_photographer(
-                conn, row, include_details=True,
-                include_video_upload_limit=True,
-                include_image_upload_limit=True),
-        }
-
-
-@app.put("/api/admin/photographers/{photographer_id}/image-upload-limit")
-def admin_set_image_upload_limit(photographer_id: str, req: AdminImageUploadLimitReq,
-                                 user: dict[str, Any] = Depends(require_permission("settings"))):
-    """Owner/admin only: raise one photographer's per-photo limit.
-
-    Every photographer starts at 8 MB per photo. From the
-    photographer's profile page the admin writes any larger limit in
-    MB for that photographer alone; nobody else can see or change it.
-    """
-    limit_mb = normalize_image_upload_limit_mb(req.image_upload_limit_mb)
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT * FROM photographers WHERE id = ? AND archived_at IS NULL",
-            (photographer_id,),
-        ).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="المصور غير موجود")
-        if "is_showcase" in row.keys() and row["is_showcase"]:
-            raise HTTPException(status_code=400, detail="بروفايل العرض المبدئي مالوش حساب يرفع صور")
-        conn.execute(
-            "UPDATE photographers SET image_upload_limit_mb = ? WHERE id = ?",
-            (limit_mb, photographer_id),
-        )
-        row = conn.execute(
-            "SELECT * FROM photographers WHERE id = ?", (photographer_id,)
-        ).fetchone()
-        return {
-            "ok": True,
-            "id": photographer_id,
-            "image_upload_limit_mb": limit_mb,
-            "photographer": serialize_photographer(
-                conn, row, include_details=True,
-                include_video_upload_limit=True,
-                include_image_upload_limit=True),
+                conn, row, include_details=True, include_storage_limit=True),
         }
 
 

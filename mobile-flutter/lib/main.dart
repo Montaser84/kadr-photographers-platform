@@ -3522,34 +3522,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  int get _videoUploadLimitMb =>
-      (_data['video_upload_limit_mb'] as num?)?.toInt() ?? 50;
+  int get _storageLimitMb =>
+      (_data['storage_limit_mb'] as num?)?.toInt() ?? 50;
 
-  int get _imageUploadLimitMb =>
-      (_data['image_upload_limit_mb'] as num?)?.toInt() ?? 8;
+  num get _storageUsedMb =>
+      (_data['storage_used_mb'] as num?) ?? 0;
 
-  bool get _canManageVideoLimit =>
+  num get _storageRemainingMb =>
+      (_data['storage_remaining_mb'] as num?) ??
+      (_storageLimitMb - _storageUsedMb);
+
+  bool get _canManageStorageLimit =>
       ((widget.currentUser?['permissions'] as List<dynamic>?) ?? [])
           .contains('settings') &&
       _data['is_showcase'] != true;
 
   /// Owner/admin only, from this photographer's profile: raise the
-  /// per-video upload limit above the 50 MB every photographer
-  /// starts with, to any space the admin writes in MB.
-  Future<void> _editVideoUploadLimit() async {
-    final ctrl = TextEditingController(text: '$_videoUploadLimitMb');
+  /// TOTAL storage (photos + videos together) above the 50 MB every
+  /// photographer starts with, to any space the admin writes in MB.
+  Future<void> _editStorageLimit() async {
+    final ctrl = TextEditingController(text: '$_storageLimitMb');
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('🎬 حد رفع الفيديو للمصور (أدمن بس)'),
+        title: const Text('💾 مساحة المصور الإجمالية (أدمن بس)'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('الحد الحالي: $_videoUploadLimitMb ميجابايت للفيديو الواحد'),
+            Text(
+                'المساحة الإجمالية: $_storageLimitMb ميجابايت (المستخدم $_storageUsedMb والمتبقي $_storageRemainingMb)'),
             const SizedBox(height: 8),
             const Text(
-                'كل مصور بيبدأ بحد 50 ميجابايت للفيديو الواحد. اكتب الحد الجديد بالميجا للمصور ده بس.'),
+                'كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اكتب المساحة الجديدة بالميجا للمصور ده بس.'),
             const SizedBox(height: 12),
             TextField(
               controller: ctrl,
@@ -3576,21 +3581,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               }
               try {
                 final res = await widget.api.request(
-                  '/api/admin/photographers/${_data['id']}/video-upload-limit',
+                  '/api/admin/photographers/${_data['id']}/storage-limit',
                   method: 'PUT',
-                  body: {'video_upload_limit_mb': limitMb},
+                  body: {'storage_limit_mb': limitMb},
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (!mounted) return;
                 setState(() {
                   _data = Map<String, dynamic>.from(
                       (res['photographer'] as Map?) ?? _data);
-                  _data['video_upload_limit_mb'] =
-                      res['video_upload_limit_mb'] ?? limitMb;
+                  _data['storage_limit_mb'] =
+                      res['storage_limit_mb'] ?? limitMb;
+                  _data['storage_used_mb'] = res['storage_used_mb'];
+                  _data['storage_remaining_mb'] =
+                      res['storage_remaining_mb'];
                 });
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                     content: Text(
-                        'تم تحديث حد الفيديو للمصور لـ ${res['video_upload_limit_mb'] ?? limitMb} ميجابايت')));
+                        'تم تحديث مساحة المصور الإجمالية لـ ${res['storage_limit_mb'] ?? limitMb} ميجابايت')));
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context)
@@ -3598,79 +3606,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 }
               }
             },
-            child: const Text('زوّد حد الفيديو'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Owner/admin only, from this photographer's profile: raise the
-  /// per-photo upload limit above the 8 MB every photographer
-  /// starts with, to any space the admin writes in MB.
-  Future<void> _editImageUploadLimit() async {
-    final ctrl = TextEditingController(text: '$_imageUploadLimitMb');
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('🖼️ حد رفع الصور للمصور (أدمن بس)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('الحد الحالي: $_imageUploadLimitMb ميجابايت للصورة الواحدة'),
-            const SizedBox(height: 8),
-            const Text(
-                'كل مصور بيبدأ بحد 8 ميجابايت للصورة الواحدة. اكتب الحد الجديد بالميجا للمصور ده بس.'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'الحد الجديد بالميجا',
-                hintText: 'مثال: 20',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () async {
-              final limitMb = int.tryParse(ctrl.text.trim()) ?? 0;
-              if (limitMb < 8) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('اكتب حد 8 ميجا أو أكتر')),
-                );
-                return;
-              }
-              try {
-                final res = await widget.api.request(
-                  '/api/admin/photographers/${_data['id']}/image-upload-limit',
-                  method: 'PUT',
-                  body: {'image_upload_limit_mb': limitMb},
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (!mounted) return;
-                setState(() {
-                  _data = Map<String, dynamic>.from(
-                      (res['photographer'] as Map?) ?? _data);
-                  _data['image_upload_limit_mb'] =
-                      res['image_upload_limit_mb'] ?? limitMb;
-                });
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(
-                        'تم تحديث حد الصور للمصور لـ ${res['image_upload_limit_mb'] ?? limitMb} ميجابايت')));
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(e.toString())));
-                }
-              }
-            },
-            child: const Text('زوّد حد الصور'),
+            child: const Text('زوّد المساحة'),
           ),
         ],
       ),
@@ -3903,7 +3839,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 ],
-                if (_canManageVideoLimit) ...[
+                if (_canManageStorageLimit) ...[
                   const SizedBox(height: 12),
                   Card(
                     child: Padding(
@@ -3911,45 +3847,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('🎬 حد رفع الفيديو للمصور (أدمن بس)',
+                          const Text('💾 مساحة المصور الإجمالية (أدمن بس)',
                               style: TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 6),
                           Text(
-                              'الحد الحالي: $_videoUploadLimitMb ميجابايت للفيديو الواحد'),
+                              'المساحة الإجمالية: $_storageLimitMb ميجابايت (المستخدم $_storageUsedMb والمتبقي $_storageRemainingMb)'),
                           const SizedBox(height: 10),
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              onPressed: _editVideoUploadLimit,
-                              icon: const Icon(Icons.video_library_outlined),
-                              label: const Text('زوّد حد الفيديو'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('🖼️ حد رفع الصور للمصور (أدمن بس)',
-                              style: TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 6),
-                          Text(
-                              'الحد الحالي: $_imageUploadLimitMb ميجابايت للصورة الواحدة'),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: _editImageUploadLimit,
-                              icon: const Icon(Icons.photo_library_outlined),
-                              label: const Text('زوّد حد الصور'),
+                              onPressed: _editStorageLimit,
+                              icon: const Icon(Icons.storage_outlined),
+                              label: const Text('زوّد المساحة'),
                             ),
                           ),
                         ],
@@ -4785,8 +4695,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  /// Upload a portfolio photo or video (this photographer's own
-  /// limits, 8 MB per photo and 50 MB per video by default).
+  /// Upload a portfolio photo or video inside this photographer's
+  /// TOTAL storage (50 MB for everything together by default).
   Future<void> _uploadPortfolioMedia({required bool video}) async {
     try {
       final picker = ImagePicker();
@@ -4796,18 +4706,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
-      final videoLimitMb =
-          (me['video_upload_limit_mb'] as num?)?.toInt() ?? 50;
-      final imageLimitMb =
-          (me['image_upload_limit_mb'] as num?)?.toInt() ?? 8;
-      final cap =
-          (video ? videoLimitMb : imageLimitMb) * 1024 * 1024;
-      if (bytes.length > cap) {
+      final storageLimitMb =
+          (me['storage_limit_mb'] as num?)?.toInt() ?? 50;
+      final storageUsedMb = (me['storage_used_mb'] as num?) ?? 0;
+      final storageRemainingMb =
+          (me['storage_remaining_mb'] as num?) ??
+              (storageLimitMb - storageUsedMb);
+      if (bytes.length > storageRemainingMb * 1024 * 1024) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(video
-                  ? 'حجم الفيديو يجب ألا يتجاوز $videoLimitMb ميجابايت'
-                  : 'حجم الصورة يجب ألا يتجاوز $imageLimitMb ميجابايت')));
+              content: Text(
+                  'مساحتك الإجمالية $storageLimitMb ميجابايت (المستخدم $storageUsedMb والمتبقي $storageRemainingMb) — امسح حاجة من أعمالك أو اطلب من الإدارة تزود مساحتك')));
         }
         return;
       }
@@ -5615,7 +5524,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Text('رفع وإدارة الصور والفيديو', key: _myPhotosKey,
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             Text(
-                'الفيديو لحد ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['video_upload_limit_mb'] as num?)?.toInt() ?? 50} ميجابايت، والصورة لحد ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['image_upload_limit_mb'] as num?)?.toInt() ?? 8} ميجابايت',
+                'مساحتك الإجمالية: ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['storage_used_mb'] as num?) ?? 0} من ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['storage_limit_mb'] as num?)?.toInt() ?? 50} ميجابايت (المتبقي ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['storage_remaining_mb'] as num?) ?? 50})',
                 style: const TextStyle(fontSize: 12)),
             const SizedBox(height: 8),
             Row(children: [
