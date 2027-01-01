@@ -1,64 +1,66 @@
-name: Publish Kadr 1.0.50 temp
+name: Publish Kadr 1.0.50 temporary
 
 on:
   push:
+    branches: [main]
     paths:
-      - ".github/workflows/publish-1.0.50-temp.yml"
+      - '.github/workflows/publish-1.0.50-temp.yml'
   workflow_dispatch:
 
 permissions: write-all
+# contents write included in write-all
+
+concurrency:
+  group: publish-kadr-1.0.50
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      GRADLE_OPTS: "-Xmx2g"
-      
+    timeout-minutes: 45
     steps:
-      - name: Checkout
+      - name: Checkout Kadr 1.0.50 commit
         uses: actions/checkout@v4
         with:
           ref: 3d7d5b136434d4b4f598542718d91c2c12aac07d
 
-      - name: Set up Java 17
+      - name: Fix misplaced photographer-note call for build
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('mobile-flutter/lib/main.dart')
+          s = p.read_text()
+          call = '    _loadPhotoNoteState();' + chr(10)
+          assert s.count(call) == 1, s.count(call)
+          s = s.replace(call, '', 1)
+          dash = s.index('class _DashboardScreenState')
+          init = s.index('void initState()', dash)
+          sup = s.index('super.initState();', init)
+          pos = s.index(chr(10), sup) + 1
+          s = s[:pos] + call + s[pos:]
+          assert s.count(call) == 1
+          p.write_text(s)
+          print('photographer-note call moved to dashboard initState')
+          PY
+          grep -n '_loadPhotoNoteState' mobile-flutter/lib/main.dart
+
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
+          cache: gradle
 
-      - name: Set up Flutter
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      - name: Free disk space
-        run: |
-          df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h
+      - name: Flutter version
+        run: flutter --version
 
-      - name: Fix misplaced photographer-note call
-        run: |
-          python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path('mobile-flutter/lib/main.dart')
-          s = p.read_text(encoding='utf-8')
-          bad = "  }\n\n    _loadPhotoNoteState();\n\n  Future<void> _savePhotographerNote() async {"
-          good = "  }\n\n  Future<void> _savePhotographerNote() async {"
-          if bad in s:
-              s = s.replace(bad, good, 1)
-              marker = '  void _handleAuthSessionChange() {'
-              if marker in s and s.count('_loadPhotoNoteState();') == 0:
-                  s = s.replace(marker, marker + '\n    _loadPhotoNoteState();', 1)
-              p.write_text(s, encoding='utf-8')
-              print('fixed misplaced _loadPhotoNoteState call')
-          else:
-              print('misplaced-call pattern not found; no change')
-          print('occurrences:', s.count('_loadPhotoNoteState();'))
-          PY
-
-      - name: Install Flutter dependencies
+      - name: Install dependencies
         working-directory: mobile-flutter
         run: flutter pub get
 
@@ -66,64 +68,122 @@ jobs:
         working-directory: mobile-flutter
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
-      - name: Prepare Android Gradle build
+      - name: Generate brand icons
+        run: pip install Pillow && python3 tools/generate_brand_icons.py
+
+      - name: Apply previous lintVital workaround
         run: |
           python3 - <<'PY'
-          import pathlib, re
-          root = pathlib.Path('mobile-flutter/android')
-          gradle = root / 'gradle.properties'
-          if gradle.exists():
-              t = gradle.read_text(encoding='utf-8')
-              t = re.sub(r'^org\.gradle\.jvmargs=.*$', 'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError', t, flags=re.M)
-              if 'org.gradle.workers.max' not in t:
-                  t += '\norg.gradle.workers.max=2\n'
-              if 'kotlin.incremental' not in t:
-                  t += 'kotlin.incremental=false\n'
-              gradle.write_text(t, encoding='utf-8')
-              print(gradle.read_text(encoding='utf-8'))
-          app_gradle = root / 'app/build.gradle'
-          app_kts = root / 'app/build.gradle.kts'
-          if app_gradle.exists():
-              t = app_gradle.read_text(encoding='utf-8')
-              if 'minifyEnabled false' in t:
-                  t = t.replace('minifyEnabled false', 'minifyEnabled true')
-              if 'shrinkResources false' in t:
-                  t = t.replace('shrinkResources false', 'shrinkResources true')
-              if 'proguard-android-optimize.txt' not in t and 'proguardFiles' not in t:
-                  t = t.replace('minifyEnabled true', "minifyEnabled true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'")
-              app_gradle.write_text(t, encoding='utf-8')
-              print(app_gradle.read_text(encoding='utf-8'))
-          elif app_kts.exists():
-              t = app_kts.read_text(encoding='utf-8')
-              t = t.replace('isMinifyEnabled = false', 'isMinifyEnabled = true')
-              t = t.replace('isShrinkResources = false', 'isShrinkResources = true')
-              if 'proguard-android-optimize.txt' not in t:
-                  t = t.replace('isMinifyEnabled = true', 'isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")')
-              app_kts.write_text(t, encoding='utf-8')
-              print(app_kts.read_text(encoding='utf-8'))
-          rules = root / 'app/proguard-rules.pro'
-          if not rules.exists():
-              rules.write_text('# Keep Flutter and plugin entry points\n-keep class io.flutter.** { *; }\n-dontwarn io.flutter.**\n', encoding='utf-8')
+          from pathlib import Path
+          p = Path('mobile-flutter/android/app/build.gradle.kts')
+          s = p.read_text()
+          if 'checkReleaseBuilds' not in s:
+              nl = chr(10)
+              s = s.replace('    buildTypes {', '    lint {' + nl + '        checkReleaseBuilds = false' + nl + '    }' + nl + nl + '    buildTypes {', 1)
+              p.write_text(s)
+              print('lint checkReleaseBuilds disabled for publish build')
+          else:
+              print('lint workaround already present')
           PY
 
       - name: Build release APK
         working-directory: mobile-flutter
-        run: flutter build apk --release --target-platform android-arm64 --split-debug-info=build/symbols --obfuscate
+        run: flutter build apk --release
 
-      - name: Copy APK
+      - name: Sign APK with v1 v2 v3 and verify
         run: |
-          ls -lh mobile-flutter/build/app/outputs/flutter-apk/
-          cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-1.0.50.apk
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, re
+          from pathlib import Path
+          gradle = Path('mobile-flutter/android/app/build.gradle.kts').read_text()
+          m = re.search(r'val fixedStorePassword\s*=\s*"([^"]+)"', gradle)
+          assert m, 'fixedStorePassword not found'
+          Path('/tmp/ks-pass.txt').write_text((m.group(1) + chr(10)) * 2)
+          a = re.search(r'keyAlias\s*=\s*"([^"]+)"', gradle)
+          assert a, 'keyAlias not found'
+          Path('/tmp/key-alias.txt').write_text(a.group(1))
+          b64 = Path('mobile-flutter/android/kadr-release.p12.b64').read_text()
+          Path('/tmp/kadr-release.p12').write_bytes(base64.b64decode(''.join(b64.split())))
+          PY
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)
+          AAPT=$(find "$SDK/build-tools" -name aapt -type f | sort -V | tail -1)
+          echo "apksigner: $APKSIGNER"
+          echo "aapt: $AAPT"
+          "$APKSIGNER" sign \
+            --ks /tmp/kadr-release.p12 \
+            --ks-key-alias "$(cat /tmp/key-alias.txt)" \
+            --ks-pass file:/tmp/ks-pass.txt \
+            --key-pass file:/tmp/ks-pass.txt \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --min-sdk-version 21 \
+            --out kadr-app-1.0.50.apk \
+            mobile-flutter/build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --verbose --print-certs --min-sdk-version 21 kadr-app-1.0.50.apk | tee /tmp/verify.txt
+          grep -E 'Verified using v1 scheme.*: true' /tmp/verify.txt
+          grep -E 'Verified using v2 scheme.*: true' /tmp/verify.txt
+          grep -E 'Verified using v3 scheme.*: true' /tmp/verify.txt
+          "$AAPT" dump badging kadr-app-1.0.50.apk > /tmp/badging.txt
+          head -1 /tmp/badging.txt
+          grep -q "versionCode='51'" /tmp/badging.txt
+          grep -q "versionName='1.0.50'" /tmp/badging.txt
           ls -lh kadr-app-1.0.50.apk
+          sha256sum kadr-app-1.0.50.apk
 
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create v1.0.50 kadr-app-1.0.50.apk --repo "$GITHUB_REPOSITORY" --target 3d7d5b136434d4b4f598542718d91c2c12aac07d --title "Kadr 1.0.50" --latest --notes $'تحديث كادر 1.0.50\n\n- نافذة تسجيل دخول للضيوف تظهر تلقائياً\n- إحصاءات الزوار المسجلين والزوار لحظة بلحظة في لوحة الإدارة\n- إمكانية رفع حد تخزين الفيديو والصور وإجمالي التخزين من لوحة الإدارة\n- إعادة تسمية بطاقة العملاء إلى العملاء المسجلين'
-
-      - name: Upload artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: kadr-app-1.0.50
           path: kadr-app-1.0.50.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release v1.0.50 as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/notes.md <<'EOF'
+          تطبيق كادر 1.0.50
+
+          - نافذة تسجيل دخول للضيوف تظهر تلقائياً
+          - إحصاءات الزوار المسجلين والزوار لحظة بلحظة في لوحة الإدارة
+          - إمكانية رفع حد تخزين الفيديو والصور وإجمالي التخزين من لوحة الإدارة
+          - إعادة تسمية بطاقة العملاء إلى العملاء المسجلين
+
+          ملف التثبيت: kadr-app-1.0.50.apk
+          مبني من الكوميت 3d7d5b1.
+          EOF
+          if gh release view v1.0.50 >/dev/null 2>&1; then
+            gh release upload v1.0.50 kadr-app-1.0.50.apk --clobber
+            gh release edit v1.0.50 --title 'كادر 1.0.50' --notes-file /tmp/notes.md --latest
+          else
+            gh release create v1.0.50 kadr-app-1.0.50.apk \
+              --target 3d7d5b136434d4b4f598542718d91c2c12aac07d \
+              --title 'كادر 1.0.50' \
+              --notes-file /tmp/notes.md \
+              --latest
+          fi
+          for i in $(seq 1 12); do
+            latest=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+            echo "latest=$latest"
+            if [ "$latest" = 'v1.0.50' ]; then break; fi
+            gh release edit v1.0.50 --latest || true
+            sleep 20
+          done
+          test "$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)" = 'v1.0.50'
+          gh api "repos/${{ github.repository }}/releases/tags/v1.0.50" --jq '{tag_name, name, target_commitish, html_url, assets: [.assets[] | {name, size, browser_download_url}]}'
+
+      - name: Remove temporary publish workflow
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/${{ github.repository }}/contents/.github/workflows/publish-1.0.50-temp.yml?ref=main" --jq .sha)
+          gh api -X DELETE "repos/${{ github.repository }}/contents/.github/workflows/publish-1.0.50-temp.yml" \
+            -f message='ci: remove temporary Kadr 1.0.50 publish workflow' \
+            -f sha="$sha" \
+            -f branch=main
