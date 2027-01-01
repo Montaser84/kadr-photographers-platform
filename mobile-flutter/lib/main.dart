@@ -2570,7 +2570,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   void initState() {
     super.initState();
-    _loadPhotoNoteState();
     _load();
   }
 
@@ -4255,6 +4254,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _loadPhotoNoteState();
     _load();
     // Live visitors square: refresh every 10 seconds, no manual refresh.
     _visitorsLiveTimer =
