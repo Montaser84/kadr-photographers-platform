@@ -70,6 +70,12 @@ DB_PATH = Path(os.environ.get("KADR_DB_PATH", str(BASE_DIR / "kadr.db")))
 UPLOAD_DIR = Path(os.environ.get("KADR_UPLOAD_DIR", str(BASE_DIR / "uploads")))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+# «كادر مونتاج» (Kadr Montage): a separate product whose built static web
+# app is served under /montage/ on this site; the Kadr app opens the same
+# page. Only the built files live on the server (web-backend/montage/ by
+# default, or KADR_MONTAGE_DIR); its source stays in a private repository
+# and is never part of this public repo.
+MONTAGE_DIR = Path(os.environ.get("KADR_MONTAGE_DIR", str(BASE_DIR / "montage")))
 
 ALLOWED_CURRENCIES = {
     "EGP": {"code": "EGP", "symbol": "ج.م", "label": "جنيه مصري", "rate": 1.0},
@@ -1910,14 +1916,24 @@ def _clear_login_failures(key: str) -> None:
 
 
 def _security_headers(scope) -> list[tuple[bytes, bytes]]:
-    headers = [
-        (b"x-content-type-options", b"nosniff"),
-        (b"x-frame-options", b"SAMEORIGIN"),
-        (b"referrer-policy", b"strict-origin-when-cross-origin"),
-        (b"permissions-policy",
-         b"camera=(), microphone=(), geolocation=(self), payment=()"),
-        (b"cross-origin-opener-policy", b"same-origin"),
-        (b"content-security-policy", (
+    # كادر مونتاج runs entirely on the visitor's device: its editor needs
+    # blob workers and WebAssembly, which the main site's CSP forbids.
+    # Relax only under /montage/; every other path keeps the strict CSP.
+    if (scope.get("path") or "").startswith("/montage"):
+        csp = (
+            b"default-src 'self'; script-src 'self' 'unsafe-inline' "
+            b"'wasm-unsafe-eval' blob:; "
+            b"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            b"font-src 'self' https://fonts.gstatic.com data:; "
+            b"img-src 'self' data: blob: https:; "
+            b"media-src 'self' blob: data:; "
+            b"connect-src 'self' blob: data:; "
+            b"worker-src 'self' blob:; manifest-src 'self'; "
+            b"object-src 'none'; base-uri 'self'; form-action 'self'; "
+            b"frame-ancestors 'self'"
+        )
+    else:
+        csp = (
             b"default-src 'self'; script-src 'self' 'unsafe-inline'; "
             b"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             b"font-src 'self' https://fonts.gstatic.com; "
@@ -1925,7 +1941,15 @@ def _security_headers(scope) -> list[tuple[bytes, bytes]]:
             b"connect-src 'self'; worker-src 'self'; manifest-src 'self'; "
             b"object-src 'none'; base-uri 'self'; form-action 'self'; "
             b"frame-ancestors 'self'"
-        )),
+        )
+    headers = [
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"SAMEORIGIN"),
+        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+        (b"permissions-policy",
+         b"camera=(), microphone=(), geolocation=(self), payment=()"),
+        (b"cross-origin-opener-policy", b"same-origin"),
+        (b"content-security-policy", csp),
     ]
     forwarded_proto = ""
     for name, value in scope.get("headers") or []:
@@ -5559,9 +5583,12 @@ APK_RELEASE_URL = (
 def download_apk(filename: str = "kadr-app-release.apk"):
     # The old alias stays forever so already-installed apps keep updating;
     # the versioned name (kadr-app-<version>.apk) works from 1.0.48 on.
+    from fastapi.responses import RedirectResponse
+    if filename == "kadr-montage":
+        # «نزّل كادر مونتاج» link used on the website and in the app.
+        return RedirectResponse(url="/montage/")
     if filename not in ("kadr-app-release.apk", APP_APK_FILENAME):
         raise HTTPException(status_code=404, detail="Not found")
-    from fastapi.responses import RedirectResponse
     local_apk = os.environ.get("KADR_APK_PATH", "").strip()
     if local_apk:
         fp = Path(local_apk)
@@ -5586,6 +5613,63 @@ def serve_privacy_policy():
 def serve_terms():
     # Public terms of use and intellectual-property notice; same page both paths.
     return FileResponse(BASE_DIR / "terms.html", media_type="text/html")
+
+
+# ---- كادر مونتاج (Kadr Montage) ----
+# Separate montage product served as a static page of this site at
+# /montage/; the Kadr app opens the same page. The built files are placed
+# on the server only (MONTAGE_DIR) — the source is kept private and is
+# not in this repository. Editing/export happen on the visitor's device.
+_MONTAGE_MEDIA_TYPES = {
+    ".wasm": "application/wasm",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json",
+}
+
+
+@app.get("/montage")
+@app.get("/montage/")
+@app.get("/montage/{path:path}")
+def serve_kadr_montage(path: str = ""):
+    root = MONTAGE_DIR.resolve()
+    rel = (path or "").strip("/")
+    candidates = []
+    if not rel:
+        candidates = [root / "index.html"]
+    else:
+        candidates = [root / rel, root / rel / "index.html",
+                      root / (rel + ".html")]
+    for cand in candidates:
+        try:
+            fp = cand.resolve()
+        except OSError:
+            continue
+        if root not in fp.parents and fp != root:
+            continue  # never serve outside the montage folder
+        if fp.is_file():
+            headers = {}
+            if "/_next/static/" in fp.as_posix():
+                headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return FileResponse(
+                fp,
+                media_type=_MONTAGE_MEDIA_TYPES.get(fp.suffix.lower()),
+                headers=headers,
+            )
+    if (root / "404.html").is_file() and "." not in rel.rsplit("/", 1)[-1]:
+        return FileResponse(root / "404.html", media_type="text/html",
+                            status_code=404)
+    return HTMLResponse(
+        "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head>"
+        "<meta charset=\"utf-8\"><title>كادر مونتاج</title></head>"
+        "<body style=\"font-family:sans-serif;text-align:center;padding:40px\">"
+        "<h1>🎬 كادر مونتاج</h1><p>بيجهّز دلوقتي، جرّب كمان شوية.</p>"
+        "<p><a href=\"/\">ارجع لكادر</a></p></body></html>",
+        status_code=503,
+    )
 
 
 @app.get("/")

@@ -1851,6 +1851,15 @@ class _HomeShellState extends State<HomeShell> {
               )),
               _DrawerBanner(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.movie_creation_outlined)]),
+                title: const Text('🎬 نزّل كادر مونتاج'),
+                onTap: () => launchUrl(
+                  Uri.parse('$kDefaultServerUrl/montage/'),
+                  mode: LaunchMode.externalApplication,
+                ),
+              )),
+              _DrawerBanner(child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD9A056), shape: BoxShape.circle)), const SizedBox(width: 10), const Icon(Icons.gavel_outlined)]),
                 title: const Text('شروط الاستخدام وحقوق الملكية'),
                 onTap: () {
@@ -4492,7 +4501,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// edit there, download the result, then upload it with «رفع فيديو».
   Future<void> _openVideoMontage() async {
     final base = widget.api.baseUrl.replaceAll(RegExp(r'/+$'), '');
-    await launchUrl(Uri.parse('$base/?editor=video'),
+    await launchUrl(Uri.parse('$base/montage/'),
         mode: LaunchMode.externalApplication);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -5292,7 +5301,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _openVideoMontage,
                   icon: const Icon(Icons.movie_creation_outlined),
-                  label: const Text('🎬 مونتاج فيديو'),
+                  label: const Text('🎬 كادر مونتاج'),
                 ),
               ),
             ]),

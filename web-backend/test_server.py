@@ -3331,3 +3331,29 @@ def test_cover_slider_uses_photographers_own_photos_not_stock():
     assert "ملحوظة: يُفضّل تضيف صور من شغلك" in main_dart
     assert "_photoNoteDismissed" in main_dart
     assert "kadr_photo_note_dismissed_" in main_dart
+
+
+def test_kadr_montage_page_and_download_links(tmp_path, monkeypatch):
+    # كادر مونتاج: built static page served at /montage/ from the server
+    # folder only; download link on the website and in the app.
+    montage = tmp_path / "montage"
+    (montage / "editor").mkdir(parents=True)
+    (montage / "index.html").write_text("<title>كادر مونتاج</title>", encoding="utf-8")
+    (montage / "editor" / "index.html").write_text("<title>المحرر</title>", encoding="utf-8")
+    monkeypatch.setattr(server, "MONTAGE_DIR", montage)
+    res = client.get("/montage/")
+    assert res.status_code == 200 and "كادر مونتاج" in res.text
+    assert "wasm-unsafe-eval" in res.headers["content-security-policy"]
+    assert client.get("/montage/editor/").status_code == 200
+    # Never serve files outside the montage folder.
+    res = client.get("/montage/%2e%2e/server.py")
+    assert res.status_code in (404, 503) and "FastAPI" not in res.text
+    res = client.get("/download/kadr-montage", follow_redirects=False)
+    assert res.status_code in (302, 307)
+    assert res.headers["location"] == "/montage/"
+    home = client.get("/").text
+    assert "نزّل كادر مونتاج" in home and 'href="./montage/"' in home
+    from pathlib import Path
+    main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "نزّل كادر مونتاج" in main_dart
+    assert "/montage/" in main_dart
