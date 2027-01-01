@@ -3438,10 +3438,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 12),
                 Card(
                   child: ListTile(
-                    leading: const Icon(Icons.phone),
-                    title: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(_data['phone_display'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    onTap: () {
+                      final raw = (_data['phone_raw']?.toString() ?? '').trim();
+                      final number = raw.isNotEmpty ? raw : _data['phone_display'].toString();
+                      final digits = number.replaceAll(RegExp(r'[^0-9+]'), '');
+                      if (digits.isNotEmpty) {
+                        launchUrl(Uri.parse('tel:$digits'), mode: LaunchMode.externalApplication);
+                      }
+                    },
+                    title: Row(
+                      children: [
+                        const Icon(Icons.phone),
+                        const SizedBox(width: 8),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(_data['phone_display'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ],
                     ),
                     subtitle: Text('${locationLabel(_data)} · التقييم ${_data['rating']} ★ (${_data['review_count']})'),
                   ),
