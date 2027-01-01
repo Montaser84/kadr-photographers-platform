@@ -22,7 +22,7 @@ jobs:
       - name: Checkout Kadr 1.0.49 commit
         uses: actions/checkout@v4
         with:
-          ref: 32f6ef7eb1e94e49406944ddabefdfbd6409ef7a
+          ref: a548e78e9c6e2b44712b6626ddc71943e3a4ec3c
 
       - name: Fix misplaced photographer-note call for build
         run: |
@@ -149,17 +149,17 @@ jobs:
 
           - Kadr Cut
           - سحب سلايدر الغلاف (cover slider swipe)
-          - ملحوظة المصور (photographer note)
+          - ملحوظة المصور وعدّاد زيارات البروفايل لكل مصور
 
           ملف التثبيت: kadr-app-1.0.49.apk
-          مبني من الكوميت 32f6ef7.
+          مبني من الكوميت a548e78، ويشمل تحديثات 32f6ef7 وعدّاد زيارات البروفايل.
           EOF
           if gh release view v1.0.49 >/dev/null 2>&1; then
             gh release upload v1.0.49 kadr-app-1.0.49.apk --clobber
             gh release edit v1.0.49 --title 'كادر 1.0.49' --notes-file /tmp/notes.md --latest
           else
             gh release create v1.0.49 kadr-app-1.0.49.apk \
-              --target 32f6ef7eb1e94e49406944ddabefdfbd6409ef7a \
+              --target a548e78e9c6e2b44712b6626ddc71943e3a4ec3c \
               --title 'كادر 1.0.49' \
               --notes-file /tmp/notes.md \
               --latest
