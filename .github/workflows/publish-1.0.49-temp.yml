@@ -69,7 +69,7 @@ jobs:
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
       - name: Generate brand icons
-        run: python3 tools/generate_brand_icons.py
+        run: pip install Pillow && python3 tools/generate_brand_icons.py
 
       - name: Apply previous lintVital workaround
         run: |
