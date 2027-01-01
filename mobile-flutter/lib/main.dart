@@ -3617,9 +3617,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Owner/admin only, from this photographer's profile: raise the
   /// TOTAL storage (photos + videos together) above the 50 MB every
-  /// photographer starts with, to any space the admin writes in MB.
+  /// photographer starts with, by a chosen package (250 MB to 10 GB).
   Future<void> _editStorageLimit() async {
-    final ctrl = TextEditingController(text: '$_storageLimitMb');
     var addMb = 250;
     await showDialog<void>(
       context: context,
@@ -3634,17 +3633,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 'المساحة الإجمالية: $_storageLimitMb ميجابايت (المستخدم $_storageUsedMb والمتبقي $_storageRemainingMb)'),
             const SizedBox(height: 8),
             const Text(
-                'كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اكتب المساحة الجديدة بالميجا للمصور ده بس.'),
+                'كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اختار مساحة الإضافة للمصور ده بس.'),
             const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'الحد الجديد بالميجا',
-                hintText: 'مثال: 100',
-              ),
-            ),
-            const SizedBox(height: 16),
             StatefulBuilder(
               builder: (ctx, setDialogState) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3715,44 +3705,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () async {
-              final limitMb = int.tryParse(ctrl.text.trim()) ?? 0;
-              if (limitMb < 50) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('اكتب حد 50 ميجا أو أكتر')),
-                );
-                return;
-              }
-              try {
-                final res = await widget.api.request(
-                  '/api/admin/photographers/${_data['id']}/storage-limit',
-                  method: 'PUT',
-                  body: {'storage_limit_mb': limitMb},
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (!mounted) return;
-                setState(() {
-                  _data = Map<String, dynamic>.from(
-                      (res['photographer'] as Map?) ?? _data);
-                  _data['storage_limit_mb'] =
-                      res['storage_limit_mb'] ?? limitMb;
-                  _data['storage_used_mb'] = res['storage_used_mb'];
-                  _data['storage_remaining_mb'] =
-                      res['storage_remaining_mb'];
-                });
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(
-                        'تم تحديث مساحة المصور الإجمالية لـ ${res['storage_limit_mb'] ?? limitMb} ميجابايت')));
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(e.toString())));
-                }
-              }
-            },
-            child: const Text('زوّد المساحة'),
-          ),
         ],
       ),
     );

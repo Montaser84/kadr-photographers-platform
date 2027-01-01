@@ -272,12 +272,9 @@
     "اختر صورة أو فيديو (JPG / PNG / WebP / MP4)": "Choose a photo or video (JPG / PNG / WebP / MP4)",
     "عنوان الصورة أو الفيديو": "Photo or video title",
     "مساحة المصور الإجمالية (أدمن بس)": "Photographer's total storage (admin only)",
-    "كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اكتب المساحة الجديدة بالميجا للمصور ده بس.": "Every photographer starts with 50 MB total for photos and videos together. Write the new total in MB for this photographer only.",
-    "زوّد المساحة": "Raise the storage",
+    "كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اختار مساحة الإضافة للمصور ده بس.": "Every photographer starts with 50 MB total for photos and videos together. Choose how much to add for this photographer only.",
     "إضافة مساحة": "Add storage",
     "اختر مساحة الإضافة": "Choose how much to add",
-    "الحد الجديد بالميجا": "New limit in MB",
-    "اكتب حد 50 ميجا أو أكتر": "Write a limit of 50 MB or more",
     "حجم الصورة يجب ألا يتجاوز 8 ميجابايت": "Photo size must not exceed 8 MB",
     "فيديو": "Video",
     "أعمال المعرض": "Portfolio items",
@@ -2126,19 +2123,15 @@
               <div class="fact-cell"><strong class="ltr-num">+${p.shoots_completed}</strong><span>جلسة منفّذة</span></div>
             </div>
             ${can("settings") && !p.is_showcase ? `
-            <form id="admin-storage-limit-form" class="panel-card" style="margin-top:14px; padding:14px;">
+            <div id="admin-storage-card" class="panel-card" style="margin-top:14px; padding:14px;">
               <h3 class="panel-title" style="margin:0 0 8px; font-size:1rem;">💾 مساحة المصور الإجمالية (أدمن بس)</h3>
               <p style="margin:0 0 10px; font-size:0.88rem; color:var(--text-secondary);">المساحة الإجمالية: ${Number(p.storage_limit_mb) || 50} ميجابايت (المستخدم ${Number(p.storage_used_mb) || 0} والمتبقي ${p.storage_remaining_mb != null ? Number(p.storage_remaining_mb) : (Number(p.storage_limit_mb) || 50)})</p>
-              <p style="margin:0 0 10px; font-size:0.82rem; color:var(--text-muted);">كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اكتب المساحة الجديدة بالميجا للمصور ده بس.</p>
+              <p style="margin:0 0 10px; font-size:0.82rem; color:var(--text-muted);">كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اختار مساحة الإضافة للمصور ده بس.</p>
               <div style="display:flex; gap:8px; align-items:end;">
                 <div class="form-field" style="margin:0; flex:1;"><label for="admin-storage-add-mb">اختر مساحة الإضافة</label><select id="admin-storage-add-mb" class="input">${Array.from({ length: 40 }, (_, i) => (i + 1) * 250).map((mb) => `<option value="${mb}">${mb < 1000 ? `+${mb} ميجا` : `+${mb / 1000} جيجا (${mb} ميجا)`}</option>`).join("")}</select></div>
                 <button type="button" id="admin-storage-add-btn" class="btn btn-accent">إضافة مساحة</button>
               </div>
-              <div style="display:flex; gap:8px; align-items:end; margin-top:10px;">
-                <div class="form-field" style="margin:0; flex:1;"><label for="admin-storage-limit-mb">الحد الجديد بالميجا</label><input id="admin-storage-limit-mb" type="number" min="50" step="1" inputmode="numeric" class="input ltr-num" value="${Number(p.storage_limit_mb) || 50}" required /></div>
-                <button type="submit" class="btn btn-outline">زوّد المساحة</button>
-              </div>
-            </form>` : ""}
+            </div>` : ""}
           </aside>
         </div>
 
@@ -2157,22 +2150,6 @@
     document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { state.profileTab = b.dataset.ptab; renderProfile(p); }));
     document.querySelectorAll("[data-open-reviews]").forEach((b) => b.addEventListener("click", () => { state.profileTab = "reviews"; renderProfile(p); document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }));
     document.getElementById("review-login-btn")?.addEventListener("click", () => openModal("auth-modal"));
-    document.getElementById("admin-storage-limit-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const limitMb = Math.floor(Number(document.getElementById("admin-storage-limit-mb").value));
-      if (!Number.isFinite(limitMb) || limitMb < 50) { toast("اكتب حد 50 ميجا أو أكتر"); return; }
-      try {
-        const res = await api(`/api/admin/photographers/${encodeURIComponent(p.id)}/storage-limit`, {
-          method: "PUT", body: { storage_limit_mb: limitMb }
-        });
-        p.storage_limit_mb = res.storage_limit_mb;
-        p.storage_used_mb = res.storage_used_mb;
-        p.storage_remaining_mb = res.storage_remaining_mb;
-        if (state.selectedProfile?.id === p.id) state.selectedProfile = p;
-        toast(`تم تحديث مساحة المصور الإجمالية لـ ${res.storage_limit_mb} ميجابايت`);
-        renderProfile(p);
-      } catch (err) { toast(err.message); }
-    });
     document.getElementById("admin-storage-add-btn")?.addEventListener("click", async () => {
       const addMb = Math.floor(Number(document.getElementById("admin-storage-add-mb").value));
       if (!Number.isFinite(addMb) || addMb < 250 || addMb > 10000 || addMb % 250 !== 0) return;
