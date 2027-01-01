@@ -3365,3 +3365,37 @@ def test_kadr_montage_page_and_download_links(tmp_path, monkeypatch):
     assert 'font-size:34px' in app_js and ">Kadr Cut</span>" in app_js
     assert "تعديل صورة" not in main_dart and "PhotoEditorPage" not in main_dart
     assert "Icons.movie_creation, size: 32" in main_dart
+
+
+def test_profile_visits_counter_for_photographer():
+    # Each photographer sees how many people opened their profile.
+    res = client.post("/api/auth/register", json={
+        "name": "مصور زيارات", "email": "profile-visits@example.com",
+        "password": "secret123", "role": "photographer", "phone": "01012345679",
+        "national_id": "29001011234019", "specialty": "weddings", "city": "القاهرة",
+    })
+    assert res.status_code == 200, res.text
+    pid = res.json()["user"]["photographer_id"]
+    token = res.json()["token"]
+    # Two distinct devices, one of them twice (web + app).
+    for vid, source in (("visitor-device-aaaa", "web"), ("visitor-device-aaaa", "web"),
+                        ("visitor-device-bbbb", "app")):
+        r = client.post(f"/api/photographers/{pid}/visit",
+                        json={"visitor_id": vid, "source": source})
+        assert r.status_code == 200 and r.json()["counted"] is True, r.text
+    # The owner's own opening does not count.
+    r = client.post(f"/api/photographers/{pid}/visit", headers=auth(token),
+                    json={"visitor_id": "visitor-device-cccc", "source": "web"})
+    assert r.status_code == 200 and r.json()["counted"] is False
+    # Stats are private to the photographer's own dashboard.
+    me = client.get("/api/me/photographer", headers=auth(token)).json()["photographer"]
+    assert me["profile_visits"] == {"visitors": 2, "visits": 3,
+                                    "today_visitors": 2, "today_visits": 3}
+    public = client.get(f"/api/photographers/{pid}").json()["photographer"]
+    assert "profile_visits" not in public
+    # Site + app ping the counter and show the square.
+    app_js = client.get("/app.js").text
+    assert "pingProfileVisit" in app_js and "زيارات بروفايلك" in app_js
+    from pathlib import Path
+    main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "/visit" in main_dart and "زيارات بروفايلك" in main_dart

@@ -270,6 +270,7 @@
     "الفيديو لحد 50 ميجابايت، والصورة لحد 8 ميجابايت": "Videos up to 50 MB, photos up to 8 MB",
     "فيديو": "Video",
     "أعمال المعرض": "Portfolio items",
+    "زيارات بروفايلك": "Your profile visits",
     "رفع وإدارة الصور والفيديو": "Upload & manage photos & videos",
     "افتح رفع وإدارة الصور والفيديو": "Open photo & video upload",
     "حذف العمل": "Delete item",
@@ -1138,6 +1139,14 @@
     const id = visitorId();
     if (!id || document.visibilityState !== "visible") return;
     try { await api("/api/visit", { method: "POST", body: { visitor_id: id, source: "web", new_visit: !!newVisit } }); } catch {}
+  }
+  // Count one opening of a photographer's profile (the photographer
+  // sees how many people visited). Same random device id; the server
+  // stores only a hash and ignores the owner's own openings.
+  async function pingProfileVisit(id) {
+    const vid = visitorId();
+    if (!vid || !id) return;
+    try { await api(`/api/photographers/${id}/visit`, { method: "POST", body: { visitor_id: vid, source: "web" } }); } catch {}
   }
   function startVisitorPing() {
     let started = false;
@@ -2507,6 +2516,7 @@
         <button type="button" class="dash-stat ${state.dashTab === "packages" ? "active" : ""}" data-dstat="packages" title="افتح الباقات والأسعار"><strong class="ltr-num">${p.packages.length}</strong><span>الباقات المنشورة</span></button>
         <button type="button" class="dash-stat ${state.dashTab === "photos" ? "active" : ""}" data-dstat="photos" title="افتح رفع وإدارة الصور والفيديو"><strong class="ltr-num">${p.portfolio.length}</strong><span>أعمال المعرض</span></button>
         <button type="button" class="dash-stat" data-dstat="bookings" title="افتح الحجوزات"><strong class="ltr-num">${pendingCount}</strong><span>حجوزات بانتظار التأكيد</span></button>
+        <div class="dash-stat" title="كام واحد دخل زار بروفايلك"><strong class="ltr-num">${(p.profile_visits?.visitors ?? 0)}</strong><span>👁 زيارات بروفايلك (${(p.profile_visits?.today_visitors ?? 0)} النهاردة)</span></div>
       </div>
 
       <div class="tabs-bar">
@@ -3292,6 +3302,7 @@
   async function openProfile(id) {
     try {
       const res = await api(`/api/photographers/${id}`);
+      pingProfileVisit(id);
       state.selectedId = id;
       state.selectedProfile = res.photographer;
       state.profileTab = "portfolio";

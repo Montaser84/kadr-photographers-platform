@@ -3326,6 +3326,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _fetchDetails() async {
     try {
       final res = await widget.api.request('/api/photographers/${widget.summary['id']}');
+      // Count this profile opening for the photographer (hash-only
+      // on the server; the owner's own openings are not counted).
+      try {
+        final vid = await LocalConfigStore.visitorId();
+        if (vid.isNotEmpty) {
+          await widget.api.request(
+              '/api/photographers/${widget.summary['id']}/visit',
+              method: 'POST',
+              body: {'visitor_id': vid, 'source': 'app'});
+        }
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _data = Map<String, dynamic>.from(res['photographer'] as Map);
@@ -5137,6 +5148,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       openMyProfile),
                   myStatCard('bookings', '$pending', 'حجوزات بانتظار التأكيد',
                       () => scrollToKey(_myBookingsKey)),
+                  myStatCard(
+                      'profile_visits',
+                      '${((me['profile_visits'] as Map?)?['visitors'] as num?)?.toInt() ?? 0}',
+                      '👁 زيارات بروفايلك (${((me['profile_visits'] as Map?)?['today_visitors'] as num?)?.toInt() ?? 0} النهاردة)',
+                      openMyProfile),
                 ],
               );
             }),

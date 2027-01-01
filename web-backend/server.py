@@ -794,6 +794,55 @@ def visitor_stats(conn, now: Optional[datetime] = None) -> dict[str, Any]:
     }
 
 
+def record_profile_visit(conn, photographer_id: str, visitor_id: str, source: str, now: Optional[datetime] = None):
+    """Count one opening of a photographer's public profile.
+
+    Only a hash of the random on-device visitor id is stored (same
+    privacy model as visitor_activity): no IP, no account, no name.
+    Repeat openings by the same device raise `visits`; `visitors`
+    counts distinct devices, which is the "how many people came" number.
+    """
+    now = now or cairo_now()
+    day = now.date().isoformat()
+    stamp = now.isoformat()
+    vhash = visitor_hash(visitor_id)
+    row = conn.execute(
+        "SELECT visits FROM profile_visits WHERE photographer_id = ? AND visitor_hash = ? AND day = ? AND source = ?",
+        (photographer_id, vhash, day, source),
+    ).fetchone()
+    if row is None:
+        conn.execute(
+            "INSERT INTO profile_visits (photographer_id, visitor_hash, day, source, visits, first_seen, last_seen) VALUES (?, ?, ?, ?, 1, ?, ?)",
+            (photographer_id, vhash, day, source, stamp, stamp),
+        )
+    else:
+        conn.execute(
+            "UPDATE profile_visits SET visits = visits + 1, last_seen = ? WHERE photographer_id = ? AND visitor_hash = ? AND day = ? AND source = ?",
+            (stamp, photographer_id, vhash, day, source),
+        )
+
+
+def profile_visit_stats(conn, photographer_id: str, now: Optional[datetime] = None) -> dict[str, Any]:
+    now = now or cairo_now()
+    today = now.date().isoformat()
+    total = conn.execute(
+        "SELECT COUNT(DISTINCT visitor_hash) AS visitors, COALESCE(SUM(visits), 0) AS visits "
+        "FROM profile_visits WHERE photographer_id = ?",
+        (photographer_id,),
+    ).fetchone()
+    day = conn.execute(
+        "SELECT COUNT(DISTINCT visitor_hash) AS visitors, COALESCE(SUM(visits), 0) AS visits "
+        "FROM profile_visits WHERE photographer_id = ? AND day = ?",
+        (photographer_id, today),
+    ).fetchone()
+    return {
+        "visitors": int(total["visitors"] or 0),
+        "visits": int(total["visits"] or 0),
+        "today_visitors": int(day["visitors"] or 0),
+        "today_visits": int(day["visits"] or 0),
+    }
+
+
 def init_db():
     with get_db() as conn:
         conn.executescript(
@@ -937,6 +986,23 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_visitor_activity_day ON visitor_activity(day);
             CREATE INDEX IF NOT EXISTS idx_visitor_activity_last_seen ON visitor_activity(last_seen);
+
+            -- Per-photographer profile visits: same privacy model as
+            -- visitor_activity (hash of a random on-device id only),
+            -- so each photographer can see how many people opened
+            -- their profile. Owner/staff openings are not counted.
+            CREATE TABLE IF NOT EXISTS profile_visits (
+                photographer_id TEXT NOT NULL,
+                visitor_hash TEXT NOT NULL,
+                day TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'web',
+                visits INTEGER NOT NULL DEFAULT 1,
+                first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
+                PRIMARY KEY (photographer_id, visitor_hash, day, source)
+            );
+            CREATE INDEX IF NOT EXISTS idx_profile_visits_photographer
+                ON profile_visits(photographer_id, day);
 
             -- Support chat: one private thread per account, or per guest
             -- device (only a hash of the random guest id is stored).
@@ -1623,7 +1689,7 @@ def own_cover_photos(conn: sqlite3.Connection, pid: str, is_showcase: bool) -> l
     return photos
 
 
-def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False) -> dict[str, Any]:
+def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False, include_visit_stats: bool = False) -> dict[str, Any]:
     import json
 
     pid = row["id"]
@@ -1688,6 +1754,10 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "review_count": int(rev_stats["cnt"]),
         "min_price_egp": int(min_pkg["mp"]),
     }
+    if include_visit_stats:
+        # Only for the photographer's own dashboard: how many people
+        # opened their profile. Never sent on the public profile.
+        data["profile_visits"] = profile_visit_stats(conn, pid)
     if include_details:
         p_items = conn.execute(
             "SELECT id, image_url, title, created_at, media_type FROM portfolio_items WHERE photographer_id = ? ORDER BY id DESC",
@@ -1854,6 +1924,8 @@ def _rate_rules(method: str, path: str) -> list[str]:
     if method == "POST" and path == "/api/upload":
         return ["upload", "api_write"]
     if method == "POST" and path == "/api/visit":
+        return ["visit", "api_write"]
+    if method == "POST" and path.startswith("/api/photographers/") and path.endswith("/visit"):
         return ["visit", "api_write"]
     if method == "POST" and path == "/api/auth/email-verification/verify":
         return ["email_verify", "api_write"]
@@ -3294,6 +3366,35 @@ def get_photographer(photographer_id: str, user: Optional[dict[str, Any]] = Depe
         return {"photographer": serialize_photographer(conn, row, include_details=True)}
 
 
+@app.post("/api/photographers/{photographer_id}/visit")
+def record_photographer_profile_visit(photographer_id: str, req: VisitorPingReq, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
+    """Count one opening of this photographer's public profile.
+
+    The client sends its random on-device visitor id; only a hash is
+    stored. The photographer's own openings (and staff checks) do not
+    count, so the number the photographer sees is real visitors.
+    """
+    visitor_id = (req.visitor_id or "").strip()
+    source = (req.source or "web").strip().lower()
+    if not VISITOR_ID_RE.match(visitor_id) or source not in ("web", "app"):
+        raise HTTPException(status_code=400, detail="بيانات زيارة غير صحيحة")
+    with get_db() as conn:
+        row = conn.execute(
+            f"SELECT id, is_published FROM photographers WHERE id = ? AND archived_at IS NULL AND {STAFF_LINKED_PROFILE_SQL}",
+            (photographer_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        is_owner = bool(user) and user.get("photographer_id") == photographer_id
+        if is_owner or (user and _is_staff_user(user)):
+            return {"ok": True, "counted": False}
+        published = row["is_published"] if "is_published" in row.keys() else 1
+        if not published:
+            return {"ok": True, "counted": False}
+        record_profile_visit(conn, photographer_id, visitor_id, source)
+    return {"ok": True, "counted": True}
+
+
 @app.post("/api/photographers/{photographer_id}/reviews")
 def add_review(photographer_id: str, req: ReviewCreateReq, user: Optional[dict[str, Any]] = Depends(get_optional_user)):
     # Rating is for registered CLIENT accounts only (Montaser confirmed):
@@ -3731,7 +3832,7 @@ def get_my_photographer(user: dict[str, Any] = Depends(require_photographer)):
             (user["photographer_id"],),
         ).fetchall()
         return {
-            "photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True),
+            "photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True, include_visit_stats=True),
             "bookings": [dict(b) for b in bookings],
         }
 
