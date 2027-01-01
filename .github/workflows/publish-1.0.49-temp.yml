@@ -30,13 +30,13 @@ jobs:
           from pathlib import Path
           p = Path('mobile-flutter/lib/main.dart')
           s = p.read_text()
-          call = '    _loadPhotoNoteState();\n'
+          call = '    _loadPhotoNoteState();' + chr(10)
           assert s.count(call) == 1, s.count(call)
           s = s.replace(call, '', 1)
           dash = s.index('class _DashboardScreenState')
           init = s.index('void initState()', dash)
           sup = s.index('super.initState();', init)
-          pos = s.index('\n', sup) + 1
+          pos = s.index(chr(10), sup) + 1
           s = s[:pos] + call + s[pos:]
           assert s.count(call) == 1
           p.write_text(s)
@@ -78,7 +78,8 @@ jobs:
           p = Path('mobile-flutter/android/app/build.gradle.kts')
           s = p.read_text()
           if 'checkReleaseBuilds' not in s:
-              s = s.replace('    buildTypes {', '    lint {\n        checkReleaseBuilds = false\n    }\n\n    buildTypes {', 1)
+              nl = chr(10)
+              s = s.replace('    buildTypes {', '    lint {' + nl + '        checkReleaseBuilds = false' + nl + '    }' + nl + nl + '    buildTypes {', 1)
               p.write_text(s)
               print('lint checkReleaseBuilds disabled for publish build')
           else:
@@ -98,9 +99,7 @@ jobs:
           gradle = Path('mobile-flutter/android/app/build.gradle.kts').read_text()
           m = re.search(r'val fixedStorePassword\s*=\s*"([^"]+)"', gradle)
           assert m, 'fixedStorePassword not found'
-          Path('/tmp/ks-pass.txt').write_text(m.group(1) + '
-' + m.group(1) + '
-')
+          Path('/tmp/ks-pass.txt').write_text((m.group(1) + chr(10)) * 2)
           a = re.search(r'keyAlias\s*=\s*"([^"]+)"', gradle)
           assert a, 'keyAlias not found'
           Path('/tmp/key-alias.txt').write_text(a.group(1))
