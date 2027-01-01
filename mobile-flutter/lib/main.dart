@@ -5708,7 +5708,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Card(
               child: ListTile(
                 title: Text('الزوار الآن: ${_visitors?['now'] ?? 0}'),
-                subtitle: const Text('نشطون في آخر 5 دقائق'),
+                subtitle: const Text('نشطون الآن لحظيًا'),
               ),
             ),
             for (final period in const [

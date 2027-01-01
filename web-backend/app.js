@@ -374,7 +374,7 @@
     "مفتوحة": "Open",
     "تم إرسال الرد": "Reply sent",
     "إحصائيات الزوار": "Visitor statistics",
-    "نشطون في آخر 5 دقائق": "Active in the last 5 minutes",
+    "نشطون الآن لحظيًا": "Active right now (live)",
     "اليوم": "Today",
     "الأسبوع (آخر 7 أيام)": "Week (last 7 days)",
     "الشهر (آخر 30 يوم)": "Month (last 30 days)",
@@ -3035,7 +3035,7 @@
         <div class="dash-stat active">
           <strong class="ltr-num" data-live-visitors-now>${v.now ?? 0}</strong>
           <span>الزوار الآن</span>
-          <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;">نشطون في آخر 5 دقائق</div>
+          <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;">نشطون الآن لحظيًا</div>
         </div>
         ${visitorCard("اليوم", v.today, "today")}
         ${visitorCard("الأسبوع (آخر 7 أيام)", v.week, "week")}
