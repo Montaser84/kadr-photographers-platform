@@ -39,7 +39,7 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Reques
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -2603,6 +2603,19 @@ class AdminStorageLimitReq(BaseModel):
     # photographer starts with; the admin can raise it to any larger
     # space for that photographer.
     storage_limit_mb: int = Field(ge=DEFAULT_STORAGE_LIMIT_MB, le=1000000)
+
+
+class AdminStorageAddReq(BaseModel):
+    # Admin adds one of the fixed packages to the photographer's
+    # current total: every 250 MB from 250 MB up to 10 GB (10000 MB).
+    add_mb: int = Field(ge=250, le=10000)
+
+    @field_validator("add_mb")
+    @classmethod
+    def _add_mb_is_a_package(cls, value: int) -> int:
+        if value % 250 != 0:
+            raise ValueError("add_mb must be in 250 MB steps")
+        return value
 
 
 class VisitorPingReq(BaseModel):
@@ -5664,6 +5677,45 @@ def admin_set_storage_limit(photographer_id: str, req: AdminStorageLimitReq,
             "ok": True,
             "id": photographer_id,
             "storage_limit_mb": limit_mb,
+            "storage_used_mb": state["storage_used_mb"],
+            "storage_remaining_mb": state["storage_remaining_mb"],
+            "photographer": serialize_photographer(
+                conn, row, include_details=True, include_storage_limit=True),
+        }
+
+
+@app.post("/api/admin/photographers/{photographer_id}/storage/add")
+def admin_add_storage(photographer_id: str, req: AdminStorageAddReq,
+                      user: dict[str, Any] = Depends(require_permission("settings"))):
+    """Owner/admin only: add a storage package to one photographer.
+
+    The button on the photographer's profile offers fixed packages
+    in 250 MB steps, from 250 MB up to 10 GB (10000 MB); the chosen
+    amount is added to the photographer's current total storage.
+    """
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM photographers WHERE id = ? AND archived_at IS NULL",
+            (photographer_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        if "is_showcase" in row.keys() and row["is_showcase"]:
+            raise HTTPException(status_code=400, detail="بروفايل العرض المبدئي مالوش حساب يرفع ملفات")
+        conn.execute(
+            "UPDATE photographers SET storage_limit_mb = "
+            "COALESCE(storage_limit_mb, ?) + ? WHERE id = ?",
+            (DEFAULT_STORAGE_LIMIT_MB, req.add_mb, photographer_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM photographers WHERE id = ?", (photographer_id,)
+        ).fetchone()
+        state = photographer_storage_state(conn, photographer_id, row)
+        return {
+            "ok": True,
+            "id": photographer_id,
+            "added_mb": req.add_mb,
+            "storage_limit_mb": state["storage_limit_mb"],
             "storage_used_mb": state["storage_used_mb"],
             "storage_remaining_mb": state["storage_remaining_mb"],
             "photographer": serialize_photographer(

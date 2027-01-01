@@ -3597,11 +3597,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// photographer starts with, to any space the admin writes in MB.
   Future<void> _editStorageLimit() async {
     final ctrl = TextEditingController(text: '$_storageLimitMb');
+    var addMb = 250;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('💾 مساحة المصور الإجمالية (أدمن بس)'),
-        content: Column(
+        content: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -3619,7 +3621,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 hintText: 'مثال: 100',
               ),
             ),
+            const SizedBox(height: 16),
+            StatefulBuilder(
+              builder: (ctx, setDialogState) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<int>(
+                    value: addMb,
+                    decoration: const InputDecoration(
+                      labelText: 'اختر مساحة الإضافة',
+                    ),
+                    items: List.generate(40, (i) => (i + 1) * 250)
+                        .map((mb) => DropdownMenuItem<int>(
+                              value: mb,
+                              child: Text(mb < 1000
+                                  ? '+$mb ميجا'
+                                  : '+${mb / 1000} جيجا ($mb ميجا)'),
+                            ))
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => addMb = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        try {
+                          final res = await widget.api.request(
+                            '/api/admin/photographers/${_data['id']}/storage/add',
+                            method: 'POST',
+                            body: {'add_mb': addMb},
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (!mounted) return;
+                          setState(() {
+                            _data = Map<String, dynamic>.from(
+                                (res['photographer'] as Map?) ?? _data);
+                            _data['storage_limit_mb'] =
+                                res['storage_limit_mb'];
+                            _data['storage_used_mb'] =
+                                res['storage_used_mb'];
+                            _data['storage_remaining_mb'] =
+                                res['storage_remaining_mb'];
+                          });
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                              content: Text(
+                                  'تمت إضافة ${res['added_mb'] ?? addMb} ميجا، مساحة المصور الإجمالية بقت ${res['storage_limit_mb']} ميجابايت')));
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(e.toString())));
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('إضافة مساحة'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
+          ),
         ),
         actions: [
           TextButton(
@@ -3914,7 +3981,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: FilledButton.icon(
                               onPressed: _editStorageLimit,
                               icon: const Icon(Icons.storage_outlined),
-                              label: const Text('زوّد المساحة'),
+                              label: const Text('إضافة مساحة'),
                             ),
                           ),
                         ],
