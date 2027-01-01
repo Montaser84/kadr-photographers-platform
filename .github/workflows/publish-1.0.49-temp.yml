@@ -7,8 +7,8 @@ on:
       - '.github/workflows/publish-1.0.49-temp.yml'
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: write-all
+# contents write included in write-all
 
 concurrency:
   group: publish-kadr-1.0.49
