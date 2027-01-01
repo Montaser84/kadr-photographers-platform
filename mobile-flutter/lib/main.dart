@@ -13,6 +13,22 @@ import 'package:video_player/video_player.dart';
 
 const String kAppVersion = '1.0.48';
 
+/// Download URL for the newest published release. From 1.0.49 the APK
+/// file name carries its version (kadr-app-1.0.49.apk); older releases
+/// keep the kadr-app-release.apk name. The server also keeps the old
+/// /download/kadr-app-release.apk alias working for installed apps.
+Uri apkDownloadUrl(String? latest) {
+  final version = (latest == null || latest.isEmpty) ? kAppVersion : latest;
+  final parts = version.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+  final versioned = parts.length >= 3 &&
+      (parts[0] > 1 ||
+          (parts[0] == 1 && parts[1] > 0) ||
+          (parts[0] == 1 && parts[1] == 0 && parts[2] >= 49));
+  final filename =
+      versioned ? 'kadr-app-$version.apk' : 'kadr-app-release.apk';
+  return Uri.parse('$kDefaultServerUrl/download/$filename');
+}
+
 /// True when [latest] (from the server: newest published release) is
 /// newer than this installed build. The update button must only show
 /// then, labelled with the new version — never always, and never with
@@ -1796,7 +1812,7 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                 ),
                 onTap: () => launchUrl(
-                  Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
+                  apkDownloadUrl(_latestAppVersion),
                   mode: LaunchMode.externalApplication,
                 ),
               )),
@@ -2098,7 +2114,7 @@ class _HomeShellState extends State<HomeShell> {
       floatingActionButton: appUpdateAvailable(_latestAppVersion)
           ? FloatingActionButton.extended(
               onPressed: () => launchUrl(
-                Uri.parse('$kDefaultServerUrl/download/kadr-app-release.apk'),
+                apkDownloadUrl(_latestAppVersion),
                 mode: LaunchMode.externalApplication,
               ),
               icon: const Icon(Icons.download),

@@ -464,12 +464,22 @@ def test_showcase_phone_invalid_value_fails_loudly(fresh_db):
 
 def test_apk_download_redirects_to_latest_release(monkeypatch):
     monkeypatch.delenv("KADR_APK_PATH", raising=False)
-    res = client.get("/download/kadr-app-release.apk", follow_redirects=False)
-    assert res.status_code in (302, 307)
-    assert res.headers["location"] == (
+    expected = (
         "https://github.com/Montaser84/kadr-photographers-platform"
-        "/releases/download/v1.0.23/kadr-app-release.apk"
+        f"/releases/download/v{server.APP_VERSION}/{server.APP_APK_FILENAME}"
     )
+    # Old alias (already-installed apps) and the versioned filename both
+    # redirect to the current published release asset.
+    for path in ("/download/kadr-app-release.apk",
+                 f"/download/{server.APP_APK_FILENAME}"):
+        res = client.get(path, follow_redirects=False)
+        assert res.status_code in (302, 307)
+        assert res.headers["location"] == expected
+    # Naming rule: up to 1.0.48 the asset is kadr-app-release.apk, from
+    # 1.0.49 the file name carries the version.
+    assert server.apk_filename("1.0.48") == "kadr-app-release.apk"
+    assert server.apk_filename("1.0.49") == "kadr-app-1.0.49.apk"
+    assert server.apk_filename("1.1.0") == "kadr-app-1.1.0.apk"
 
 
 def test_photographer_register_login_and_admin_verification_flow():

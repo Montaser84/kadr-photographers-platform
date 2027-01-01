@@ -47,6 +47,25 @@ BASE_DIR = Path(__file__).resolve().parent
 # the download redirect and the version label next to the download button
 # on the website both derive from this. Bump it with each new release.
 APP_VERSION = "1.0.48"
+
+
+def apk_filename(version: str = APP_VERSION) -> str:
+    """Release asset name for an app version.
+
+    From 1.0.49 the APK file carries its version (kadr-app-1.0.49.apk)
+    so downloads on the phone are tellable apart. Releases up to 1.0.48
+    were published as kadr-app-release.apk and keep that name forever.
+    """
+    try:
+        parts = tuple(int(x) for x in version.split("."))
+    except ValueError:
+        return "kadr-app-release.apk"
+    if parts >= (1, 0, 49):
+        return f"kadr-app-{version}.apk"
+    return "kadr-app-release.apk"
+
+
+APP_APK_FILENAME = apk_filename()
 DB_PATH = Path(os.environ.get("KADR_DB_PATH", str(BASE_DIR / "kadr.db")))
 UPLOAD_DIR = Path(os.environ.get("KADR_UPLOAD_DIR", str(BASE_DIR / "uploads")))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -2289,6 +2308,7 @@ def get_settings():
     # Latest published app version: the app compares it with its own
     # installed version and only then shows «حدّث التطبيق».
     data["app_version"] = APP_VERSION
+    data["app_apk_filename"] = APP_APK_FILENAME
     data.setdefault("support_whatsapp", "")
     # Never leak the raw featured settings/plans while disabled.
     data.pop("featured_enabled", None)
@@ -2340,6 +2360,7 @@ def update_settings(req: SettingsUpdateReq, user: dict[str, Any] = Depends(requi
     # Latest published app version: the app compares it with its own
     # installed version and only then shows «حدّث التطبيق».
     data["app_version"] = APP_VERSION
+    data["app_apk_filename"] = APP_APK_FILENAME
     data.setdefault("support_whatsapp", "")
     data.pop("featured_enabled", None)
     data.pop("featured_plans_json", None)
@@ -5489,12 +5510,17 @@ app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 # e.g. offline/local testing); it is never set in production.
 APK_RELEASE_URL = (
     "https://github.com/Montaser84/kadr-photographers-platform"
-    f"/releases/download/v{APP_VERSION}/kadr-app-release.apk"
+    f"/releases/download/v{APP_VERSION}/{APP_APK_FILENAME}"
 )
 
 
 @app.get("/download/kadr-app-release.apk")
-def download_apk():
+@app.get("/download/{filename}")
+def download_apk(filename: str = "kadr-app-release.apk"):
+    # The old alias stays forever so already-installed apps keep updating;
+    # the versioned name (kadr-app-<version>.apk) works from 1.0.49 on.
+    if filename not in ("kadr-app-release.apk", APP_APK_FILENAME):
+        raise HTTPException(status_code=404, detail="Not found")
     from fastapi.responses import RedirectResponse
     local_apk = os.environ.get("KADR_APK_PATH", "").strip()
     if local_apk:
@@ -5503,7 +5529,7 @@ def download_apk():
             return FileResponse(
                 fp,
                 media_type="application/vnd.android.package-archive",
-                filename="kadr-app-release.apk",
+                filename=APP_APK_FILENAME,
             )
     return RedirectResponse(url=APK_RELEASE_URL)
 
