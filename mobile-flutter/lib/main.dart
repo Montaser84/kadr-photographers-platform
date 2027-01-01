@@ -3525,6 +3525,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int get _videoUploadLimitMb =>
       (_data['video_upload_limit_mb'] as num?)?.toInt() ?? 50;
 
+  int get _imageUploadLimitMb =>
+      (_data['image_upload_limit_mb'] as num?)?.toInt() ?? 8;
+
   bool get _canManageVideoLimit =>
       ((widget.currentUser?['permissions'] as List<dynamic>?) ?? [])
           .contains('settings') &&
@@ -3596,6 +3599,78 @@ class _ProfileScreenState extends State<ProfileScreen> {
               }
             },
             child: const Text('زوّد حد الفيديو'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Owner/admin only, from this photographer's profile: raise the
+  /// per-photo upload limit above the 8 MB every photographer
+  /// starts with, to any space the admin writes in MB.
+  Future<void> _editImageUploadLimit() async {
+    final ctrl = TextEditingController(text: '$_imageUploadLimitMb');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('🖼️ حد رفع الصور للمصور (أدمن بس)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('الحد الحالي: $_imageUploadLimitMb ميجابايت للصورة الواحدة'),
+            const SizedBox(height: 8),
+            const Text(
+                'كل مصور بيبدأ بحد 8 ميجابايت للصورة الواحدة. اكتب الحد الجديد بالميجا للمصور ده بس.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'الحد الجديد بالميجا',
+                hintText: 'مثال: 20',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () async {
+              final limitMb = int.tryParse(ctrl.text.trim()) ?? 0;
+              if (limitMb < 8) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('اكتب حد 8 ميجا أو أكتر')),
+                );
+                return;
+              }
+              try {
+                final res = await widget.api.request(
+                  '/api/admin/photographers/${_data['id']}/image-upload-limit',
+                  method: 'PUT',
+                  body: {'image_upload_limit_mb': limitMb},
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (!mounted) return;
+                setState(() {
+                  _data = Map<String, dynamic>.from(
+                      (res['photographer'] as Map?) ?? _data);
+                  _data['image_upload_limit_mb'] =
+                      res['image_upload_limit_mb'] ?? limitMb;
+                });
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(
+                        'تم تحديث حد الصور للمصور لـ ${res['image_upload_limit_mb'] ?? limitMb} ميجابايت')));
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(e.toString())));
+                }
+              }
+            },
+            child: const Text('زوّد حد الصور'),
           ),
         ],
       ),
@@ -3849,6 +3924,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               onPressed: _editVideoUploadLimit,
                               icon: const Icon(Icons.video_library_outlined),
                               label: const Text('زوّد حد الفيديو'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('🖼️ حد رفع الصور للمصور (أدمن بس)',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 6),
+                          Text(
+                              'الحد الحالي: $_imageUploadLimitMb ميجابايت للصورة الواحدة'),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: _editImageUploadLimit,
+                              icon: const Icon(Icons.photo_library_outlined),
+                              label: const Text('زوّد حد الصور'),
                             ),
                           ),
                         ],
@@ -4684,8 +4785,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  /// Upload a portfolio photo (8 MB) or video (this photographer's
-  /// own limit, 50 MB by default) beside the photos.
+  /// Upload a portfolio photo or video (this photographer's own
+  /// limits, 8 MB per photo and 50 MB per video by default).
   Future<void> _uploadPortfolioMedia({required bool video}) async {
     try {
       final picker = ImagePicker();
@@ -4697,13 +4798,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
       final videoLimitMb =
           (me['video_upload_limit_mb'] as num?)?.toInt() ?? 50;
-      final cap = video ? videoLimitMb * 1024 * 1024 : 8 * 1024 * 1024;
+      final imageLimitMb =
+          (me['image_upload_limit_mb'] as num?)?.toInt() ?? 8;
+      final cap =
+          (video ? videoLimitMb : imageLimitMb) * 1024 * 1024;
       if (bytes.length > cap) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               content: Text(video
                   ? 'حجم الفيديو يجب ألا يتجاوز $videoLimitMb ميجابايت'
-                  : 'حجم الصورة يجب ألا يتجاوز 8 ميجابايت')));
+                  : 'حجم الصورة يجب ألا يتجاوز $imageLimitMb ميجابايت')));
         }
         return;
       }
@@ -5511,7 +5615,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Text('رفع وإدارة الصور والفيديو', key: _myPhotosKey,
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             Text(
-                'الفيديو لحد ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['video_upload_limit_mb'] as num?)?.toInt() ?? 50} ميجابايت، والصورة لحد 8 ميجابايت',
+                'الفيديو لحد ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['video_upload_limit_mb'] as num?)?.toInt() ?? 50} ميجابايت، والصورة لحد ${(Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {})['image_upload_limit_mb'] as num?)?.toInt() ?? 8} ميجابايت',
                 style: const TextStyle(fontSize: 12)),
             const SizedBox(height: 8),
             Row(children: [

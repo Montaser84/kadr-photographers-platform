@@ -272,6 +272,10 @@
     "حد رفع الفيديو للمصور (أدمن بس)": "Photographer's video upload limit (admin only)",
     "كل مصور بيبدأ بحد 50 ميجابايت للفيديو الواحد. اكتب الحد الجديد بالميجا للمصور ده بس.": "Every photographer starts at 50 MB per video. Write the new limit in MB for this photographer only.",
     "زوّد حد الفيديو": "Raise the video limit",
+    "حد رفع الصور للمصور (أدمن بس)": "Photographer's photo upload limit (admin only)",
+    "كل مصور بيبدأ بحد 8 ميجابايت للصورة الواحدة. اكتب الحد الجديد بالميجا للمصور ده بس.": "Every photographer starts at 8 MB per photo. Write the new limit in MB for this photographer only.",
+    "زوّد حد الصور": "Raise the photo limit",
+    "اكتب حد 8 ميجا أو أكتر": "Write a limit of 8 MB or more",
     "الحد الجديد بالميجا": "New limit in MB",
     "اكتب حد 50 ميجا أو أكتر": "Write a limit of 50 MB or more",
     "حجم الصورة يجب ألا يتجاوز 8 ميجابايت": "Photo size must not exceed 8 MB",
@@ -748,10 +752,14 @@
     [/^تم تحديد مكانك: (.+?)، (.+)$/, (m) => `Location detected: ${tr(m[1])}, ${tr(m[2])}`],
     [/^⚪ أوف · آخر نشاط (.+)$/, (m) => `⚪ Offline · Last active ${m[1]}`],
     [/^مميز حاليًا حتى (.+)$/, (m) => `Currently featured until ${m[1]}`],
-    [/^الفيديو لحد (\d+) ميجابايت، والصورة لحد 8 ميجابايت$/, (m) => `Videos up to ${m[1]} MB, photos up to 8 MB`],
+    [/^الفيديو لحد (\d+) ميجابايت، والصورة لحد (\d+) ميجابايت$/, (m) => `Videos up to ${m[1]} MB, photos up to ${m[2]} MB`],
     [/^الحد الحالي: (\d+) ميجابايت للفيديو الواحد$/, (m) => `Current limit: ${m[1]} MB per video`],
+    [/^الحد الحالي: (\d+) ميجابايت للصورة الواحدة$/, (m) => `Current limit: ${m[1]} MB per photo`],
     [/^تم تحديث حد الفيديو للمصور لـ (\d+) ميجابايت$/, (m) => `Photographer's video limit updated to ${m[1]} MB`],
+    [/^تم تحديث حد الصور للمصور لـ (\d+) ميجابايت$/, (m) => `Photographer's photo limit updated to ${m[1]} MB`],
     [/^حجم الفيديو يجب ألا يتجاوز (\d+) ميجابايت$/, (m) => `Video size must not exceed ${m[1]} MB`],
+    [/^حجم الصورة يجب ألا يتجاوز (\d+) ميجابايت$/, (m) => `Photo size must not exceed ${m[1]} MB`],
+    [/^حجم الملف يجب ألا يتجاوز (\d+) ميجابايت$/, (m) => `File size must not exceed ${m[1]} MB`],
     [/^ينتهي: (.+)$/, (m) => `Ends: ${m[1]}`],
     [/^(\d+) يوم · (.+)$/, (m) => `${m[1]} days · ${tr(m[2])}`],
     [/^(\d+) يوم — (.+)$/, (m) => `${m[1]} days — ${tr(m[2])}`],
@@ -2087,6 +2095,15 @@
                 <div class="form-field" style="margin:0; flex:1;"><label for="admin-video-limit-mb">الحد الجديد بالميجا</label><input id="admin-video-limit-mb" type="number" min="50" step="1" inputmode="numeric" class="input ltr-num" value="${Number(p.video_upload_limit_mb) || 50}" required /></div>
                 <button type="submit" class="btn btn-accent">زوّد حد الفيديو</button>
               </div>
+            </form>
+            <form id="admin-image-limit-form" class="panel-card" style="margin-top:14px; padding:14px;">
+              <h3 class="panel-title" style="margin:0 0 8px; font-size:1rem;">🖼️ حد رفع الصور للمصور (أدمن بس)</h3>
+              <p style="margin:0 0 10px; font-size:0.88rem; color:var(--text-secondary);">الحد الحالي: ${Number(p.image_upload_limit_mb) || 8} ميجابايت للصورة الواحدة</p>
+              <p style="margin:0 0 10px; font-size:0.82rem; color:var(--text-muted);">كل مصور بيبدأ بحد 8 ميجابايت للصورة الواحدة. اكتب الحد الجديد بالميجا للمصور ده بس.</p>
+              <div style="display:flex; gap:8px; align-items:end;">
+                <div class="form-field" style="margin:0; flex:1;"><label for="admin-image-limit-mb">الحد الجديد بالميجا</label><input id="admin-image-limit-mb" type="number" min="8" step="1" inputmode="numeric" class="input ltr-num" value="${Number(p.image_upload_limit_mb) || 8}" required /></div>
+                <button type="submit" class="btn btn-accent">زوّد حد الصور</button>
+              </div>
             </form>` : ""}
           </aside>
         </div>
@@ -2117,6 +2134,20 @@
         p.video_upload_limit_mb = res.video_upload_limit_mb;
         if (state.selectedProfile?.id === p.id) state.selectedProfile = p;
         toast(`تم تحديث حد الفيديو للمصور لـ ${res.video_upload_limit_mb} ميجابايت`);
+        renderProfile(p);
+      } catch (err) { toast(err.message); }
+    });
+    document.getElementById("admin-image-limit-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const limitMb = Math.floor(Number(document.getElementById("admin-image-limit-mb").value));
+      if (!Number.isFinite(limitMb) || limitMb < 8) { toast("اكتب حد 8 ميجا أو أكتر"); return; }
+      try {
+        const res = await api(`/api/admin/photographers/${encodeURIComponent(p.id)}/image-upload-limit`, {
+          method: "PUT", body: { image_upload_limit_mb: limitMb }
+        });
+        p.image_upload_limit_mb = res.image_upload_limit_mb;
+        if (state.selectedProfile?.id === p.id) state.selectedProfile = p;
+        toast(`تم تحديث حد الصور للمصور لـ ${res.image_upload_limit_mb} ميجابايت`);
         renderProfile(p);
       } catch (err) { toast(err.message); }
     });
@@ -2441,7 +2472,7 @@
       <div class="panel-card">
         <h2 class="panel-title">رفع صورة أو فيديو إلى معرض أعمالك</h2>
         <form id="dash-upload-form" class="form-grid" style="align-items:end;">
-          <div class="form-field" style="margin:0;"><label>اختر صورة أو فيديو (JPG / PNG / WebP / MP4)</label><input id="up-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" class="input" required /><small>الفيديو لحد ${Number(p.video_upload_limit_mb) || 50} ميجابايت، والصورة لحد 8 ميجابايت</small></div>
+          <div class="form-field" style="margin:0;"><label>اختر صورة أو فيديو (JPG / PNG / WebP / MP4)</label><input id="up-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" class="input" required /><small>الفيديو لحد ${Number(p.video_upload_limit_mb) || 50} ميجابايت، والصورة لحد ${Number(p.image_upload_limit_mb) || 8} ميجابايت</small></div>
           <div class="form-field" style="margin:0;"><label>عنوان الصورة أو الفيديو</label><input id="up-title" class="input" placeholder="مثال: جلسة تصوير في القاهرة" /></div>
           <button type="submit" class="btn btn-accent">رفع للسيرفر</button>
         </form>
@@ -2809,13 +2840,14 @@
       const file = document.getElementById("up-file").files?.[0];
       if (!file) return;
       const videoLimitMb = Number(state.dashData?.photographer?.video_upload_limit_mb) || 50;
+      const imageLimitMb = Number(state.dashData?.photographer?.image_upload_limit_mb) || 8;
       const isVideoFile = /\.(mp4|webm|mov)$/i.test(file.name || "") || (file.type || "").startsWith("video/");
       if (isVideoFile && file.size > videoLimitMb * 1024 * 1024) {
         toast(`حجم الفيديو يجب ألا يتجاوز ${videoLimitMb} ميجابايت`);
         return;
       }
-      if (!isVideoFile && file.size > 8 * 1024 * 1024) {
-        toast("حجم الصورة يجب ألا يتجاوز 8 ميجابايت");
+      if (!isVideoFile && file.size > imageLimitMb * 1024 * 1024) {
+        toast(`حجم الصورة يجب ألا يتجاوز ${imageLimitMb} ميجابايت`);
         return;
       }
       try {

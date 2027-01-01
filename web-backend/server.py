@@ -375,13 +375,15 @@ def effective_admin_role(email, stored, account_role=""):
 def user_permissions(admin_role):
     return sorted(ROLE_PERMISSIONS.get(admin_role or "", set()))
 
-MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB photos
 # Every photographer starts with a 50 MB limit for each portfolio
-# video. The owner/admin can raise that photographer's own limit
-# from their profile page; the value is stored per photographer in
-# photographers.video_upload_limit_mb (see the admin endpoint below).
+# video and an 8 MB limit for each photo. The owner/admin can raise
+# that photographer's own limits from their profile page; the values
+# are stored per photographer in photographers.video_upload_limit_mb
+# and photographers.image_upload_limit_mb (see the admin endpoints).
 DEFAULT_VIDEO_UPLOAD_LIMIT_MB = 50
 MAX_VIDEO_UPLOAD_BYTES = DEFAULT_VIDEO_UPLOAD_LIMIT_MB * 1024 * 1024
+DEFAULT_IMAGE_UPLOAD_LIMIT_MB = 8
+MAX_UPLOAD_BYTES = DEFAULT_IMAGE_UPLOAD_LIMIT_MB * 1024 * 1024
 
 
 def normalize_video_upload_limit_mb(value) -> int:
@@ -413,6 +415,37 @@ def video_upload_limit_mb_for_photographer(conn, photographer_id) -> int:
         (photographer_id,),
     ).fetchone()
     return video_upload_limit_mb_from_row(row)
+
+
+def normalize_image_upload_limit_mb(value) -> int:
+    """A photographer's photo limit in MB; never below the default."""
+    try:
+        limit = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
+    return max(DEFAULT_IMAGE_UPLOAD_LIMIT_MB, limit)
+
+
+def image_upload_limit_mb_from_row(row) -> int:
+    if row is None:
+        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
+    try:
+        keys = row.keys()
+    except Exception:
+        keys = []
+    if "image_upload_limit_mb" not in keys:
+        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
+    return normalize_image_upload_limit_mb(row["image_upload_limit_mb"])
+
+
+def image_upload_limit_mb_for_photographer(conn, photographer_id) -> int:
+    if not photographer_id:
+        return DEFAULT_IMAGE_UPLOAD_LIMIT_MB
+    row = conn.execute(
+        "SELECT image_upload_limit_mb FROM photographers WHERE id = ?",
+        (photographer_id,),
+    ).fetchone()
+    return image_upload_limit_mb_from_row(row)
 
 
 @contextmanager
@@ -972,6 +1005,7 @@ def init_db():
                 republished_at TEXT,
                 featured_until TEXT,
                 video_upload_limit_mb INTEGER NOT NULL DEFAULT 50,
+                image_upload_limit_mb INTEGER NOT NULL DEFAULT 8,
                 bio TEXT DEFAULT '',
                 gear TEXT DEFAULT '',
                 cover_url TEXT NOT NULL,
@@ -1376,6 +1410,22 @@ def init_db():
             "UPDATE photographers SET video_upload_limit_mb = ? "
             "WHERE video_upload_limit_mb IS NULL OR video_upload_limit_mb < ?",
             (DEFAULT_VIDEO_UPLOAD_LIMIT_MB, DEFAULT_VIDEO_UPLOAD_LIMIT_MB),
+        )
+
+        # Migration: per-photographer photo upload limit, same idea:
+        # existing and newly registered photographers start at the
+        # 8 MB default; only the owner/admin can raise it, from the
+        # photographer's profile page.
+        photographer_cols = [r[1] for r in conn.execute("PRAGMA table_info(photographers)").fetchall()]
+        if "image_upload_limit_mb" not in photographer_cols:
+            conn.execute(
+                "ALTER TABLE photographers ADD COLUMN image_upload_limit_mb "
+                "INTEGER NOT NULL DEFAULT 8"
+            )
+        conn.execute(
+            "UPDATE photographers SET image_upload_limit_mb = ? "
+            "WHERE image_upload_limit_mb IS NULL OR image_upload_limit_mb < ?",
+            (DEFAULT_IMAGE_UPLOAD_LIMIT_MB, DEFAULT_IMAGE_UPLOAD_LIMIT_MB),
         )
 
         # Default platform settings
@@ -1791,7 +1841,7 @@ def own_cover_photos(conn: sqlite3.Connection, pid: str, is_showcase: bool) -> l
     return photos
 
 
-def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False, include_visit_stats: bool = False, include_video_upload_limit: bool = False) -> dict[str, Any]:
+def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False, include_visit_stats: bool = False, include_video_upload_limit: bool = False, include_image_upload_limit: bool = False) -> dict[str, Any]:
     import json
 
     pid = row["id"]
@@ -1865,6 +1915,8 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         # dashboard responses carry hidden packages) and to the
         # owner/admin opening the profile, never to public visitors.
         data["video_upload_limit_mb"] = video_upload_limit_mb_from_row(row)
+    if include_image_upload_limit or include_hidden_packages:
+        data["image_upload_limit_mb"] = image_upload_limit_mb_from_row(row)
     if include_details:
         p_items = conn.execute(
             "SELECT id, image_url, title, created_at, media_type FROM portfolio_items WHERE photographer_id = ? ORDER BY id DESC",
@@ -2143,14 +2195,14 @@ def _security_headers(scope) -> list[tuple[bytes, bytes]]:
 
 
 def _upload_video_limit_mb(scope) -> int:
-    """Video limit (MB) for /api/upload based on the uploader.
+    """Upload cap (MB) for /api/upload based on the uploader.
 
     The default cap is the 50 MB video limit. A photographer whose
-    limit the admin raised gets their larger cap here too, otherwise
-    this guard would reject their video before the upload endpoint
-    (which enforces the same per-photographer limit) ever sees it.
-    Anyone without a valid session/photographer profile keeps the
-    default cap.
+    video or photo limit the admin raised gets the larger of the two
+    here too, otherwise this guard would reject their file before the
+    upload endpoint (which enforces the exact per-photographer limit
+    for the file type) ever sees it. Anyone without a valid
+    session/photographer profile keeps the default cap.
     """
     limit_mb = DEFAULT_VIDEO_UPLOAD_LIMIT_MB
     authorization = ""
@@ -2163,7 +2215,7 @@ def _upload_video_limit_mb(scope) -> int:
             with get_db() as conn:
                 row = conn.execute(
                     """
-                    SELECT p.video_upload_limit_mb
+                    SELECT p.video_upload_limit_mb, p.image_upload_limit_mb
                     FROM sessions s
                     JOIN users u ON u.id = s.user_id
                     LEFT JOIN photographers p
@@ -2174,7 +2226,8 @@ def _upload_video_limit_mb(scope) -> int:
                     (authorization[7:], datetime.now(timezone.utc).isoformat()),
                 ).fetchone()
             if row is not None:
-                limit_mb = video_upload_limit_mb_from_row(row)
+                limit_mb = max(video_upload_limit_mb_from_row(row),
+                               image_upload_limit_mb_from_row(row))
         except Exception:
             limit_mb = DEFAULT_VIDEO_UPLOAD_LIMIT_MB
     return limit_mb
@@ -2230,7 +2283,7 @@ class SecurityMiddleware:
             cap = ((upload_limit_mb * 1024 * 1024 + 1024 * 1024)
                    if upload_limit_mb is not None else MAX_JSON_BODY_BYTES)
             if content_length > cap:
-                detail = (f"حجم الفيديو يجب ألا يتجاوز {upload_limit_mb} ميجابايت"
+                detail = (f"حجم الملف يجب ألا يتجاوز {upload_limit_mb} ميجابايت"
                           if upload_limit_mb is not None
                           else "حجم الطلب أكبر من المسموح")
                 await reject(413, detail)
@@ -2485,6 +2538,12 @@ class AdminVideoUploadLimitReq(BaseModel):
     # 50 is the default every photographer starts with; the admin can
     # raise it to any larger space for that photographer.
     video_upload_limit_mb: int = Field(ge=DEFAULT_VIDEO_UPLOAD_LIMIT_MB, le=1000000)
+
+
+class AdminImageUploadLimitReq(BaseModel):
+    # Same for photos: 8 MB is the default every photographer starts
+    # with; the admin can raise it to any larger space.
+    image_upload_limit_mb: int = Field(ge=DEFAULT_IMAGE_UPLOAD_LIMIT_MB, le=1000000)
 
 
 class VisitorPingReq(BaseModel):
@@ -3404,11 +3463,15 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
     if ext not in ALLOWED_EXTS and not is_video:
         raise HTTPException(status_code=400, detail="يُسمح فقط بصور JPG أو PNG أو WebP أو فيديو MP4 أو WebM أو MOV")
     video_limit_mb = DEFAULT_VIDEO_UPLOAD_LIMIT_MB
-    if is_video:
-        with get_db() as conn:
+    image_limit_mb = DEFAULT_IMAGE_UPLOAD_LIMIT_MB
+    with get_db() as conn:
+        if is_video:
             video_limit_mb = video_upload_limit_mb_for_photographer(
                 conn, user.get("photographer_id"))
-    cap = video_limit_mb * 1024 * 1024 if is_video else MAX_UPLOAD_BYTES
+        else:
+            image_limit_mb = image_upload_limit_mb_for_photographer(
+                conn, user.get("photographer_id"))
+    cap = (video_limit_mb if is_video else image_limit_mb) * 1024 * 1024
     filename = f"{secrets.token_hex(12)}{ext}"
     out_path = UPLOAD_DIR / filename
     part_path = UPLOAD_DIR / f".{filename}.part"
@@ -3424,7 +3487,7 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
                     raise HTTPException(
                         status_code=400,
                         detail=(f"حجم الفيديو يجب ألا يتجاوز {video_limit_mb} ميجابايت" if is_video
-                                else "حجم الصورة يجب ألا يتجاوز 8 ميجابايت"),
+                                else f"حجم الصورة يجب ألا يتجاوز {image_limit_mb} ميجابايت"),
                     )
                 out.write(chunk)
         if size == 0:
@@ -3435,7 +3498,8 @@ async def upload_image(file: UploadFile = File(...), user: dict[str, Any] = Depe
         raise
     return {"url": f"./uploads/{filename}", "filename": filename,
             "media_type": "video" if is_video else "photo",
-            "video_upload_limit_mb": video_limit_mb}
+            "video_upload_limit_mb": video_limit_mb,
+            "image_upload_limit_mb": image_limit_mb}
 
 
 STAFF_LINKED_PROFILE_SQL = """
@@ -3535,13 +3599,14 @@ def get_photographer(photographer_id: str, user: Optional[dict[str, Any]] = Depe
         is_owner = bool(user) and user.get("photographer_id") == photographer_id
         if not published and not is_owner and not (user and _is_staff_user(user)):
             raise HTTPException(status_code=404, detail="المصور غير موجود")
-        # The video limit is visible on the profile only to the
-        # photographer themself and to the owner/admin (the settings
-        # permission), who gets the button that raises it.
-        can_manage_video_limit = bool(user) and "settings" in user.get("permissions", [])
+        # The video/photo limits are visible on the profile only to
+        # the photographer themself and to the owner/admin (the
+        # settings permission), who gets the buttons that raise them.
+        can_manage_upload_limits = bool(user) and "settings" in user.get("permissions", [])
         return {"photographer": serialize_photographer(
             conn, row, include_details=True,
-            include_video_upload_limit=is_owner or can_manage_video_limit)}
+            include_video_upload_limit=is_owner or can_manage_upload_limits,
+            include_image_upload_limit=is_owner or can_manage_upload_limits)}
 
 
 @app.post("/api/photographers/{photographer_id}/visit")
@@ -5496,7 +5561,45 @@ def admin_set_video_upload_limit(photographer_id: str, req: AdminVideoUploadLimi
             "video_upload_limit_mb": limit_mb,
             "photographer": serialize_photographer(
                 conn, row, include_details=True,
-                include_video_upload_limit=True),
+                include_video_upload_limit=True,
+                include_image_upload_limit=True),
+        }
+
+
+@app.put("/api/admin/photographers/{photographer_id}/image-upload-limit")
+def admin_set_image_upload_limit(photographer_id: str, req: AdminImageUploadLimitReq,
+                                 user: dict[str, Any] = Depends(require_permission("settings"))):
+    """Owner/admin only: raise one photographer's per-photo limit.
+
+    Every photographer starts at 8 MB per photo. From the
+    photographer's profile page the admin writes any larger limit in
+    MB for that photographer alone; nobody else can see or change it.
+    """
+    limit_mb = normalize_image_upload_limit_mb(req.image_upload_limit_mb)
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM photographers WHERE id = ? AND archived_at IS NULL",
+            (photographer_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المصور غير موجود")
+        if "is_showcase" in row.keys() and row["is_showcase"]:
+            raise HTTPException(status_code=400, detail="بروفايل العرض المبدئي مالوش حساب يرفع صور")
+        conn.execute(
+            "UPDATE photographers SET image_upload_limit_mb = ? WHERE id = ?",
+            (limit_mb, photographer_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM photographers WHERE id = ?", (photographer_id,)
+        ).fetchone()
+        return {
+            "ok": True,
+            "id": photographer_id,
+            "image_upload_limit_mb": limit_mb,
+            "photographer": serialize_photographer(
+                conn, row, include_details=True,
+                include_video_upload_limit=True,
+                include_image_upload_limit=True),
         }
 
 

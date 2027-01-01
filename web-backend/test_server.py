@@ -743,7 +743,7 @@ def test_english_language_switcher_and_download_compatibility():
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
     assert 'href="./style.css?v=31"' in index
-    assert 'src="./app.js?v=56"' in index
+    assert 'src="./app.js?v=57"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1118,9 +1118,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v68"' in sw
+    assert 'CACHE_NAME = "kadr-v69"' in sw
     assert '"./style.css?v=31"' in sw
-    assert '"./app.js?v=56"' in sw
+    assert '"./app.js?v=57"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2638,7 +2638,7 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
     assert "welcome-channel-modal" in app_js
     assert "body: { channel }" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v68"' in sw
+    assert 'CACHE_NAME = "kadr-v69"' in sw
 
 
 
@@ -2724,8 +2724,8 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v68"' in sw
-    assert '"./app.js?v=56"' in sw
+    assert 'CACHE_NAME = "kadr-v69"' in sw
+    assert '"./app.js?v=57"' in sw
 
 
 def test_new_photographer_alert_saved_on_total_accounts_square():
@@ -2756,8 +2756,8 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v68"' in sw
-    assert '"./app.js?v=56"' in sw
+    assert 'CACHE_NAME = "kadr-v69"' in sw
+    assert '"./app.js?v=57"' in sw
 
 
 def test_support_compose_text_clear_in_light_and_dark():
@@ -2779,7 +2779,7 @@ def test_support_compose_text_clear_in_light_and_dark():
     assert css.count("--text:") == 2
     # Cache bumped so returning visitors get the clearer box.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v68"' in sw
+    assert 'CACHE_NAME = "kadr-v69"' in sw
     assert '"./style.css?v=31"' in sw
 
 
@@ -2826,8 +2826,8 @@ def test_photographer_qr_code_auto_generated_and_profile_button():
     assert 'id="qr-modal"' in index and 'id="qr-profile-img"' in index
     assert "تنزيل الباركود" in index
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v68"' in sw
-    assert '"./app.js?v=56"' in sw
+    assert 'CACHE_NAME = "kadr-v69"' in sw
+    assert '"./app.js?v=57"' in sw
 
 
 def test_five_colour_strength_badge_levels():
@@ -2900,7 +2900,7 @@ def test_five_colour_strength_badge_levels():
     assert "other_cooperative_color" in app_js
     assert "author_cooperative_color" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v68"' in sw
+    assert 'CACHE_NAME = "kadr-v69"' in sw
 
 
 def test_photographer_portfolio_video_beside_photos():
@@ -2961,7 +2961,7 @@ def test_photographer_portfolio_video_beside_photos():
     assert "video/mp4" in app_js and "isVideoItem" in app_js
     assert "lightbox-video" in app_js and "lightbox-video" in index
     assert "رفع صورة أو فيديو إلى معرض أعمالك" in app_js
-    assert 'CACHE_NAME = "kadr-v68"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v69"' in (root / "sw.js").read_text(encoding="utf-8")
 
     # Clean up so later tests see the seeded gallery unchanged.
     client.delete(f"/api/me/portfolio/{video['id']}", headers=auth(token))
@@ -3606,5 +3606,95 @@ def test_admin_raises_photographer_video_upload_limit_from_profile():
     assert "_canManageVideoLimit" in dart
     assert "زوّد حد الفيديو" in dart and "video-upload-limit" in dart
     assert "videoLimitMb" in dart
-    assert 'CACHE_NAME = "kadr-v68"' in (root / "sw.js").read_text(encoding="utf-8")
-    assert "./app.js?v=56" in (root / "index.html").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v69"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=57" in (root / "index.html").read_text(encoding="utf-8")
+
+
+def test_admin_raises_photographer_image_upload_limit_from_profile():
+    """Default 8 MB per photo; owner/admin raises it per photographer.
+
+    Same as the video limit: the button lives on the photographer's
+    profile (site + app) and is admin-only. Guests, clients, the
+    photographer themself and moderator/editor team members cannot
+    change or even see the limit on the public profile. The raised
+    limit is enforced by the upload endpoint (and the body guard
+    never rejects below the larger of the two limits).
+    """
+    pid = "youssef-mansoury"
+    url = f"/api/admin/photographers/{pid}/image-upload-limit"
+    admin_h = auth(login("admin@kadr.demo", "admin123"))
+    photographer_h = auth(login("youssef@kadr.demo", "123456"))
+    client_h = auth(login("client@kadr.demo", "123456"))
+
+    res = client.post("/api/admin/members", headers=admin_h, json={
+        "email": "image-limit-mod@kadr.test", "admin_role": "moderator"})
+    assert res.status_code in (200, 400), res.text
+    try:
+        moderator = _register("image-limit-mod@kadr.test", "مشرف حد الصور")
+        moderator_h = auth(moderator["token"])
+    except AssertionError:
+        moderator_h = auth(login("image-limit-mod@kadr.test", "secret123"))
+
+    # Default: 8 MB, private to the photographer and the admin.
+    me = client.get("/api/me/photographer", headers=photographer_h).json()["photographer"]
+    assert me["image_upload_limit_mb"] == 8
+    public = client.get(f"/api/photographers/{pid}").json()["photographer"]
+    assert "image_upload_limit_mb" not in public
+    as_client = client.get(f"/api/photographers/{pid}", headers=client_h).json()["photographer"]
+    assert "image_upload_limit_mb" not in as_client
+    as_admin = client.get(f"/api/photographers/{pid}", headers=admin_h).json()["photographer"]
+    assert as_admin["image_upload_limit_mb"] == 8
+
+    # Only the owner/admin can change it, and never below 8.
+    assert client.put(url, json={"image_upload_limit_mb": 20}).status_code == 401
+    for headers in (photographer_h, client_h, moderator_h):
+        assert client.put(url, json={"image_upload_limit_mb": 20},
+                          headers=headers).status_code == 403
+    assert client.put(url, json={"image_upload_limit_mb": 7},
+                      headers=admin_h).status_code == 422
+
+    # At the default, a 9 MB photo is refused with the 8 MB limit.
+    big = client.post(
+        "/api/upload", headers=photographer_h,
+        files={"file": ("big.jpg", b"0" * (9 * 1024 * 1024), "image/jpeg")},
+    )
+    assert big.status_code == 400
+    assert "8" in big.json()["detail"]
+
+    uploaded_name = None
+    try:
+        res = client.put(url, json={"image_upload_limit_mb": 20}, headers=admin_h)
+        assert res.status_code == 200, res.text
+        assert res.json()["image_upload_limit_mb"] == 20
+        assert res.json()["photographer"]["image_upload_limit_mb"] == 20
+        me = client.get("/api/me/photographer", headers=photographer_h).json()["photographer"]
+        assert me["image_upload_limit_mb"] == 20
+        public = client.get(f"/api/photographers/{pid}").json()["photographer"]
+        assert "image_upload_limit_mb" not in public
+
+        # The same 9 MB photo now uploads.
+        up = client.post(
+            "/api/upload", headers=photographer_h,
+            files={"file": ("big.jpg", b"0" * (9 * 1024 * 1024), "image/jpeg")},
+        )
+        assert up.status_code == 200, up.text
+        assert up.json()["image_upload_limit_mb"] == 20
+        uploaded_name = up.json()["filename"]
+    finally:
+        if uploaded_name:
+            (server.UPLOAD_DIR / uploaded_name).unlink(missing_ok=True)
+        res = client.put(url, json={"image_upload_limit_mb": 8}, headers=admin_h)
+        assert res.status_code == 200, res.text
+
+    # Site + app: admin-only button on the profile, dynamic limit in
+    # the photographer's own upload area, cache bumped.
+    from pathlib import Path
+    root = Path(__file__).resolve().parent
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "زوّد حد الصور" in app_js and "image-upload-limit" in app_js
+    assert "p.image_upload_limit_mb" in app_js
+    assert "زوّد حد الصور" in dart and "image-upload-limit" in dart
+    assert "imageLimitMb" in dart
+    assert 'CACHE_NAME = "kadr-v69"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=57" in (root / "index.html").read_text(encoding="utf-8")
