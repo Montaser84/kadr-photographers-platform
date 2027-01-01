@@ -19,7 +19,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v1.0.41
       TARGET_SHA: 0873b309024cc2566277ede1c2cd5bf3a838c579
-      ALL_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c temp-build-kadr-1.0.41-0873b30-d temp-build-kadr-1.0.41-0873b30-e temp-build-kadr-1.0.41-0873b30-f temp-build-kadr-1.0.41-0873b30-g temp-build-kadr-1.0.41-0873b30-h temp-build-kadr-1.0.41-0873b30-i temp-build-kadr-1.0.41-0873b30-j temp-build-kadr-1.0.41-0873b30-k temp-build-kadr-1.0.41-0873b30-l"
+      ALL_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c temp-build-kadr-1.0.41-0873b30-d temp-build-kadr-1.0.41-0873b30-e temp-build-kadr-1.0.41-0873b30-f temp-build-kadr-1.0.41-0873b30-g temp-build-kadr-1.0.41-0873b30-h temp-build-kadr-1.0.41-0873b30-i temp-build-kadr-1.0.41-0873b30-j temp-build-kadr-1.0.41-0873b30-k temp-build-kadr-1.0.41-0873b30-l temp-build-kadr-1.0.41-0873b30-m temp-build-kadr-1.0.41-0873b30-n temp-build-kadr-1.0.41-0873b30-o temp-build-kadr-1.0.41-0873b30-p temp-build-kadr-1.0.41-0873b30-q temp-build-kadr-1.0.41-0873b30-r temp-build-kadr-1.0.41-0873b30-s temp-build-kadr-1.0.41-0873b30-t temp-build-kadr-1.0.41-0873b30-u temp-build-kadr-1.0.41-0873b30-v temp-build-kadr-1.0.41-0873b30-w temp-build-kadr-1.0.41-0873b30-x temp-build-kadr-1.0.41-0873b30-y temp-build-kadr-1.0.41-0873b30-z"
     steps:
       - name: Build same commit, wait earlier publishes, create release
         shell: bash
