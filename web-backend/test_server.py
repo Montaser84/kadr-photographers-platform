@@ -3259,3 +3259,19 @@ def test_header_account_and_centered_dashboard_banner():
     assert "ownAvatarUrl" in main_dart
     assert "isPhotog ? 'لوحة تحكم المصور'" in main_dart
     assert "textAlign: TextAlign.center" in main_dart
+
+
+def test_photographer_profile_does_not_overflow_screen():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    style = (root / "style.css").read_text(encoding="utf-8")
+    main_dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    # Profile topbar buttons wrap instead of pushing the page sideways,
+    # and the profile grid columns can shrink below their content.
+    assert ".profile-topbar { display: flex; flex-wrap: wrap;" in style
+    assert "grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.85fr)" in style
+    assert ".profile-hero-grid > * { min-width: 0; max-width: 100%; }" in style
+    assert ".profile-view { padding: 18px 0 60px; min-width: 0; max-width: 100%; overflow-x: clip; }" in style
+    assert "grid-template-columns: minmax(0, 1fr); }" in style
+    # App profile name/badges wrap instead of overflowing the row.
+    assert "crossAxisAlignment: WrapCrossAlignment.center" in main_dart

@@ -52,7 +52,7 @@ html.dark {
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; font-size: 16px; }
+html { scroll-behavior: smooth; font-size: 16px; overflow-x: clip; max-width: 100%; }
 
 body {
   margin: 0;
@@ -72,7 +72,7 @@ a { color: inherit; text-decoration: none; }
 
 [hidden] { display: none !important; }
 .ltr-num { direction: ltr; unicode-bidi: isolate; display: inline-block; font-variant-numeric: tabular-nums; }
-.container { width: min(1240px, 100% - 32px); margin-inline: auto; }
+.container { width: min(1240px, 100% - 32px); max-width: 100%; min-width: 0; margin-inline: auto; }
 
 /* Header */
 .site-header {
@@ -231,32 +231,36 @@ a { color: inherit; text-decoration: none; }
 .card-footer { margin-top: auto; display: grid; grid-template-columns: 1fr auto auto; gap: 7px; }
 
 /* Profile View */
-.profile-view { padding: 18px 0 60px; }
-.profile-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
-.profile-hero-grid { display: grid; grid-template-columns: 1.4fr 0.85fr; gap: 20px; align-items: start; }
+.profile-view { padding: 18px 0 60px; min-width: 0; max-width: 100%; overflow-x: clip; }
+.profile-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; min-width: 0; max-width: 100%; }
+.profile-topbar > span { display: inline-flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+.profile-view .btn { max-width: 100%; min-width: 0; white-space: normal; text-align: center; }
+.profile-hero-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.85fr); gap: 20px; align-items: start; min-width: 0; max-width: 100%; }
+.profile-hero-grid > * { min-width: 0; max-width: 100%; }
 .profile-main-card, .contact-card, .panel-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
 }
-.profile-main-card { overflow: hidden; }
+.profile-main-card { overflow: hidden; min-width: 0; max-width: 100%; }
 .profile-cover { aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-subtle); }
 .profile-cover img { width: 100%; height: 100%; object-fit: cover; }
-.profile-info { padding: 20px; }
+.profile-info { padding: 20px; min-width: 0; max-width: 100%; }
 .profile-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.profile-name { margin: 0; font-size: clamp(1.35rem, 2.5vw, 1.85rem); font-weight: 800; display: flex; align-items: center; gap: 6px; }
-.profile-specialty { padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.82rem; font-weight: 700; }
+.profile-name { margin: 0; font-size: clamp(1.35rem, 2.5vw, 1.85rem); font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.profile-specialty { padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.82rem; font-weight: 700; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
 .profile-meta-list { display: flex; flex-wrap: wrap; gap: 12px; color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 12px; }
-.profile-meta-item { display: inline-flex; align-items: center; gap: 5px; }
-.profile-bio { margin: 0 0 14px; color: var(--text-secondary); }
+.profile-meta-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.profile-bio { margin: 0 0 14px; color: var(--text-secondary); overflow-wrap: break-word; }
 .gear-list { display: flex; flex-wrap: wrap; gap: 7px; }
-.gear-tag { padding: 4px 10px; border-radius: 999px; background: var(--surface-subtle); color: var(--text-secondary); font-size: 0.78rem; font-weight: 600; }
+.gear-tag { padding: 4px 10px; border-radius: 999px; background: var(--surface-subtle); color: var(--text-secondary); font-size: 0.78rem; font-weight: 600; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 
-.contact-card { position: sticky; top: calc(var(--nav-height) + 16px); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.contact-card { position: sticky; top: calc(var(--nav-height) + 16px); padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 100%; }
 .contact-rating-box { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .big-rating { font-size: 1.9rem; font-weight: 800; line-height: 1; }
 .stars-row { display: inline-flex; gap: 2px; color: var(--star); }
-.phone-box { padding: 12px; border-radius: 13px; background: var(--surface-subtle); display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
+.phone-box { padding: 12px; border-radius: 13px; background: var(--surface-subtle); display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-width: 0; max-width: 100%; }
+.phone-box > div { min-width: 0; }
 .phone-box-label { display: block; font-size: 0.76rem; color: var(--text-muted); font-weight: 600; }
-.phone-box-value { font-size: 1.1rem; font-weight: 800; }
+.phone-box-value { font-size: 1.1rem; font-weight: 800; overflow-wrap: anywhere; }
 .contact-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .quick-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .fact-cell { background: var(--surface-subtle); padding: 9px 11px; border-radius: 11px; }
@@ -295,10 +299,11 @@ a { color: inherit; text-decoration: none; }
 .avail-chip.booked { background: var(--accent-soft); color: var(--accent); }
 .avail-chip.open { background: var(--whatsapp-soft); color: var(--whatsapp); }
 
-.reviews-layout { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 18px; align-items: start; }
+.reviews-layout { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 18px; align-items: start; min-width: 0; max-width: 100%; }
+.reviews-layout > * { min-width: 0; max-width: 100%; }
 .review-summary-card, .review-form-card, .review-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; }
 .rating-bars { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
-.rating-bar-row { display: grid; grid-template-columns: 44px 1fr 28px; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
+.rating-bar-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 28px; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
 .bar-track { height: 7px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; }
 .bar-fill { height: 100%; background: var(--star); }
 .review-list { display: flex; flex-direction: column; gap: 11px; }
@@ -391,7 +396,7 @@ button.dash-stat:hover { border-color: var(--accent); }
 @media (max-width: 1024px) {
   .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pricing-grid, .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .profile-hero-grid, .reviews-layout, .hero-layout { grid-template-columns: 1fr; }
+  .profile-hero-grid, .reviews-layout, .hero-layout { grid-template-columns: minmax(0, 1fr); }
   .contact-card { position: static; }
   .hero-stats { justify-content: flex-start; }
 }
@@ -551,7 +556,7 @@ html.session-restoring #boot-overlay {
 
 /* Small round photographer profile photo beside the name */
 /* Photo immediately before the name, grouped as one unit. */
-.ph-name-row { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.ph-name-row { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .card-head .ph-name-row { flex: 1; }
 .ph-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; border: 2px solid rgba(184,124,50,.55); background: rgba(184,124,50,.15); }
 .ph-avatar-lg { width: 64px; height: 64px; }

@@ -3489,7 +3489,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
                     PhotographerAvatar(
                       api: widget.api,
@@ -3497,11 +3500,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       avatarUrl: _data['avatar_url']?.toString(),
                       radius: 30,
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 220),
                       child: Text(
                         _data['name'].toString(),
                         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (isCooperative(_data)) ...[
@@ -3529,7 +3533,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: OutlinedButton.icon(
                         onPressed: _shareProfile,
                         icon: const Icon(Icons.share),
-                        label: const Text('مشاركة البروفايل'),
+                        label: const Text('مشاركة البروفايل', overflow: TextOverflow.ellipsis, softWrap: false),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -3537,7 +3541,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: OutlinedButton.icon(
                         onPressed: _showQr,
                         icon: const Icon(Icons.qr_code_2),
-                        label: const Text('الباركود'),
+                        label: const Text('الباركود', overflow: TextOverflow.ellipsis, softWrap: false),
                       ),
                     ),
                   ],
@@ -3568,9 +3572,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       children: [
                         const Icon(Icons.phone),
                         const SizedBox(width: 8),
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(_data['phone_display'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        Flexible(
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(_data['phone_display'].toString(), style: const TextStyle(fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
+                          ),
                         ),
                       ],
                     ),
