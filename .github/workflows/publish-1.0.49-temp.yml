@@ -98,7 +98,9 @@ jobs:
           gradle = Path('mobile-flutter/android/app/build.gradle.kts').read_text()
           m = re.search(r'val fixedStorePassword\s*=\s*"([^"]+)"', gradle)
           assert m, 'fixedStorePassword not found'
-          Path('/tmp/ks-pass.txt').write_text(m.group(1))
+          Path('/tmp/ks-pass.txt').write_text(m.group(1) + '
+' + m.group(1) + '
+')
           a = re.search(r'keyAlias\s*=\s*"([^"]+)"', gradle)
           assert a, 'keyAlias not found'
           Path('/tmp/key-alias.txt').write_text(a.group(1))
