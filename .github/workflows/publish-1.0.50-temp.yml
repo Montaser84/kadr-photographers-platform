@@ -44,14 +44,8 @@ jobs:
           import pathlib
           p = pathlib.Path('mobile-flutter/lib/main.dart')
           s = p.read_text(encoding='utf-8')
-          bad = "  }
-
-    _loadPhotoNoteState();
-
-  Future<void> _savePhotographerNote() async {"
-          good = "  }
-
-  Future<void> _savePhotographerNote() async {"
+          bad = "  }\n\n    _loadPhotoNoteState();\n\n  Future<void> _savePhotographerNote() async {"
+          good = "  }\n\n  Future<void> _savePhotographerNote() async {"
           if bad in s:
               s = s.replace(bad, good, 1)
               marker = '  void _handleAuthSessionChange() {'
