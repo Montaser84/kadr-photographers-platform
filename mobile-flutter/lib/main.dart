@@ -5919,7 +5919,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 if (_can('accounts')) statCard('accounts', stats['users_count'], 'إجمالي الحسابات', badge: (stats['new_accounts'] as num?)?.toInt() ?? 0),
                 statCard('photographers', stats['photographers_count'], 'المصورون المسجلون'),
-                statCard('visitors', ((_visitors?['registered'] as Map?)?['total']) ?? 0, 'العملاء (${((_visitors?['registered'] as Map?)?['today']) ?? 0} النهاردة)'),
+                statCard('visitors', ((_visitors?['registered'] as Map?)?['total']) ?? 0, 'العملاء المسجلون (${((_visitors?['registered'] as Map?)?['today']) ?? 0} النهاردة)'),
                 statCard('bookings', stats['bookings_count'], 'كل الحجوزات (${stats['pending_bookings'] ?? 0} جديد)'),
                 statCard('reviews', stats['reviews_count'], 'إجمالي التقييمات'),
                 statCard('visitors', _visitors?['now'] ?? 0, 'الزوار الآن'),
