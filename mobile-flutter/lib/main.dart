@@ -4380,10 +4380,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  /// Video trim/merge/text runs in the site editor on the device itself
-  /// (no heavy native encoder, nothing processed on the free server):
-  /// edit there, download the result, then upload it with «رفع فيديو».
+  /// Video montage is the LibreCuts editor library inside the app
+  /// itself (Android 8+): trim, merge, transitions, text and filters
+  /// on the device, export, then upload the result with «رفع فيديو».
+  /// Android 7 and iOS keep the site editor as the fallback.
   Future<void> _openVideoMontage() async {
+    if (Platform.isAndroid) {
+      try {
+        await const MethodChannel('kadr/librecuts')
+            .invokeMethod<bool>('openEditor');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text(
+                  'اعمل المونتاج وصدّر الفيديو، وبعدين ارفعه من «رفع فيديو»')));
+        }
+        return;
+      } on PlatformException {
+        // Android 7 or editor unavailable: fall through to site editor.
+      } on MissingPluginException {
+        // Older build without the editor channel: site editor below.
+      }
+    }
     final base = widget.api.baseUrl.replaceAll(RegExp(r'/+$'), '');
     await launchUrl(Uri.parse('$base/?editor=video'),
         mode: LaunchMode.externalApplication);
@@ -5143,7 +5160,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ]),
             const Text(
-                'أدوات خفيفة على جهازك: فلاتر وألوان للصور، وقص ودمج وكتابة على الفيديو.',
+                'فلاتر وألوان للصور، ومونتاج فيديو كامل جوه التطبيق: قص ودمج وانتقالات وكتابة وفلاتر.',
                 style: TextStyle(fontSize: 12)),
             Builder(builder: (context) {
               final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});

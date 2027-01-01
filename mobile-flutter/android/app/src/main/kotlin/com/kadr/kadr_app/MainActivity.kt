@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -46,6 +47,35 @@ class MainActivity : FlutterActivity() {
                     }
                     startActivity(Intent.createChooser(send, title))
                     result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        // Video editor channel ("kadr/librecuts"): opens the LibreCuts
+        // editor library inside Kadr (the «🎬 مونتاج فيديو» button).
+        // The editor needs Android 8+; below that Dart falls back to
+        // the site editor. No login token is ever passed to the editor.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kadr/librecuts")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "openEditor") {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                        result.error(
+                            "UNSUPPORTED",
+                            "LibreCuts editor needs Android 8 or newer",
+                            null
+                        )
+                    } else {
+                        try {
+                            val editor = Intent().setClassName(
+                                this,
+                                "com.tharunbirla.librecuts.MainActivity"
+                            )
+                            startActivity(editor)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("UNAVAILABLE", e.message, null)
+                        }
+                    }
                 } else {
                     result.notImplemented()
                 }

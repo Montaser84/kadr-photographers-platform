@@ -1,0 +1,96 @@
+diff --git a/app/src/main/java/com/tharunbirla/librecuts/models/VideoProject.kt b/app/src/main/java/com/tharunbirla/librecuts/models/VideoProject.kt
+index bfbc969..fbb5b55 100644
+--- a/app/src/main/java/com/tharunbirla/librecuts/models/VideoProject.kt
++++ b/app/src/main/java/com/tharunbirla/librecuts/models/VideoProject.kt
+@@ -151,7 +151,7 @@ data class VideoEditingUiState(
+  */
+ data class ExportConfig(
+     val outputPath: String,
+-    val videoCodec: String = "libx264", // or "copy" for no re-encoding
++    val videoCodec: String = "h264_mediacodec", // or "copy" for no re-encoding
+     val audioCodec: String = "aac",
+     val bitrate: String = "2M",
+     val preset: String = "medium", // fast, medium, slow for quality/speed tradeoff
+diff --git a/app/src/main/java/com/tharunbirla/librecuts/services/FFmpegRenderEngine.kt b/app/src/main/java/com/tharunbirla/librecuts/services/FFmpegRenderEngine.kt
+index bcfda60..91fb555 100644
+--- a/app/src/main/java/com/tharunbirla/librecuts/services/FFmpegRenderEngine.kt
++++ b/app/src/main/java/com/tharunbirla/librecuts/services/FFmpegRenderEngine.kt
+@@ -151,12 +151,8 @@ class FFmpegRenderEngine(private val context: Context) {
+                 } else {
+                     val diagnosticLog = createDiagnosticReport(context, command, returnCode, session, logs)
+ 
+-                    if (!isRetry && command.contains("h264_mediacodec")) {
+-                        Log.w(TAG, "Hardware encoder h264_mediacodec failed or produced no video stream. Falling back to software encoder libx264. Error:\n$diagnosticLog")
+-                        val fallbackCommand = command.replace("h264_mediacodec", "libx264")
+-                        return@withContext executeCommand(fallbackCommand, isRetry = true)
+-                    } else if (!isRetry && command.contains("libx264")) {
+-                        Log.w(TAG, "Software encoder libx264 failed. Falling back to hardware encoder h264_mediacodec. Error:\n$diagnosticLog")
++                    if (!isRetry && command.contains("libx264")) {
++                        Log.w(TAG, "Legacy libx264 command; retrying with hardware encoder h264_mediacodec. Error:\n$diagnosticLog")
+                         val fallbackCommand = command.replace("-c:v libx264", "-c:v h264_mediacodec -b:v 8M").replace("libx264", "h264_mediacodec")
+                         return@withContext executeCommand(fallbackCommand, isRetry = true)
+                     }
+@@ -303,12 +299,8 @@ class FFmpegRenderEngine(private val context: Context) {
+                 } else {
+                     val diagnosticLog = createDiagnosticReport(context, ffmpegCommand, returnCode, session, logs)
+ 
+-                    if (!isRetry && ffmpegCommand.contains("h264_mediacodec")) {
+-                        Log.w(TAG, "Hardware encoder h264_mediacodec failed or produced no video stream. Falling back to software encoder libx264. Error:\n$diagnosticLog")
+-                        val fallbackCommand = ffmpegCommand.replace("h264_mediacodec", "libx264")
+-                        return@withContext exportFinal(fallbackCommand, totalDurationSecs, onProgress, isRetry = true)
+-                    } else if (!isRetry && ffmpegCommand.contains("libx264")) {
+-                        Log.w(TAG, "Software encoder libx264 failed. Falling back to hardware encoder h264_mediacodec. Error:\n$diagnosticLog")
++                    if (!isRetry && ffmpegCommand.contains("libx264")) {
++                        Log.w(TAG, "Legacy libx264 command; retrying with hardware encoder h264_mediacodec. Error:\n$diagnosticLog")
+                         val fallbackCommand = ffmpegCommand.replace("-c:v libx264", "-c:v h264_mediacodec -b:v 8M").replace("libx264", "h264_mediacodec")
+                         return@withContext exportFinal(fallbackCommand, totalDurationSecs, onProgress, isRetry = true)
+                     }
+@@ -524,7 +516,7 @@ class FFmpegRenderEngine(private val context: Context) {
+         outputFilePath: String
+     ): RenderResult {
+         // Fast proxy generation: Downscale to max 720p (keeping aspect ratio), fast preset for encoding speed.
+-        val command = "-y -i \"$sourceFilePath\" -vf \"scale='min(1280,iw)':-2\" -c:v libx264 -preset ultrafast -crf 28 -tune fastdecode -c:a copy \"$outputFilePath\""
++        val command = "-y -i \"$sourceFilePath\" -vf \"scale='min(1280,iw)':-2\" -c:v h264_mediacodec -b:v 2M -pix_fmt yuv420p -c:a copy \"$outputFilePath\""
+         return executeCommand(command)
+     }
+ 
+@@ -536,7 +528,7 @@ class FFmpegRenderEngine(private val context: Context) {
+     ): RenderResult {
+         val startSecs = startMs / 1000.0
+         val durationSecs = (endMs - startMs) / 1000.0
+-        val command = "-y -ss $startSecs -i \"$sourceFilePath\" -to $durationSecs -filter:v \"reverse,format=yuv420p\" -filter:a \"areverse\" -c:v libx264 -c:a aac \"$outputFilePath\""
++        val command = "-y -ss $startSecs -i \"$sourceFilePath\" -to $durationSecs -filter:v \"reverse,format=yuv420p\" -filter:a \"areverse\" -c:v h264_mediacodec -b:v 8M -pix_fmt yuv420p -c:a aac \"$outputFilePath\""
+         return executeCommand(command)
+     }
+ 
+@@ -664,7 +656,7 @@ class FFmpegRenderEngine(private val context: Context) {
+             ?: return RenderResult.Failure("Could not read image file. URI: $imageUri")
+         val durationSecs = durationMs / 1000f
+ 
+-        // Use 30 fps with hardware acceleration (h264_mediacodec) for instant encoding, falling back to libx264 if needed.
++        // Use 30 fps with hardware acceleration (h264_mediacodec) for instant encoding, hardware-only in the LGPL build.
+         // The scale filter ensures the width and height are divisible by 2.
+         val command = "-f image2 -loop 1 -framerate 30 -i \"$imagePath\" -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v h264_mediacodec -b:v 4M -t $durationSecs -pix_fmt yuv420p -c:a aac -shortest \"$outputPath\""
+         return executeCommand(command)
+diff --git a/app/src/main/java/com/tharunbirla/librecuts/viewmodels/VideoEditingViewModel.kt b/app/src/main/java/com/tharunbirla/librecuts/viewmodels/VideoEditingViewModel.kt
+index a86d62d..0cf9cd5 100644
+--- a/app/src/main/java/com/tharunbirla/librecuts/viewmodels/VideoEditingViewModel.kt
++++ b/app/src/main/java/com/tharunbirla/librecuts/viewmodels/VideoEditingViewModel.kt
+@@ -1307,7 +1307,7 @@ class VideoEditingViewModel : ViewModel() {
+                 }
+                 val defaultEncoder = context?.getSharedPreferences("librecuts_prefs", Context.MODE_PRIVATE)
+                     ?.getString("default_encoder", "hardware") ?: "hardware"
+-                val videoCodec = if (defaultEncoder == "software") "-c:v libx264 -pix_fmt yuv420p" else "-c:v h264_mediacodec -pix_fmt yuv420p -b:v $bitrate"
++                val videoCodec = "-c:v h264_mediacodec -pix_fmt yuv420p -b:v $bitrate"
+                 cmd.append(" $videoCodec")
+                 
+                 if (!audioMuted) {
+@@ -1561,7 +1561,7 @@ class VideoEditingViewModel : ViewModel() {
+             }
+             val defaultEncoder = context?.getSharedPreferences("librecuts_prefs", Context.MODE_PRIVATE)
+                 ?.getString("default_encoder", "hardware") ?: "hardware"
+-            val videoCodec = if (defaultEncoder == "software") "-c:v libx264 -pix_fmt yuv420p" else "-c:v h264_mediacodec -pix_fmt yuv420p -b:v $bitrate"
++            val videoCodec = "-c:v h264_mediacodec -pix_fmt yuv420p -b:v $bitrate"
+             // If there are no video filters, we still need to apply the scale and fps output params
+             if (!hasVideoFilters) {
+                 cmd.append(" $videoCodec -vf scale=-2:${_exportResolution.value} -r ${_exportFps.value}")

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LibreCuts editor as a Kadr library module: no launcher entry, no
+     application label/icon/theme of its own. The editor home is opened
+     from Kadr's «🎬 مونتاج فيديو» button via the kadr/librecuts channel. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+
+    <application>
+        <activity
+            android:name="com.tharunbirla.librecuts.MainActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|locale|layoutDirection" />
+
+        <activity
+            android:name="com.tharunbirla.librecuts.VideoEditingActivity"
+            android:exported="false"
+            android:theme="@style/Editor"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name="com.tharunbirla.librecuts.ProjectImportActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+
+        <activity
+            android:name="com.tharunbirla.librecuts.ErrorDisplayActivity"
+            android:exported="false"
+            android:theme="@style/Editor" />
+
+        <service
+            android:name="com.tharunbirla.librecuts.services.ExportService"
+            android:foregroundServiceType="mediaProcessing"
+            android:exported="false" />
+
+        <service
+            android:name="com.tharunbirla.librecuts.services.ProxyGenerationService"
+            android:foregroundServiceType="mediaProcessing"
+            android:exported="false" />
+    </application>
+</manifest>

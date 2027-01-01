@@ -1,0 +1,5 @@
+# Vendored at build time by tools/vendor-librecuts.py; the placeholder
+# manifest is the only tracked file under src/.
+/src/main/*
+!/src/main/AndroidManifest.xml
+/build/

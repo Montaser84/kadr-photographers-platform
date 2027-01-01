@@ -140,3 +140,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // LibreCuts video editor library (vendored by tools/vendor-librecuts.py).
+    implementation(project(":librecuts-editor"))
+}
