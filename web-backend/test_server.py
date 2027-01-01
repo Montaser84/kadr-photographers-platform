@@ -3313,3 +3313,12 @@ def test_cover_slider_uses_photographers_own_photos_not_stock():
     assert profile["cover"] == "./uploads/own-2.jpg"
     listed = client.get("/api/photographers").json()["photographers"]
     assert next(p for p in listed if p["id"] == pid)["cover_photos"] == profile["cover_photos"]
+    # The slider moves automatically and by hand: swipe/drag and tappable
+    # dots on the site, swipeable PageView with tappable dots in the app.
+    app_js = client.get("/app.js").text
+    assert "bindCoverSliderSwipe" in app_js
+    assert "data-cover-dot" in app_js
+    from pathlib import Path
+    main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert "PageView.builder" in main_dart
+    assert "_startTimer" in main_dart

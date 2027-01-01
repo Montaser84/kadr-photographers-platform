@@ -3209,7 +3209,9 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
 
 
 // Auto-moving slider of the photographer's own uploaded photos,
-// shown where the shared stock cover used to sit.
+// shown where the shared stock cover used to sit. The user can also
+// swipe through them by hand (or tap a dot); the automatic movement
+// then continues from the photo they chose.
 class CoverSlider extends StatefulWidget {
   final ApiClient api;
   final List<String> photos;
@@ -3223,16 +3225,21 @@ class _CoverSliderState extends State<CoverSlider> {
   final _controller = PageController();
   Timer? _timer;
   int _index = 0;
+  // Restarted after every page change, so a photo the user swiped to
+  // by hand stays a full cycle before the automatic movement resumes.
+  void _startTimer() {
+    _timer?.cancel();
+    if (widget.photos.length < 2) return;
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted || !_controller.hasClients) return;
+      final next = (_index + 1) % widget.photos.length;
+      _controller.animateToPage(next, duration: const Duration(milliseconds: 600), curve: Curves.easeInOut);
+    });
+  }
   @override
   void initState() {
     super.initState();
-    if (widget.photos.length > 1) {
-      _timer = Timer.periodic(const Duration(seconds: 3), (_) {
-        if (!mounted || !_controller.hasClients) return;
-        _index = (_index + 1) % widget.photos.length;
-        _controller.animateToPage(_index, duration: const Duration(milliseconds: 600), curve: Curves.easeInOut);
-      });
-    }
+    _startTimer();
   }
   @override
   void dispose() { _timer?.cancel(); _controller.dispose(); super.dispose(); }
@@ -3247,7 +3254,7 @@ class _CoverSliderState extends State<CoverSlider> {
           child: PageView.builder(
             controller: _controller,
             itemCount: widget.photos.length,
-            onPageChanged: (i) => setState(() => _index = i),
+            onPageChanged: (i) { setState(() => _index = i); _startTimer(); },
             itemBuilder: (_, i) => Image.network(
               widget.api.resolveMediaUrl(widget.photos[i]),
               fit: BoxFit.cover,
@@ -3263,9 +3270,12 @@ class _CoverSliderState extends State<CoverSlider> {
         const SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (var i = 0; i < widget.photos.length; i++)
-            Container(
-              width: 7, height: 7, margin: const EdgeInsets.symmetric(horizontal: 2.5),
-              decoration: BoxDecoration(shape: BoxShape.circle, color: i == _index ? const Color(0xFFD9A056) : Colors.grey.shade400),
+            GestureDetector(
+              onTap: () => _controller.animateToPage(i, duration: const Duration(milliseconds: 400), curve: Curves.easeInOut),
+              child: Container(
+                width: 7, height: 7, margin: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 6),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: i == _index ? const Color(0xFFD9A056) : Colors.grey.shade400),
+              ),
             ),
         ]),
       ],

@@ -1618,7 +1618,9 @@
 
 
   // Cover slider: the photographer's own uploaded photos moving
-  // automatically where the shared stock cover used to sit.
+  // automatically where the shared stock cover used to sit. The user
+  // can also swipe/drag through them by hand (or tap a dot); the
+  // automatic movement then continues from the photo they chose.
   function coverPhotos(p) {
     const photos = (p.cover_photos || []).filter(Boolean);
     if (photos.length) return photos;
@@ -1634,26 +1636,73 @@
       return `<div class="${cls}"><img src="${esc(photos[0])}" alt="${esc(p.name)}" loading="lazy" /></div>`;
     }
     return `<div class="${cls} cover-slider" data-cover-slider>
-      ${photos.map((src, i) => `<img class="cover-slide ${i === 0 ? "active" : ""}" src="${esc(src)}" alt="${esc(p.name)}" loading="${i === 0 ? "eager" : "lazy"}" />`).join("")}
-      <span class="cover-dots">${photos.map((_, i) => `<i class="${i === 0 ? "active" : ""}"></i>`).join("")}</span>
+      ${photos.map((src, i) => `<img class="cover-slide ${i === 0 ? "active" : ""}" src="${esc(src)}" alt="${esc(p.name)}" loading="${i === 0 ? "eager" : "lazy"}" draggable="false" />`).join("")}
+      <span class="cover-dots">${photos.map((_, i) => `<button type="button" class="cover-dot ${i === 0 ? "active" : ""}" data-cover-dot="${i}" aria-label="${i + 1}"></button>`).join("")}</span>
     </div>`;
   }
   let coverSliderTimer = null;
+  function coverSliderShow(slider, idx) {
+    const slides = slider.querySelectorAll(".cover-slide");
+    const dots = slider.querySelectorAll(".cover-dot");
+    if (slides.length < 2) return;
+    const next = ((idx % slides.length) + slides.length) % slides.length;
+    slides.forEach((s, i) => s.classList.toggle("active", i === next));
+    dots.forEach((d, i) => d.classList.toggle("active", i === next));
+  }
+  function coverSliderIndex(slider) {
+    return [...slider.querySelectorAll(".cover-slide")].findIndex((s) => s.classList.contains("active"));
+  }
+  // Hand control: swipe/drag sideways, or tap a dot. A swipe must not
+  // also count as a tap on the card (which opens the profile), and the
+  // automatic movement waits a full cycle after a manual move so the
+  // photo the user chose is not snatched away immediately.
+  function bindCoverSliderSwipe(slider) {
+    if (slider.dataset.swipeBound) return;
+    slider.dataset.swipeBound = "1";
+    let startX = null;
+    let startY = null;
+    let swiped = false;
+    slider.addEventListener("pointerdown", (e) => {
+      startX = e.clientX;
+      startY = e.clientY;
+      swiped = false;
+    });
+    slider.addEventListener("pointerup", (e) => {
+      if (startX === null) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      startX = null;
+      startY = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+      swiped = true;
+      slider.dataset.manualAt = String(Date.now());
+      // Swipe left goes to the next photo, swipe right to the previous.
+      coverSliderShow(slider, coverSliderIndex(slider) + (dx < 0 ? 1 : -1));
+    });
+    slider.addEventListener("pointercancel", () => { startX = null; startY = null; });
+    slider.addEventListener("click", (e) => {
+      if (swiped) { e.preventDefault(); e.stopPropagation(); swiped = false; }
+    }, true);
+    slider.querySelectorAll(".cover-dot").forEach((dot) => {
+      dot.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        slider.dataset.manualAt = String(Date.now());
+        coverSliderShow(slider, Number(dot.dataset.coverDot) || 0);
+      });
+    });
+  }
   function startCoverSliders(scope) {
     if (coverSliderTimer) { clearInterval(coverSliderTimer); coverSliderTimer = null; }
     const sliders = [...(scope || document).querySelectorAll("[data-cover-slider]")];
     if (!sliders.length) return;
+    sliders.forEach(bindCoverSliderSwipe);
     coverSliderTimer = setInterval(() => {
       if (document.hidden) return;
       sliders.forEach((slider) => {
         if (!slider.isConnected) return;
-        const slides = slider.querySelectorAll(".cover-slide");
-        const dots = slider.querySelectorAll(".cover-dots i");
-        if (slides.length < 2) return;
-        let idx = [...slides].findIndex((s) => s.classList.contains("active"));
-        idx = (idx + 1) % slides.length;
-        slides.forEach((s, i) => s.classList.toggle("active", i === idx));
-        dots.forEach((d, i) => d.classList.toggle("active", i === idx));
+        if (Date.now() - (Number(slider.dataset.manualAt) || 0) < 3000) return;
+        coverSliderShow(slider, coverSliderIndex(slider) + 1);
       });
     }, 3000);
   }
