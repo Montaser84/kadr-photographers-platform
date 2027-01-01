@@ -1699,14 +1699,41 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [_buildExploreTab(), _buildDashboardTab(), _buildSettingsTab()];
+    String? ownAvatarUrl;
+    for (final photographer in _photographers) {
+      if (photographer['id'] == widget.currentUser?['photographer_id']) {
+        ownAvatarUrl = photographer['avatar_url']?.toString();
+        break;
+      }
+    }
     return Scaffold(
       appBar: AppBar(
         title: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             const KadrLogoMark(),
             const SizedBox(width: 10),
             Text(widget.brandName, style: const TextStyle(fontWeight: FontWeight.w800)),
+            if (widget.currentUser != null) ...[
+              const SizedBox(width: 12),
+              PhotographerAvatar(
+                api: widget.api,
+                name: widget.currentUser!['name']?.toString() ?? '',
+                avatarUrl: ownAvatarUrl,
+                radius: 17,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  widget.currentUser!['name']?.toString() ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFD9A056)),
+                ),
+              ),
+            ],
           ],
         ),
         actions: [
@@ -4911,22 +4938,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Profile photo right after the name in the greeting.
-          Row(
-            children: [
-              Flexible(child: RichText(text: TextSpan(style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface), children: [const TextSpan(text: 'أهلاً '), TextSpan(text: '${widget.user['name']}', style: const TextStyle(color: Color(0xFFD9A056)))]))),
-              if (isPhotog && myPhotographer.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                PhotographerAvatar(
-                  api: widget.api,
-                  name: myPhotographer['name']?.toString() ??
-                      widget.user['name']?.toString() ??
-                      '',
-                  avatarUrl: myPhotographer['avatar_url']?.toString(),
-                  radius: 22,
-                ),
-              ],
-            ],
+          // Centered dashboard banner; the account photo and name
+          // now live up in the app bar beside the Kadr logo.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0x47D9A056), Color(0x1FB87C32)],
+              ),
+              border: Border.all(color: const Color(0x73D9A056)),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              isPhotog ? 'لوحة تحكم المصور' : (_isStaff ? 'لوحة الإدارة' : 'أعمالي'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
           ),
           if (isPhotog) ...[
             const SizedBox(height: 12),

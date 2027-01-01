@@ -3236,3 +3236,21 @@ def test_email_verification_code_flow(monkeypatch):
     done = client.post("/api/auth/email-verification/verify",
                        json={"code": new_code}, headers=auth(token2))
     assert done.status_code == 200 and done.json()["email_verified"] is True
+
+
+def test_header_account_and_centered_dashboard_banner():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    index = (root / "index.html").read_text(encoding="utf-8")
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    style = (root / "style.css").read_text(encoding="utf-8")
+    main_dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    assert 'id="header-account-btn"' in index
+    assert 'id="header-account-avatar"' in index
+    assert 'id="header-account-name"' in index
+    assert "header-account-avatar" in app_js
+    assert '<div class="dash-banner"><h1 class="hero-title dash-title">لوحة تحكم المصور</h1></div>' in app_js
+    assert ".dash-banner" in style and "text-align: center" in style
+    assert "ownAvatarUrl" in main_dart
+    assert "isPhotog ? 'لوحة تحكم المصور'" in main_dart
+    assert "textAlign: TextAlign.center" in main_dart

@@ -86,6 +86,9 @@ a { color: inherit; text-decoration: none; }
 .brand-mark { width: 38px; height: 38px; border-radius: 11px; background: #fff; display: grid; place-items: center; flex-shrink: 0; overflow: hidden; box-shadow: 0 1px 5px rgba(10,46,110,.18); }
 .brand-mark img { width: 100%; height: 100%; display: block; }
 .brand-sub { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); display: block; line-height: 1.1; }
+.header-account { display: inline-flex; align-items: center; gap: 8px; min-width: 0; background: none; border: 0; padding: 0; color: var(--text); }
+.header-account .ph-avatar { width: 36px; height: 36px; }
+.header-account-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; color: var(--accent); }
 
 .header-nav { display: flex; align-items: center; gap: 4px; }
 .nav-btn {
@@ -134,6 +137,10 @@ a { color: inherit; text-decoration: none; }
 .hero-title { margin: 0 0 14px; max-width: 640px; font-size: clamp(1.85rem, 3.6vw, 2.8rem); line-height: 1.4; font-weight: 800; }
 .dash-title { font-size: clamp(1.25rem, 2.4vw, 1.6rem); }
 .dash-name { color: var(--accent); }
+.dash-banner { text-align: center; padding: 18px 16px; margin-bottom: 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius-md); background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 18%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); }
+.dash-banner .dash-title { margin: 0 auto; text-align: center; }
+.dash-hero-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.dash-hero-desc { text-align: center; margin-inline: auto; }
 .hero-desc { margin: 0; max-width: 620px; color: var(--text-secondary); font-size: 1.03rem; line-height: 1.95; }
 .hero-accent {
   background: linear-gradient(120deg, var(--star), var(--accent));
@@ -404,6 +411,8 @@ button.dash-stat:hover { border-color: var(--accent); }
   .header-actions .icon-btn { width: 32px; height: 32px; flex-shrink: 0; }
   .lang-toggle-btn { padding: 6px 9px; }
   .brand-mark { width: 34px; height: 34px; }
+  .header-account-name { max-width: 76px; font-size: 0.86rem; }
+  .header-account .ph-avatar { width: 32px; height: 32px; }
   .filters-top .search-box { grid-column: 1 / -1; }
   .cards-grid, .gallery-grid, .bookings-list, .form-grid, .pricing-grid, .dash-portfolio-grid { grid-template-columns: 1fr; }
   .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -430,6 +439,7 @@ button.dash-stat:hover { border-color: var(--accent); }
   .brand-sub { display: none; }
   /* Logo only on very small screens so the full currency name fits. */
   .brand > span:last-child { display: none; }
+  .header-account-name { max-width: 58px; }
   .header-inner { gap: 6px; }
   .header-actions { gap: 4px; }
   .lang-toggle-btn { padding: 6px 8px; font-size: 0.78rem; }

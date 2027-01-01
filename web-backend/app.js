@@ -1487,6 +1487,17 @@
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
     document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";
+    const headerAccount = document.getElementById("header-account-btn");
+    if (headerAccount) {
+      headerAccount.hidden = !state.user;
+      if (state.user) {
+        const ownProfile = state.dashData?.photographer?.id === state.user.photographer_id
+          ? state.dashData.photographer
+          : state.photographers.find((p) => p.id === state.user.photographer_id);
+        document.getElementById("header-account-avatar").innerHTML = avatarHtml(state.user.name, ownProfile?.avatar_url);
+        document.getElementById("header-account-name").textContent = state.user.name;
+      }
+    }
     // Logout lives only at the end of the side menu: the bottom bar
     // keeps «حسابي» for guests (login entry) and hides it once signed in.
     document.getElementById("mob-auth-btn").hidden = !!state.user;
@@ -2038,8 +2049,8 @@
       // and the client account stay exactly as they are.
       document.getElementById("app-main").innerHTML = `
         <section class="hero">
-          <h1 class="hero-title">لوحة تحكم المصور</h1>
-          <p class="hero-desc">انت مسجل دخول بالفعل يا ${esc(state.user.name.split(" ")[0])}، وجلستك كما هي ولم يتم تسجيل خروجك. أنشئ بروفايل مصور مرتبطًا بحسابك الحالي من هنا، من غير حساب تاني.</p>
+          <div class="dash-banner"><h1 class="hero-title dash-title">لوحة تحكم المصور</h1></div>
+          <p class="hero-desc dash-hero-desc">انت مسجل دخول بالفعل يا ${esc(state.user.name.split(" ")[0])}، وجلستك كما هي ولم يتم تسجيل خروجك. أنشئ بروفايل مصور مرتبطًا بحسابك الحالي من هنا، من غير حساب تاني.</p>
         </section>
         <section id="link-photographer-profile" class="panel-card" hidden>
           <h2 class="panel-title">ربط بروفايل موجود</h2>
@@ -2168,7 +2179,7 @@
     }
     if (!state.user) {
       document.getElementById("app-main").innerHTML = `
-        <section class="hero"><h1 class="hero-title">لوحة تحكم المصور</h1></section>
+        <section class="hero"><div class="dash-banner"><h1 class="hero-title dash-title">لوحة تحكم المصور</h1></div></section>
         <div class="empty-state">
           <h3>سجّل الدخول بحساب مصور لإدارة بروفايلك</h3>
           <p>أنشئ حساب مصور جديد مجانًا لإدارة بروفايلك وباقاتك وحجوزاتك، ويمنحك مدير المنصة علامة التوثيق بعد مراجعة حسابك.</p>
@@ -2370,16 +2381,9 @@
     ` : "";
     document.getElementById("app-main").innerHTML = `
       <section class="hero">
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-          <div>
-            <div style="display:flex; align-items:center; gap:12px;">
-              <h1 class="hero-title dash-title" style="margin-bottom:0;">لوحة تحكم المصور — <span class="dash-name">${esc(p.name)}</span></h1>
-              ${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}
-            </div>
-            <p class="hero-desc">عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.</p>
-          </div>
-          <span style="display:inline-flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-qr-profile="${esc(p.id)}" data-qr-name="${esc(p.name)}" aria-label="الباركود">${ICONS.qr}<span>الباركود</span></button><button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة بروفايلي العام</button></span>
-        </div>
+        <div class="dash-banner"><h1 class="hero-title dash-title">لوحة تحكم المصور</h1></div>
+        <p class="hero-desc dash-hero-desc">عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.</p>
+        <div class="dash-hero-actions"><button type="button" class="btn btn-outline btn-sm" data-qr-profile="${esc(p.id)}" data-qr-name="${esc(p.name)}" aria-label="الباركود">${ICONS.qr}<span>الباركود</span></button><button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة بروفايلي العام</button></div>
       </section>
 
       <div class="dash-stats">
@@ -3444,6 +3448,7 @@
       }
     }
     document.getElementById("header-auth-btn").addEventListener("click", () => { if (state.user) setDrawer(true); else handleAuthClick(); });
+    document.getElementById("header-account-btn")?.addEventListener("click", () => setDrawer(true));
     document.getElementById("mob-auth-btn").addEventListener("click", handleAuthClick);
 
     const currencyBtn = document.getElementById("header-currency-btn");
