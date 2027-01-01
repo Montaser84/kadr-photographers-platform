@@ -46,20 +46,24 @@ BASE_DIR = Path(__file__).resolve().parent
 # Single source of truth for the current published Android app version:
 # the download redirect and the version label next to the download button
 # on the website both derive from this. Bump it with each new release.
-APP_VERSION = "1.0.51"
+APP_VERSION = "1.0.52"
 
 
 def apk_filename(version: str = APP_VERSION) -> str:
     """Release asset name for an app version.
 
-    From 1.0.48 the APK file carries its version (kadr-app-1.0.48.apk)
-    so downloads on the phone are tellable apart. Releases up to 1.0.47
-    were published as kadr-app-release.apk and keep that name forever.
+    The APK file carries its version so downloads on the phone are
+    tellable apart: kadr-app-<version>.apk for 1.0.48-1.0.50, and
+    kadr-<version>.apk from 1.0.51 on (the name those releases were
+    actually published with). Releases up to 1.0.47 were published as
+    kadr-app-release.apk and keep that name forever.
     """
     try:
         parts = tuple(int(x) for x in version.split("."))
     except ValueError:
         return "kadr-app-release.apk"
+    if parts >= (1, 0, 51):
+        return f"kadr-{version}.apk"
     if parts >= (1, 0, 48):
         return f"kadr-app-{version}.apk"
     return "kadr-app-release.apk"
@@ -6185,7 +6189,9 @@ CUT_APK_RELEASE_URL = (
 @app.get("/download/{filename}")
 def download_apk(filename: str = "kadr-app-release.apk"):
     # The old alias stays forever so already-installed apps keep updating;
-    # the versioned name (kadr-app-<version>.apk) works from 1.0.48 on.
+    # the versioned name works from 1.0.48 on, and the kadr-app-<version>.apk
+    # form installed apps build stays accepted even though the published
+    # asset is kadr-<version>.apk from 1.0.51 on.
     from fastapi.responses import RedirectResponse
     if filename == "kadr-montage":
         # Old «نزّل Kadr Cut» link: Kadr Cut is now its own app, so this
@@ -6195,7 +6201,8 @@ def download_apk(filename: str = "kadr-app-release.apk"):
     if filename == CUT_APP_APK_FILENAME:
         # Versioned Kadr Cut download name (kadr-cut-app-<version>.apk).
         return RedirectResponse(url=CUT_APK_RELEASE_URL)
-    if filename not in ("kadr-app-release.apk", APP_APK_FILENAME):
+    if filename not in ("kadr-app-release.apk", APP_APK_FILENAME,
+                        f"kadr-app-{APP_VERSION}.apk"):
         raise HTTPException(status_code=404, detail="Not found")
     local_apk = os.environ.get("KADR_APK_PATH", "").strip()
     if local_apk:

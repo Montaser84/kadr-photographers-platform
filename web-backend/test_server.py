@@ -468,19 +468,25 @@ def test_apk_download_redirects_to_latest_release(monkeypatch):
         "https://github.com/Montaser84/kadr-photographers-platform"
         f"/releases/download/v{server.APP_VERSION}/{server.APP_APK_FILENAME}"
     )
-    # Old alias (already-installed apps) and the versioned filename both
-    # redirect to the current published release asset.
+    # Old alias (already-installed apps), the versioned filename, and the
+    # kadr-app-<version>.apk form installed apps build all redirect to the
+    # current published release asset.
     for path in ("/download/kadr-app-release.apk",
-                 f"/download/{server.APP_APK_FILENAME}"):
+                 f"/download/{server.APP_APK_FILENAME}",
+                 f"/download/kadr-app-{server.APP_VERSION}.apk"):
         res = client.get(path, follow_redirects=False)
         assert res.status_code in (302, 307)
         assert res.headers["location"] == expected
-    # Naming rule: up to 1.0.47 the asset is kadr-app-release.apk, from
-    # 1.0.48 the file name carries the version.
+    # Naming rule: up to 1.0.47 the asset is kadr-app-release.apk,
+    # 1.0.48-1.0.50 are kadr-app-<version>.apk, and from 1.0.51 the
+    # published asset is kadr-<version>.apk.
     assert server.apk_filename("1.0.47") == "kadr-app-release.apk"
     assert server.apk_filename("1.0.48") == "kadr-app-1.0.48.apk"
-    assert server.apk_filename("1.0.49") == "kadr-app-1.0.49.apk"
-    assert server.apk_filename("1.1.0") == "kadr-app-1.1.0.apk"
+    assert server.apk_filename("1.0.50") == "kadr-app-1.0.50.apk"
+    assert server.apk_filename("1.0.51") == "kadr-1.0.51.apk"
+    assert server.apk_filename("1.0.52") == "kadr-1.0.52.apk"
+    assert server.APP_VERSION == "1.0.52"
+    assert server.APP_APK_FILENAME == "kadr-1.0.52.apk"
 
 
 def test_photographer_register_login_and_admin_verification_flow():
