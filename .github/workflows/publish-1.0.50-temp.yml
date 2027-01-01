@@ -1,0 +1,135 @@
+name: Publish Kadr 1.0.50 temp
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-1.0.50-temp.yml"
+  workflow_dispatch:
+
+permissions: write-all
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GRADLE_OPTS: "-Xmx2g"
+      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 3d7d5b136434d4b4f598542718d91c2c12aac07d
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Free disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Fix misplaced photographer-note call
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('mobile-flutter/lib/main.dart')
+          s = p.read_text(encoding='utf-8')
+          bad = "  }
+
+    _loadPhotoNoteState();
+
+  Future<void> _savePhotographerNote() async {"
+          good = "  }
+
+  Future<void> _savePhotographerNote() async {"
+          if bad in s:
+              s = s.replace(bad, good, 1)
+              marker = '  void _handleAuthSessionChange() {'
+              if marker in s and s.count('_loadPhotoNoteState();') == 0:
+                  s = s.replace(marker, marker + '\n    _loadPhotoNoteState();', 1)
+              p.write_text(s, encoding='utf-8')
+              print('fixed misplaced _loadPhotoNoteState call')
+          else:
+              print('misplaced-call pattern not found; no change')
+          print('occurrences:', s.count('_loadPhotoNoteState();'))
+          PY
+
+      - name: Install Flutter dependencies
+        working-directory: mobile-flutter
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: mobile-flutter
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
+      - name: Prepare Android Gradle build
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          root = pathlib.Path('mobile-flutter/android')
+          gradle = root / 'gradle.properties'
+          if gradle.exists():
+              t = gradle.read_text(encoding='utf-8')
+              t = re.sub(r'^org\.gradle\.jvmargs=.*$', 'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError', t, flags=re.M)
+              if 'org.gradle.workers.max' not in t:
+                  t += '\norg.gradle.workers.max=2\n'
+              if 'kotlin.incremental' not in t:
+                  t += 'kotlin.incremental=false\n'
+              gradle.write_text(t, encoding='utf-8')
+              print(gradle.read_text(encoding='utf-8'))
+          app_gradle = root / 'app/build.gradle'
+          app_kts = root / 'app/build.gradle.kts'
+          if app_gradle.exists():
+              t = app_gradle.read_text(encoding='utf-8')
+              if 'minifyEnabled false' in t:
+                  t = t.replace('minifyEnabled false', 'minifyEnabled true')
+              if 'shrinkResources false' in t:
+                  t = t.replace('shrinkResources false', 'shrinkResources true')
+              if 'proguard-android-optimize.txt' not in t and 'proguardFiles' not in t:
+                  t = t.replace('minifyEnabled true', "minifyEnabled true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'")
+              app_gradle.write_text(t, encoding='utf-8')
+              print(app_gradle.read_text(encoding='utf-8'))
+          elif app_kts.exists():
+              t = app_kts.read_text(encoding='utf-8')
+              t = t.replace('isMinifyEnabled = false', 'isMinifyEnabled = true')
+              t = t.replace('isShrinkResources = false', 'isShrinkResources = true')
+              if 'proguard-android-optimize.txt' not in t:
+                  t = t.replace('isMinifyEnabled = true', 'isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")')
+              app_kts.write_text(t, encoding='utf-8')
+              print(app_kts.read_text(encoding='utf-8'))
+          rules = root / 'app/proguard-rules.pro'
+          if not rules.exists():
+              rules.write_text('# Keep Flutter and plugin entry points\n-keep class io.flutter.** { *; }\n-dontwarn io.flutter.**\n', encoding='utf-8')
+          PY
+
+      - name: Build release APK
+        working-directory: mobile-flutter
+        run: flutter build apk --release --target-platform android-arm64 --split-debug-info=build/symbols --obfuscate
+
+      - name: Copy APK
+        run: |
+          ls -lh mobile-flutter/build/app/outputs/flutter-apk/
+          cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-1.0.50.apk
+          ls -lh kadr-app-1.0.50.apk
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.50 kadr-app-1.0.50.apk --repo "$GITHUB_REPOSITORY" --target 3d7d5b136434d4b4f598542718d91c2c12aac07d --title "Kadr 1.0.50" --latest --notes $'تحديث كادر 1.0.50\n\n- نافذة تسجيل دخول للضيوف تظهر تلقائياً\n- إحصاءات الزوار المسجلين والزوار لحظة بلحظة في لوحة الإدارة\n- إمكانية رفع حد تخزين الفيديو والصور وإجمالي التخزين من لوحة الإدارة\n- إعادة تسمية بطاقة العملاء إلى العملاء المسجلين'
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadr-app-1.0.50
+          path: kadr-app-1.0.50.apk
