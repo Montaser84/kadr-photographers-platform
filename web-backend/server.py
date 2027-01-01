@@ -2607,14 +2607,15 @@ class AdminStorageLimitReq(BaseModel):
 
 class AdminStorageAddReq(BaseModel):
     # Admin adds one of the fixed packages to the photographer's
-    # current total: every 250 MB from 250 MB up to 10 GB (10000 MB).
-    add_mb: int = Field(ge=250, le=10000)
+    # current total: a 50 MB package, then every 250 MB from 250 MB
+    # up to 10 GB (10000 MB).
+    add_mb: int = Field(ge=50, le=10000)
 
     @field_validator("add_mb")
     @classmethod
     def _add_mb_is_a_package(cls, value: int) -> int:
-        if value % 250 != 0:
-            raise ValueError("add_mb must be in 250 MB steps")
+        if value != 50 and value % 250 != 0:
+            raise ValueError("add_mb must be 50 or in 250 MB steps")
         return value
 
 
@@ -5689,9 +5690,9 @@ def admin_add_storage(photographer_id: str, req: AdminStorageAddReq,
                       user: dict[str, Any] = Depends(require_permission("settings"))):
     """Owner/admin only: add a storage package to one photographer.
 
-    The button on the photographer's profile offers fixed packages
-    in 250 MB steps, from 250 MB up to 10 GB (10000 MB); the chosen
-    amount is added to the photographer's current total storage.
+    The button on the photographer's profile offers fixed packages:
+    50 MB, then in 250 MB steps from 250 MB up to 10 GB (10000 MB);
+    the chosen amount is added to the photographer's current total storage.
     """
     with get_db() as conn:
         row = conn.execute(

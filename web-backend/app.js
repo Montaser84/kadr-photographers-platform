@@ -2130,7 +2130,7 @@
               <p style="margin:0 0 10px; font-size:0.88rem; color:var(--text-secondary);">المساحة الإجمالية: ${Number(p.storage_limit_mb) || 50} ميجابايت (المستخدم ${Number(p.storage_used_mb) || 0} والمتبقي ${p.storage_remaining_mb != null ? Number(p.storage_remaining_mb) : (Number(p.storage_limit_mb) || 50)})</p>
               <p style="margin:0 0 10px; font-size:0.82rem; color:var(--text-muted);">كل مصور بيبدأ بمساحة إجمالية 50 ميجابايت للصور والفيديو مع بعض. اختار مساحة الإضافة للمصور ده بس.</p>
               <div style="display:flex; gap:8px; align-items:end;">
-                <div class="form-field" style="margin:0; flex:1;"><label for="admin-storage-add-mb">اختر مساحة الإضافة</label><select id="admin-storage-add-mb" class="input">${Array.from({ length: 40 }, (_, i) => (i + 1) * 250).map((mb) => `<option value="${mb}">${mb < 1000 ? `+${mb} ميجا` : `+${mb / 1000} جيجا (${mb} ميجا)`}</option>`).join("")}</select></div>
+                <div class="form-field" style="margin:0; flex:1;"><label for="admin-storage-add-mb">اختر مساحة الإضافة</label><select id="admin-storage-add-mb" class="input">${[50, ...Array.from({ length: 40 }, (_, i) => (i + 1) * 250)].map((mb) => `<option value="${mb}">${mb < 1000 ? `+${mb} ميجا` : `+${mb / 1000} جيجا (${mb} ميجا)`}</option>`).join("")}</select></div>
                 <button type="button" id="admin-storage-add-btn" class="btn btn-accent">إضافة مساحة</button>
               </div>
             </div>` : ""}
@@ -2154,7 +2154,7 @@
     document.getElementById("review-login-btn")?.addEventListener("click", () => openModal("auth-modal"));
     document.getElementById("admin-storage-add-btn")?.addEventListener("click", async () => {
       const addMb = Math.floor(Number(document.getElementById("admin-storage-add-mb").value));
-      if (!Number.isFinite(addMb) || addMb < 250 || addMb > 10000 || addMb % 250 !== 0) return;
+      if (!Number.isFinite(addMb) || addMb > 10000 || (addMb !== 50 && addMb % 250 !== 0)) return;
       try {
         const res = await api(`/api/admin/photographers/${encodeURIComponent(p.id)}/storage/add`, {
           method: "POST", body: { add_mb: addMb }

@@ -3617,9 +3617,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Owner/admin only, from this photographer's profile: raise the
   /// TOTAL storage (photos + videos together) above the 50 MB every
-  /// photographer starts with, by a chosen package (250 MB to 10 GB).
+  /// photographer starts with, by a chosen package (50 MB, then
+  /// 250 MB steps up to 10 GB).
   Future<void> _editStorageLimit() async {
-    var addMb = 250;
+    var addMb = 50;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -3644,7 +3645,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     decoration: const InputDecoration(
                       labelText: 'اختر مساحة الإضافة',
                     ),
-                    items: List.generate(40, (i) => (i + 1) * 250)
+                    items: [50, ...List.generate(40, (i) => (i + 1) * 250)]
                         .map((mb) => DropdownMenuItem<int>(
                               value: mb,
                               child: Text(mb < 1000

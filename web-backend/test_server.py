@@ -743,7 +743,7 @@ def test_english_language_switcher_and_download_compatibility():
     # Versioned assets so returning visitors get the styled menu at once,
     # not a stale cached stylesheet/script from before the drawer existed.
     assert 'href="./style.css?v=31"' in index
-    assert 'src="./app.js?v=65"' in index
+    assert 'src="./app.js?v=66"' in index
     assert "<!--APP_VERSION-->" not in index
     assert "Safari" in index
     # Footer is plain user-facing copy: no technical terms for visitors.
@@ -1118,9 +1118,9 @@ def test_session_survives_tab_navigation_for_every_role():
     assert 'pathname.startsWith("/api/")' in sw
     # Bumped cache name drops the pre-menu cache on activate, and the
     # precache list carries the same versioned assets as index.html.
-    assert 'CACHE_NAME = "kadr-v77"' in sw
+    assert 'CACHE_NAME = "kadr-v78"' in sw
     assert '"./style.css?v=31"' in sw
-    assert '"./app.js?v=65"' in sw
+    assert '"./app.js?v=66"' in sw
 
 
 def test_client_creates_profile_and_staff_cannot():
@@ -2638,7 +2638,7 @@ def test_welcome_channel_choice_email_support_or_both(monkeypatch):
     assert "welcome-channel-modal" in app_js
     assert "body: { channel }" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v77"' in sw
+    assert 'CACHE_NAME = "kadr-v78"' in sw
 
 
 
@@ -2724,8 +2724,8 @@ def test_advanced_filters_moved_from_directory_to_dashboard():
         assert app_js.count(needle) == 1, needle
     # Cache bumped so returning visitors get the moved filters.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v77"' in sw
-    assert '"./app.js?v=65"' in sw
+    assert 'CACHE_NAME = "kadr-v78"' in sw
+    assert '"./app.js?v=66"' in sw
 
 
 def test_new_photographer_alert_saved_on_total_accounts_square():
@@ -2756,8 +2756,8 @@ def test_new_photographer_alert_saved_on_total_accounts_square():
     assert 'getElementById("accounts-alerts-btn")?.addEventListener("click", openAlerts)' in app_js
     # Cache bumped so returning visitors get the moved alert.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v77"' in sw
-    assert '"./app.js?v=65"' in sw
+    assert 'CACHE_NAME = "kadr-v78"' in sw
+    assert '"./app.js?v=66"' in sw
 
 
 def test_support_compose_text_clear_in_light_and_dark():
@@ -2779,7 +2779,7 @@ def test_support_compose_text_clear_in_light_and_dark():
     assert css.count("--text:") == 2
     # Cache bumped so returning visitors get the clearer box.
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v77"' in sw
+    assert 'CACHE_NAME = "kadr-v78"' in sw
     assert '"./style.css?v=31"' in sw
 
 
@@ -2826,8 +2826,8 @@ def test_photographer_qr_code_auto_generated_and_profile_button():
     assert 'id="qr-modal"' in index and 'id="qr-profile-img"' in index
     assert "تنزيل الباركود" in index
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v77"' in sw
-    assert '"./app.js?v=65"' in sw
+    assert 'CACHE_NAME = "kadr-v78"' in sw
+    assert '"./app.js?v=66"' in sw
 
 
 def test_app_qr_barcode_download_button_saves_png():
@@ -2924,7 +2924,7 @@ def test_five_colour_strength_badge_levels():
     assert "other_cooperative_color" in app_js
     assert "author_cooperative_color" in app_js
     sw = (root / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "kadr-v77"' in sw
+    assert 'CACHE_NAME = "kadr-v78"' in sw
 
 
 def test_photographer_portfolio_video_beside_photos():
@@ -2985,7 +2985,7 @@ def test_photographer_portfolio_video_beside_photos():
     assert "video/mp4" in app_js and "isVideoItem" in app_js
     assert "lightbox-video" in app_js and "lightbox-video" in index
     assert "رفع صورة أو فيديو إلى معرض أعمالك" in app_js
-    assert 'CACHE_NAME = "kadr-v77"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v78"' in (root / "sw.js").read_text(encoding="utf-8")
 
     # Clean up so later tests see the seeded gallery unchanged.
     client.delete(f"/api/me/portfolio/{video['id']}", headers=auth(token))
@@ -3652,15 +3652,16 @@ def test_admin_raises_photographer_total_storage_from_profile():
     assert "زوّد المساحة" not in dart and "الحد الجديد بالميجا" not in dart
     assert "/storage-limit" not in dart
     assert "storageLimitMb" in dart
-    assert 'CACHE_NAME = "kadr-v77"' in (root / "sw.js").read_text(encoding="utf-8")
-    assert "./app.js?v=65" in (root / "index.html").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v78"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=66" in (root / "index.html").read_text(encoding="utf-8")
 
 
-def test_admin_adds_storage_packages_250mb_to_10gb():
+def test_admin_adds_storage_packages_50mb_then_250mb_to_10gb():
     """«إضافة مساحة» adds fixed packages to the current total.
 
-    Packages step every 250 MB from 250 MB to 10 GB (10000 MB), for
-    photographers only, owner/admin only, on site + app.
+    Packages start with 50 MB, then step every 250 MB from 250 MB
+    to 10 GB (10000 MB), for photographers only, owner/admin only,
+    on site + app.
     """
     pid = "youssef-mansoury"
     add_url = f"/api/admin/photographers/{pid}/storage/add"
@@ -3673,17 +3674,21 @@ def test_admin_adds_storage_packages_250mb_to_10gb():
         assert client.post(add_url, json={"add_mb": 250}).status_code == 401
         assert client.post(add_url, json={"add_mb": 250},
                            headers=photographer_h).status_code == 403
-        for bad in (0, 249, 300, 10250):
+        for bad in (0, 49, 100, 249, 300, 10250):
             assert client.post(add_url, json={"add_mb": bad},
                                headers=admin_h).status_code == 422
+        res = client.post(add_url, json={"add_mb": 50}, headers=admin_h)
+        assert res.status_code == 200, res.text
+        assert res.json()["added_mb"] == 50
+        assert res.json()["storage_limit_mb"] == 100
         res = client.post(add_url, json={"add_mb": 250}, headers=admin_h)
         assert res.status_code == 200, res.text
         assert res.json()["added_mb"] == 250
-        assert res.json()["storage_limit_mb"] == 300
+        assert res.json()["storage_limit_mb"] == 350
         res = client.post(add_url, json={"add_mb": 10000}, headers=admin_h)
         assert res.status_code == 200, res.text
-        assert res.json()["storage_limit_mb"] == 10300
-        assert res.json()["photographer"]["storage_limit_mb"] == 10300
+        assert res.json()["storage_limit_mb"] == 10350
+        assert res.json()["photographer"]["storage_limit_mb"] == 10350
     finally:
         assert client.put(set_url, json={"storage_limit_mb": 50},
                           headers=admin_h).status_code == 200
@@ -3693,10 +3698,10 @@ def test_admin_adds_storage_packages_250mb_to_10gb():
     app_js = (root / "app.js").read_text(encoding="utf-8")
     dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "إضافة مساحة" in app_js and "admin-storage-add-mb" in app_js
-    assert "Array.from({ length: 40 }, (_, i) => (i + 1) * 250)" in app_js
+    assert "[50, ...Array.from({ length: 40 }, (_, i) => (i + 1) * 250)]" in app_js
     assert "/storage/add" in app_js and "add_mb" in app_js
     assert "إضافة مساحة" in dart and "اختر مساحة الإضافة" in dart
-    assert "List.generate(40, (i) => (i + 1) * 250)" in dart
+    assert "[50, ...List.generate(40, (i) => (i + 1) * 250)]" in dart
     assert "/storage/add" in dart and "'add_mb': addMb" in dart
 
 
@@ -3744,8 +3749,8 @@ def test_admin_photographers_list_shows_email_copy_and_profile_button():
     # App admin list: same email + copy + enter-profile buttons.
     assert "نسخ الإيميل" in dart and "دخول البروفايل" in dart
     assert "تم نسخ الإيميل" in dart
-    assert 'CACHE_NAME = "kadr-v77"' in (root / "sw.js").read_text(encoding="utf-8")
-    assert "./app.js?v=65" in (root / "index.html").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v78"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=66" in (root / "index.html").read_text(encoding="utf-8")
 
 
 def test_alerts_each_photographer_own_box_with_preview_profile_button():
@@ -3762,8 +3767,8 @@ def test_alerts_each_photographer_own_box_with_preview_profile_button():
     alerts_dart = dart[dart.index("class AlertsScreen"):dart.index("class SupportChatScreen")]
     assert "معاينة البروفايل" in alerts_dart
     assert "Border.all(color: const Color(0xFFD9A056))" in alerts_dart
-    assert 'CACHE_NAME = "kadr-v77"' in (root / "sw.js").read_text(encoding="utf-8")
-    assert "./app.js?v=65" in (root / "index.html").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v78"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=66" in (root / "index.html").read_text(encoding="utf-8")
 
 
 def test_admin_support_box_tap_opens_chat_modal():
@@ -3782,8 +3787,8 @@ def test_admin_support_box_tap_opens_chat_modal():
     assert "دوس على مربع أي مصور" in app_js
     # App: tapping the box already opens the thread screen.
     assert "AdminSupportThreadScreen(" in dart
-    assert 'CACHE_NAME = "kadr-v77"' in (root / "sw.js").read_text(encoding="utf-8")
-    assert "./app.js?v=65" in index
+    assert 'CACHE_NAME = "kadr-v78"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=66" in index
 
 
 def test_registered_clients_card_opens_client_profiles_not_visitors():
@@ -3807,5 +3812,5 @@ def test_registered_clients_card_opens_client_profiles_not_visitors():
     assert dart.count("statCard('visitors',") == 1
     assert "_adminSection == 'clients'" in dart
     assert "بروفايلات العملاء المسجلين" in dart
-    assert 'CACHE_NAME = "kadr-v77"' in (root / "sw.js").read_text(encoding="utf-8")
-    assert "./app.js?v=65" in (root / "index.html").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "kadr-v78"' in (root / "sw.js").read_text(encoding="utf-8")
+    assert "./app.js?v=66" in (root / "index.html").read_text(encoding="utf-8")
