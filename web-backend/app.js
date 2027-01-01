@@ -78,6 +78,8 @@
     "يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari": "Works on Android 7.0 or newer · On iPhone: add this site to your Home Screen from Safari",
     // Auth modal
     "تسجيل الدخول أو إنشاء حساب": "Log in or create an account",
+    "أهلًا بيك في كادر 👋 سجّل دخولك أو اعمل حساب جديد، أو اقفل من علامة ✕ فوق وكمل تصفح من غير تسجيل.": "Welcome to Kadr 👋 Log in or create a new account, or close with the ✕ at the top and keep browsing without signing up.",
+    "كمل تصفح من غير تسجيل": "Keep browsing without signing up",
     "إغلاق": "Close",
     "تسجيل الدخول": "Log in",
     "حساب جديد": "New account",
@@ -1583,6 +1585,7 @@
     initLocationPrompt();
     const deepId = new URLSearchParams(location.search).get("photographer");
     if (deepId) { try { await openProfile(deepId); } catch {} }
+    maybeShowGuestAuthPopup();
   }
 
   async function loadPhotographers() {
@@ -3428,6 +3431,25 @@
     openModal("email-verify-modal");
   }
   function closeModal(id) { document.getElementById(id).hidden = true; document.body.style.overflow = ""; }
+  // Entry popup for guests only: whoever enters the site sees the
+  // login / new-account page, but it is never mandatory — the ✕ at
+  // the top (or «كمل تصفح من غير تسجيل») closes it and browsing
+  // continues as a guest. Anyone already signed in never sees it,
+  // and it shows once per browser session so closing it is respected
+  // while moving around the site.
+  function maybeShowGuestAuthPopup() {
+    if (state.user || state.token) return;
+    try {
+      if (sessionStorage.getItem("kadr_auth_popup_seen")) return;
+      sessionStorage.setItem("kadr_auth_popup_seen", "1");
+    } catch {}
+    // Arriving through a friend's invite link: open on the new-account
+    // tab, where the invite code is already filled in.
+    if (new URLSearchParams(location.search).get("ref")) {
+      document.getElementById("auth-tab-register")?.click();
+    }
+    openModal("auth-modal");
+  }
 
   function openBookingModal(p, pkg) {
     state.bookingTarget = { p, pkg };
@@ -3728,6 +3750,9 @@
     }));
     document.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal(b.dataset.closeModal)));
     document.querySelectorAll(".modal-backdrop").forEach((bg) => bg.addEventListener("click", (e) => { if (e.target === bg) closeModal(bg.id); }));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !document.getElementById("auth-modal").hidden) closeModal("auth-modal");
+    });
 
     document.getElementById("brand-home-btn").addEventListener("click", () => { state.view = "explore"; state.selectedId = null; render(); });
     const drawer = document.getElementById("side-drawer");
