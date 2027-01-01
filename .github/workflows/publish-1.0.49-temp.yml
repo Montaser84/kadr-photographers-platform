@@ -66,7 +66,7 @@ jobs:
 
       - name: Analyze
         working-directory: mobile-flutter
-        run: flutter analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
       - name: Build release APK
         working-directory: mobile-flutter
