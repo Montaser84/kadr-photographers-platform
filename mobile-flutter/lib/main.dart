@@ -3302,18 +3302,38 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
     }
   }
 
+  bool _togglingStatus = false;
+
   Future<void> _toggleStatus() async {
+    if (_togglingStatus) return;
+    final nextStatus = _status == 'closed' ? 'open' : 'closed';
+    setState(() => _togglingStatus = true);
     try {
       final res = await widget.api.request(
         '/api/admin/support/conversations/${widget.conversationId}/status',
         method: 'PUT',
-        body: {'status': _status == 'closed' ? 'open' : 'closed'},
+        body: {'status': nextStatus},
       );
-      if (mounted) {
-        setState(() => _status = (res['conversation'] as Map?)?['status']?.toString() ?? _status);
+      if (!mounted) return;
+      final newStatus = (res['conversation'] as Map?)?['status']?.toString() ?? nextStatus;
+      final messenger = ScaffoldMessenger.of(context);
+      if (newStatus == 'closed') {
+        // Closing must visibly close: go back to the list with a
+        // confirmation, otherwise the button looks broken.
+        Navigator.of(context).pop();
+        messenger.showSnackBar(const SnackBar(content: Text('اتقفلت المحادثة')));
+      } else {
+        setState(() {
+          _status = newStatus;
+          _togglingStatus = false;
+        });
+        messenger.showSnackBar(const SnackBar(content: Text('اتفتحت المحادثة')));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        setState(() => _togglingStatus = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -3324,7 +3344,7 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
         title: Text(widget.title),
         actions: [
           TextButton(
-            onPressed: _toggleStatus,
+            onPressed: _togglingStatus ? null : _toggleStatus,
             child: Text(_status == 'closed' ? 'فتح المحادثة' : 'إغلاق المحادثة'),
           ),
         ],

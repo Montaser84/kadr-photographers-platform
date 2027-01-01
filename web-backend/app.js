@@ -384,6 +384,8 @@
     "بيانات التواصل": "Contact details",
     "إغلاق المحادثة": "Close conversation",
     "فتح المحادثة": "Reopen conversation",
+    "اتقفلت المحادثة": "Conversation closed",
+    "اتفتحت المحادثة": "Conversation reopened",
     "مغلقة": "Closed",
     "مفتوحة": "Open",
     "تم إرسال الرد": "Reply sent",
@@ -3390,14 +3392,17 @@
         if (box) box.scrollTop = box.scrollHeight;
       } catch (err) { toast(err.message); }
     });
-    document.getElementById("admin-support-toggle")?.addEventListener("click", async () => {
+    document.getElementById("admin-support-toggle")?.addEventListener("click", async (e) => {
       const conv = state.adminSupportThread?.conversation;
-      if (!conv) return;
+      if (!conv || e.currentTarget.disabled) return;
+      const nextStatus = conv.status === "closed" ? "open" : "closed";
+      e.currentTarget.disabled = true;
       try {
-        state.adminSupportThread = await api(`/api/admin/support/conversations/${conv.id}/status`, { method: "PUT", body: { status: conv.status === "closed" ? "open" : "closed" } });
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${conv.id}/status`, { method: "PUT", body: { status: nextStatus } });
         state.adminSupportData = await api("/api/admin/support/conversations");
         renderAdmin();
-      } catch (err) { toast(err.message); }
+        toast(nextStatus === "closed" ? "اتقفلت المحادثة" : "اتفتحت المحادثة");
+      } catch (err) { toast(err.message); e.currentTarget.disabled = false; }
     });
     document.querySelectorAll("[data-account-section]").forEach((b) => b.addEventListener("click", () => {
       state.accountSection = b.dataset.accountSection;
@@ -3955,14 +3960,27 @@
         renderAdminSupportModal();
       } catch (err) { toast(err.message); }
     });
-    document.getElementById("admin-support-modal-toggle")?.addEventListener("click", async () => {
+    document.getElementById("admin-support-modal-toggle")?.addEventListener("click", async (e) => {
       const conv = state.adminSupportThread?.conversation;
-      if (!conv) return;
+      if (!conv || e.currentTarget.disabled) return;
+      const nextStatus = conv.status === "closed" ? "open" : "closed";
+      e.currentTarget.disabled = true;
       try {
-        state.adminSupportThread = await api(`/api/admin/support/conversations/${conv.id}/status`, { method: "PUT", body: { status: conv.status === "closed" ? "open" : "closed" } });
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${conv.id}/status`, { method: "PUT", body: { status: nextStatus } });
         state.adminSupportData = await api("/api/admin/support/conversations");
-        renderAdminSupportModal();
+        if (nextStatus === "closed") {
+          // Closing must visibly close: shut the popup and refresh the
+          // list behind it, otherwise the button looks broken (the
+          // label flip alone read as «مش شغال» on the phone).
+          closeModal("admin-support-modal");
+          renderAdmin();
+          toast("اتقفلت المحادثة");
+        } else {
+          renderAdminSupportModal();
+          toast("اتفتحت المحادثة");
+        }
       } catch (err) { toast(err.message); }
+      finally { e.currentTarget.disabled = false; }
     });
     document.getElementById("support-input")?.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendSupport(); }
