@@ -16,8 +16,8 @@ import 'package:video_player/video_player.dart';
 
 const String kAppVersion = '1.0.48';
 
-/// Download URL for the newest published release. From 1.0.49 the APK
-/// file name carries its version (kadr-app-1.0.49.apk); older releases
+/// Download URL for the newest published release. From 1.0.48 the APK
+/// file name carries its version (kadr-app-1.0.48.apk); older releases
 /// keep the kadr-app-release.apk name. The server also keeps the old
 /// /download/kadr-app-release.apk alias working for installed apps.
 Uri apkDownloadUrl(String? latest) {
@@ -26,7 +26,7 @@ Uri apkDownloadUrl(String? latest) {
   final versioned = parts.length >= 3 &&
       (parts[0] > 1 ||
           (parts[0] == 1 && parts[1] > 0) ||
-          (parts[0] == 1 && parts[1] == 0 && parts[2] >= 49));
+          (parts[0] == 1 && parts[1] == 0 && parts[2] >= 48));
   final filename =
       versioned ? 'kadr-app-$version.apk' : 'kadr-app-release.apk';
   return Uri.parse('$kDefaultServerUrl/download/$filename');

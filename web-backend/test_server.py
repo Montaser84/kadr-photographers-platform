@@ -475,9 +475,10 @@ def test_apk_download_redirects_to_latest_release(monkeypatch):
         res = client.get(path, follow_redirects=False)
         assert res.status_code in (302, 307)
         assert res.headers["location"] == expected
-    # Naming rule: up to 1.0.48 the asset is kadr-app-release.apk, from
-    # 1.0.49 the file name carries the version.
-    assert server.apk_filename("1.0.48") == "kadr-app-release.apk"
+    # Naming rule: up to 1.0.47 the asset is kadr-app-release.apk, from
+    # 1.0.48 the file name carries the version.
+    assert server.apk_filename("1.0.47") == "kadr-app-release.apk"
+    assert server.apk_filename("1.0.48") == "kadr-app-1.0.48.apk"
     assert server.apk_filename("1.0.49") == "kadr-app-1.0.49.apk"
     assert server.apk_filename("1.1.0") == "kadr-app-1.1.0.apk"
 

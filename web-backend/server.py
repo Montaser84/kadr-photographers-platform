@@ -52,15 +52,15 @@ APP_VERSION = "1.0.48"
 def apk_filename(version: str = APP_VERSION) -> str:
     """Release asset name for an app version.
 
-    From 1.0.49 the APK file carries its version (kadr-app-1.0.49.apk)
-    so downloads on the phone are tellable apart. Releases up to 1.0.48
+    From 1.0.48 the APK file carries its version (kadr-app-1.0.48.apk)
+    so downloads on the phone are tellable apart. Releases up to 1.0.47
     were published as kadr-app-release.apk and keep that name forever.
     """
     try:
         parts = tuple(int(x) for x in version.split("."))
     except ValueError:
         return "kadr-app-release.apk"
-    if parts >= (1, 0, 49):
+    if parts >= (1, 0, 48):
         return f"kadr-app-{version}.apk"
     return "kadr-app-release.apk"
 
@@ -5518,7 +5518,7 @@ APK_RELEASE_URL = (
 @app.get("/download/{filename}")
 def download_apk(filename: str = "kadr-app-release.apk"):
     # The old alias stays forever so already-installed apps keep updating;
-    # the versioned name (kadr-app-<version>.apk) works from 1.0.49 on.
+    # the versioned name (kadr-app-<version>.apk) works from 1.0.48 on.
     if filename not in ("kadr-app-release.apk", APP_APK_FILENAME):
         raise HTTPException(status_code=404, detail="Not found")
     from fastapi.responses import RedirectResponse
