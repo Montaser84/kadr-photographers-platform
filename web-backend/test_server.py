@@ -3334,15 +3334,15 @@ def test_cover_slider_uses_photographers_own_photos_not_stock():
 
 
 def test_kadr_montage_page_and_download_links(tmp_path, monkeypatch):
-    # كادر قط: built static page served at /montage/ from the server
+    # Kadr Cut: built static page served at /montage/ from the server
     # folder only; download link on the website and in the app.
     montage = tmp_path / "montage"
     (montage / "editor").mkdir(parents=True)
-    (montage / "index.html").write_text("<title>كادر قط</title>", encoding="utf-8")
+    (montage / "index.html").write_text("<title>Kadr Cut</title>", encoding="utf-8")
     (montage / "editor" / "index.html").write_text("<title>المحرر</title>", encoding="utf-8")
     monkeypatch.setattr(server, "MONTAGE_DIR", montage)
     res = client.get("/montage/")
-    assert res.status_code == 200 and "كادر قط" in res.text
+    assert res.status_code == 200 and "Kadr Cut" in res.text
     assert "wasm-unsafe-eval" in res.headers["content-security-policy"]
     assert client.get("/montage/editor/").status_code == 200
     # Never serve files outside the montage folder.
@@ -3352,8 +3352,16 @@ def test_kadr_montage_page_and_download_links(tmp_path, monkeypatch):
     assert res.status_code in (302, 307)
     assert res.headers["location"] == "/montage/"
     home = client.get("/").text
-    assert "نزّل كادر قط" in home and 'href="./montage/"' in home
+    assert "نزّل Kadr Cut" in home and 'href="./montage/"' in home
     from pathlib import Path
     main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
-    assert "نزّل كادر قط" in main_dart
+    assert "نزّل Kadr Cut" in main_dart
     assert "/montage/" in main_dart
+    # Light montage tools removed: Kadr Cut is the only editor, with a
+    # big professional button on the site and in the app.
+    app_js = (Path(__file__).resolve().parent / "app.js").read_text(encoding="utf-8")
+    assert "تعديل صورة" not in app_js and "مونتاج فيديو" not in app_js
+    assert "data-open-editor" not in app_js
+    assert 'font-size:34px' in app_js and ">Kadr Cut</span>" in app_js
+    assert "تعديل صورة" not in main_dart and "PhotoEditorPage" not in main_dart
+    assert "Icons.movie_creation, size: 32" in main_dart
