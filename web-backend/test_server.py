@@ -1632,7 +1632,7 @@ def test_session_survives_refresh_without_logged_out_flash():
 
 
 def test_visitor_statistics_now_and_periods_privacy_light():
-    """Visitors now (last 5 min) + today/week/month/year unique & visits.
+    """Visitors now (real-time, seconds) + today/week/month/year unique & visits.
 
     Only a hash of a random on-device id is stored (no IP/personal
     data), internal API calls are not counted, and the stats endpoint
@@ -1669,13 +1669,13 @@ def test_visitor_statistics_now_and_periods_privacy_light():
         assert stats[period]["visits"] == before[period]["visits"] + 3
 
     # Older activity lands only in the wider periods, and a visitor last
-    # seen 10 minutes ago is no longer "now".
+    # seen a minute ago is no longer "now" (real-time, not last 5 min).
     now = server.cairo_now()
     with server.get_db() as conn:
         server.record_visit(conn, "visitor-old-week-04", "app", True, now - timedelta(days=3))
         server.record_visit(conn, "visitor-old-month-5", "web", True, now - timedelta(days=20))
         server.record_visit(conn, "visitor-old-year-06", "web", True, now - timedelta(days=200))
-        server.record_visit(conn, "visitor-stale-now-7", "web", True, now - timedelta(minutes=10))
+        server.record_visit(conn, "visitor-stale-now-7", "web", True, now - timedelta(minutes=1))
         # Only hashes are stored: the raw id never appears in the table.
         rows = conn.execute("SELECT visitor_hash FROM visitor_activity").fetchall()
         assert rows and all("visitor-" not in r[0] for r in rows)
@@ -1691,6 +1691,15 @@ def test_visitor_statistics_now_and_periods_privacy_light():
     # Overview embeds the same stats for the dashboard cards.
     overview = client.get("/api/admin/overview", headers=auth(admin)).json()
     assert overview["visitors"]["now"] == stats["now"]
+    assert stats["active_seconds"] == server.VISITOR_ACTIVE_SECONDS <= 30
+
+    # Leaving ping drops a visitor out of "now" immediately, while the
+    # day's unique/visits figures stay.
+    res = client.post("/api/visit", json={"visitor_id": "visitor-beta-00002", "source": "web", "leaving": True})
+    assert res.status_code == 200, res.text
+    after_leave = client.get("/api/admin/visitors", headers=auth(admin)).json()["visitors"]
+    assert after_leave["now"] == stats["now"] - 1
+    assert after_leave["today"] == stats["today"]
 
     # Admin-team only: guests 401, ordinary clients 403.
     assert client.get("/api/admin/visitors").status_code == 401
@@ -2358,13 +2367,19 @@ def test_visitors_square_updates_live_without_refresh():
     root = pathlib.Path(__file__).resolve().parent
     app_js = (root / "app.js").read_text(encoding="utf-8")
     assert "refreshVisitorsLive" in app_js
-    assert "setInterval(refreshVisitorsLive, 10000)" in app_js
+    # Real-time: dashboard refreshes every 2s, heartbeat every 5s,
+    # and closing/hiding the page sends a leaving ping.
+    assert "setInterval(refreshVisitorsLive, 2000)" in app_js
+    assert "setInterval(() => pingVisit(false), 5000)" in app_js
+    assert "leaving" in app_js and "pagehide" in app_js
     assert 'api("/api/admin/visitors")' in app_js
     assert "data-live-visitors-now" in app_js
     assert "data-live-visitors-unique" in app_js
     dart = (root.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "_refreshVisitorsLive" in dart
-    assert "Timer.periodic(const Duration(seconds: 10)" in dart
+    assert "Timer.periodic(const Duration(seconds: 2)" in dart
+    assert "Timer.periodic(const Duration(seconds: 5)" in dart
+    assert "leaving" in dart
     assert "/api/admin/visitors" in dart
 
 

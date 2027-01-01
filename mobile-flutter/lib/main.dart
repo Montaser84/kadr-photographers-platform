@@ -937,7 +937,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0;
   bool _loading = true;
   bool _restoringSession = true;
@@ -995,7 +995,7 @@ class _HomeShellState extends State<HomeShell> {
         Timer.periodic(const Duration(seconds: 15), (_) => _refreshSupportUnread());
   }
 
-  Future<void> _pingVisit(bool newVisit) async {
+  Future<void> _pingVisit(bool newVisit, {bool leaving = false}) async {
     try {
       final id = await LocalConfigStore.visitorId();
       if (id.isEmpty) return;
@@ -1003,6 +1003,7 @@ class _HomeShellState extends State<HomeShell> {
         'visitor_id': id,
         'source': 'app',
         'new_visit': newVisit,
+        'leaving': leaving,
       });
     } catch (_) {}
   }
@@ -1011,11 +1012,25 @@ class _HomeShellState extends State<HomeShell> {
     if (_visitorPingStarted) return;
     _visitorPingStarted = true;
     _pingVisit(true);
-    _visitorTimer = Timer.periodic(const Duration(seconds: 60), (_) => _pingVisit(false));
+    // Real-time "visitors now": heartbeat every 5 seconds while open.
+    _visitorTimer = Timer.periodic(const Duration(seconds: 5), (_) => _pingVisit(false));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _pingVisit(false);
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _pingVisit(false, leaving: true);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _pingVisit(false, leaving: true);
     _visitorTimer?.cancel();
     _supportUnreadTimer?.cancel();
     super.dispose();
@@ -1024,6 +1039,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bootstrap();
   }
 
@@ -4256,9 +4272,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     _loadPhotoNoteState();
     _load();
-    // Live visitors square: refresh every 10 seconds, no manual refresh.
+    // Live visitors square: real-time, refresh every 2 seconds.
     _visitorsLiveTimer =
-        Timer.periodic(const Duration(seconds: 10), (_) => _refreshVisitorsLive());
+        Timer.periodic(const Duration(seconds: 2), (_) => _refreshVisitorsLive());
   }
 
   @override

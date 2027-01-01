@@ -719,7 +719,10 @@ def national_id_masked(normalized: str) -> str:
 # ---- Visitor statistics (privacy-light) ----
 CAIRO_TZ = ZoneInfo("Africa/Cairo") if ZoneInfo else timezone(timedelta(hours=2))
 VISITOR_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-VISITOR_ACTIVE_MINUTES = 5
+# "Visitors now" is real-time (owner 2027-01-01: لحظي مش آخر ٥ دقائق):
+# clients heartbeat every 5 seconds while open and send a leaving ping
+# on close/hide, so the live count only covers the last few seconds.
+VISITOR_ACTIVE_SECONDS = 20
 
 
 def cairo_now() -> datetime:
@@ -750,21 +753,41 @@ def visitor_hash(visitor_id: str) -> str:
     return hashlib.sha256(f"kadr-visitor:{visitor_id}".encode()).hexdigest()
 
 
-def record_visit(conn, visitor_id: str, source: str, new_visit: bool, now: Optional[datetime] = None):
+def record_visit(conn, visitor_id: str, source: str, new_visit: bool, now: Optional[datetime] = None, leaving: bool = False):
     now = now or cairo_now()
     day = now.date().isoformat()
     stamp = now.isoformat()
     vhash = visitor_hash(visitor_id)
     row = conn.execute(
-        "SELECT visits FROM visitor_activity WHERE visitor_hash = ? AND day = ? AND source = ?",
+        "SELECT visits, last_seen FROM visitor_activity WHERE visitor_hash = ? AND day = ? AND source = ?",
         (vhash, day, source),
     ).fetchone()
+    if leaving:
+        # Real-time exit: drop out of "visitors now" immediately. The
+        # day's unique/visits figures stay; only last_seen moves back.
+        # A second open tab/app re-adds itself on its next heartbeat.
+        if row is not None:
+            gone = (now - timedelta(seconds=VISITOR_ACTIVE_SECONDS + 5)).isoformat()
+            conn.execute(
+                "UPDATE visitor_activity SET last_seen = ? WHERE visitor_hash = ? AND day = ? AND source = ?",
+                (gone, vhash, day, source),
+            )
+        return
     if row is None:
         conn.execute(
             "INSERT INTO visitor_activity (visitor_hash, day, source, visits, first_seen, last_seen) VALUES (?, ?, ?, 1, ?, ?)",
             (vhash, day, source, stamp, stamp),
         )
     else:
+        # Heartbeats arrive every 5 seconds (per tab): skip the write
+        # when this device was already seen moments ago.
+        if not new_visit:
+            try:
+                seen = datetime.fromisoformat(str(row[1]))
+                if (now - seen).total_seconds() < 3:
+                    return
+            except (TypeError, ValueError):
+                pass
         conn.execute(
             "UPDATE visitor_activity SET visits = visits + ?, last_seen = ? WHERE visitor_hash = ? AND day = ? AND source = ?",
             (1 if new_visit else 0, stamp, vhash, day, source),
@@ -777,7 +800,7 @@ def record_visit(conn, visitor_id: str, source: str, new_visit: bool, now: Optio
 def visitor_stats(conn, now: Optional[datetime] = None) -> dict[str, Any]:
     now = now or cairo_now()
     today = now.date()
-    active_since = (now - timedelta(minutes=VISITOR_ACTIVE_MINUTES)).isoformat()
+    active_since = (now - timedelta(seconds=VISITOR_ACTIVE_SECONDS)).isoformat()
     now_count = conn.execute(
         "SELECT COUNT(DISTINCT visitor_hash) FROM visitor_activity WHERE last_seen >= ?",
         (active_since,),
@@ -796,7 +819,7 @@ def visitor_stats(conn, now: Optional[datetime] = None) -> dict[str, Any]:
         periods[key] = {"unique_visitors": row[0], "visits": row[1]}
     return {
         "now": now_count,
-        "active_minutes": VISITOR_ACTIVE_MINUTES,
+        "active_seconds": VISITOR_ACTIVE_SECONDS,
         "today": periods["today"],
         "week": periods["week"],
         "month": periods["month"],
@@ -1874,7 +1897,9 @@ RATE_LIMITS = {
     "message_minute": (20, 60),
     "message_hour": (120, 3600),
     "upload": (60, 3600),
-    "visit": (180, 3600),
+    # Real-time visitor heartbeat is every 5s per open page/app, and
+    # many real users can share one public address.
+    "visit": (3600, 3600),
     "email_verify": (10, 3600),
     "email_resend": (5, 3600),
 }
@@ -2343,6 +2368,7 @@ class VisitorPingReq(BaseModel):
     visitor_id: str
     source: str = "web"
     new_visit: bool = False
+    leaving: bool = False
 
 
 class SupportMessageReq(BaseModel):
@@ -2441,8 +2467,9 @@ def visitor_ping(req: VisitorPingReq, authorization: Optional[str] = Header(defa
     """Count a site/app visit without storing IPs or personal data.
 
     The client keeps a random visitor id on the device and pings on
-    arrival (new_visit=True once per session) and then about once a
-    minute while the page/app is open, which powers "visitors now".
+    arrival (new_visit=True once per session), then every 5 seconds
+    while the page/app is open, and once with leaving=True on
+    close/hide — which powers the real-time "visitors now" count.
     Internal API traffic is never counted; only this explicit ping is.
     """
     visitor_id = (req.visitor_id or "").strip()
@@ -2450,10 +2477,10 @@ def visitor_ping(req: VisitorPingReq, authorization: Optional[str] = Header(defa
     if not VISITOR_ID_RE.match(visitor_id) or source not in ("web", "app"):
         raise HTTPException(status_code=400, detail="بيانات زيارة غير صحيحة")
     with get_db() as conn:
-        record_visit(conn, visitor_id, source, bool(req.new_visit))
-    # Signed-in heartbeat (site/app ping about once a minute) also
-    # refreshes account presence for the admin accounts list.
-    if authorization:
+        record_visit(conn, visitor_id, source, bool(req.new_visit), leaving=bool(req.leaving))
+    # Signed-in heartbeat also refreshes account presence for the
+    # admin accounts list (a leaving ping must not).
+    if authorization and not req.leaving:
         get_optional_user(authorization)
     return {"ok": True}
 
@@ -4963,7 +4990,8 @@ def admin_overview(user: dict[str, Any] = Depends(require_permission("overview")
 def admin_visitors(user: dict[str, Any] = Depends(require_permission("overview"))):
     """Visitor counts for the admin dashboard (admin team only).
 
-    now = active in the last 5 minutes; today/week/month/year are
+    now = real-time (heartbeat within the last few seconds, leaving
+    pings drop out at once); today/week/month/year are
     unique visitors and visits for today and the last 7/30/365 days
     (Africa/Cairo days).
     """

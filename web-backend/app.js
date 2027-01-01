@@ -591,7 +591,7 @@
     "حفظ الدور": "Save role",
     "اكتب بريد العضو واختر دوره. لو لسه ما سجلش، الدعوة تتفعّل تلقائيًا أول ما يسجل بنفس البريد.": "Enter the member's email and choose their role. If they have not signed up yet, the invite activates automatically when they sign up with the same email.",
     "حساب المالك ثابت ولا يمكن تعديله أو حذفه.": "The owner account is fixed and cannot be edited or deleted.",
-    "الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.": "The large number is unique visitors, with the number of visits below it. Figures count from when statistics were enabled, using a random device identifier without storing IPs or personal data.",
+    "«الزوار الآن» لحظي: بيزيد وينقص في ثواني مع دخول وخروج الزوار. الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.": "“Visitors now” is real-time: it rises and falls within seconds as visitors arrive and leave. The large number is unique visitors, with the number of visits below it. Figures count from when statistics were enabled, using a random device identifier without storing IPs or personal data.",
     "التنبيه بيتحفظ هنا على إجمالي الحسابات، على الدولة والمدينة والمنطقة والتخصص المختارين دلوقتي، وهنعرفك أول ما ينضم مصور جديد مطابق.": "The alert is saved here on Total accounts, for the currently selected country, city, area and specialty, and we will let you know as soon as a matching new photographer joins.",
     "لسه ما حفظتش تنبيهات. اختر منطقتك وتخصصك ودوس «نبّهني بمصور جديد هنا» من مربع إجمالي الحسابات في الداش بورد.": "You have not saved any alerts yet. Choose your area and specialty, then tap “Alert me about new photographers here” from the Total accounts box in the dashboard.",
     "لسه مفيش مصورين جداد مطابقين": "No matching new photographers yet",
@@ -1133,8 +1133,9 @@
   }
 
   // Privacy-light visitor counting: a random id kept on this device,
-  // pinged on arrival (once per session as a new visit) and about once
-  // a minute while the page is visible. The server stores only a hash.
+  // pinged on arrival (once per session as a new visit), then every
+  // 5 seconds while the page is visible, with a leaving ping on
+  // hide/close — so "visitors now" is real-time. Only a hash is stored.
   function visitorId() {
     try {
       let id = localStorage.getItem(LS_VISITOR);
@@ -1145,10 +1146,10 @@
       return id;
     } catch { return ""; }
   }
-  async function pingVisit(newVisit) {
+  async function pingVisit(newVisit, leaving = false) {
     const id = visitorId();
-    if (!id || document.visibilityState !== "visible") return;
-    try { await api("/api/visit", { method: "POST", body: { visitor_id: id, source: "web", new_visit: !!newVisit } }); } catch {}
+    if (!id || (!leaving && document.visibilityState !== "visible")) return;
+    try { await api("/api/visit", { method: "POST", keepalive: !!leaving, body: { visitor_id: id, source: "web", new_visit: !!newVisit, leaving: !!leaving } }); } catch {}
   }
   // Count one opening of a photographer's profile (the photographer
   // sees how many people visited). Same random device id; the server
@@ -1162,8 +1163,12 @@
     let started = false;
     try { started = sessionStorage.getItem("kadr_visit_started") === "1"; sessionStorage.setItem("kadr_visit_started", "1"); } catch {}
     pingVisit(!started);
-    setInterval(() => pingVisit(false), 60000);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pingVisit(false); });
+    setInterval(() => pingVisit(false), 5000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") pingVisit(false);
+      else pingVisit(false, true);
+    });
+    window.addEventListener("pagehide", () => pingVisit(false, true));
   }
 
 
@@ -2840,7 +2845,7 @@
   }
   function startVisitorsLivePoll() {
     if (visitorsLivePoll) return;
-    visitorsLivePoll = setInterval(refreshVisitorsLive, 10000);
+    visitorsLivePoll = setInterval(refreshVisitorsLive, 2000);
   }
 
   async function loadAdmin() {
@@ -3037,7 +3042,7 @@
         ${visitorCard("الشهر (آخر 30 يوم)", v.month, "month")}
         ${visitorCard("السنة (آخر 365 يوم)", v.year, "year")}
       </div>
-      <p style="font-size:0.84rem; color:var(--text-secondary);">الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.</p>
+      <p style="font-size:0.84rem; color:var(--text-secondary);">«الزوار الآن» لحظي: بيزيد وينقص في ثواني مع دخول وخروج الزوار. الرقم الكبير هو الزوار الفريدون، وتحته عدد الزيارات. الأرقام من أول تفعيل الإحصائيات، وتتحسب بمعرف عشوائي على الجهاز من غير تخزين IP أو بيانات شخصية.</p>
     `;
     const supportConvs = state.adminSupportData?.conversations || [];
     const supportThread = state.adminSupportThread;
