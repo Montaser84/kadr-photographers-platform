@@ -3492,3 +3492,26 @@ def test_guest_auth_popup_optional_and_hidden_when_signed_in():
     assert "if (state.user || state.token) return;" in app_js
     assert 'sessionStorage.getItem("kadr_auth_popup_seen")' in app_js
     assert "maybeShowGuestAuthPopup();" in app_js
+
+
+def test_app_guest_auth_popup_optional_and_hidden_when_signed_in():
+    from pathlib import Path
+    dart = (Path(__file__).resolve().parent.parent
+            / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
+    # Same popup in the app: title, welcome line, login / new-account
+    # tabs and an X on top that closes it.
+    assert "تسجيل الدخول أو إنشاء حساب" in dart
+    assert "أهلًا بيك في كادر 👋 سجّل دخولك أو اعمل حساب جديد." in dart
+    assert "ButtonSegment(value: false, label: Text('تسجيل الدخول'))" in dart
+    assert "ButtonSegment(value: true, label: Text('حساب جديد'))" in dart
+    assert "icon: const Icon(Icons.close)" in dart
+    # Nothing tells the guest they can keep browsing without signing up.
+    assert "كمل تصفح" not in dart
+    assert "من غير تسجيل" not in dart
+    # Guests only, once per app open, after the session restore: a
+    # signed-in user (saved user or token) never sees it.
+    assert "_maybeShowGuestAuthPopup" in dart
+    assert "await _maybeShowGuestAuthPopup();" in dart
+    assert "if (widget.currentUser != null) return;" in dart
+    assert "if (token != null && token.isNotEmpty) return;" in dart
+    assert "_guestAuthPopupShown" in dart

@@ -962,6 +962,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   String _minRating = '';
   String? _latestAppVersion;
   String _supportWhatsapp = '';
+  bool _guestAuthPopupShown = false;
 
   /// Red badge on the support entry: unread replies from the team.
   /// Checking must not mark them read; opening the chat does.
@@ -1094,7 +1095,79 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         await LocalConfigStore.save(user: u);
       });
     }
+    // Guest entry popup (same as the website): login / new account,
+    // closable with the X on top. Signed-in users never see it.
+    await _maybeShowGuestAuthPopup();
     if (savedLocCountry == null && mounted) _promptLocationOnce();
+  }
+
+  /// Shown once per app open, only when nobody is signed in (no saved
+  /// user and no token, checked after the session restore above so a
+  /// signed-in user never sees a flash of it). The X on top closes it;
+  /// nothing in it tells the guest they can keep browsing unsigned.
+  Future<void> _maybeShowGuestAuthPopup() async {
+    if (_guestAuthPopupShown || !mounted) return;
+    if (widget.currentUser != null) return;
+    final token = widget.api.token;
+    if (token != null && token.isNotEmpty) return;
+    _guestAuthPopupShown = true;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 20, 0),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'تسجيل الدخول أو إنشاء حساب',
+                        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: 'إغلاق',
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text('أهلًا بيك في كادر 👋 سجّل دخولك أو اعمل حساب جديد.'),
+                ),
+              ),
+              Flexible(
+                child: LoginPromptView(
+                  api: widget.api,
+                  popup: true,
+                  onLoggedIn: (user) async {
+                    await LocalConfigStore.save(
+                        token: widget.api.token ?? '', user: user);
+                    widget.onUserChanged(user);
+                  },
+                  onCompleted: () {
+                    if (Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _saveLocationChoice(String source) {
@@ -3931,7 +4004,19 @@ class LoginPromptView extends StatefulWidget {
   final ApiClient api;
   final Future<void> Function(Map<String, dynamic>) onLoggedIn;
 
-  const LoginPromptView({super.key, required this.api, required this.onLoggedIn});
+  /// Inside the guest entry popup: login / new-account tabs on top
+  /// (the popup itself carries the title), and [onCompleted] closes
+  /// the popup after a successful login/registration.
+  final bool popup;
+  final VoidCallback? onCompleted;
+
+  const LoginPromptView({
+    super.key,
+    required this.api,
+    required this.onLoggedIn,
+    this.popup = false,
+    this.onCompleted,
+  });
 
   @override
   State<LoginPromptView> createState() => _LoginPromptViewState();
@@ -4054,6 +4139,9 @@ class _LoginPromptViewState extends State<LoginPromptView> {
               : 'تم إنشاء حساب العميل! تقدر تحجز وتتابع حجوزاتك من حسابك.')),
         );
       }
+      // Popup mode: close the popup once login/registration (and the
+      // email-verification step above) is done.
+      widget.onCompleted?.call();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -4068,12 +4156,25 @@ class _LoginPromptViewState extends State<LoginPromptView> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        const SizedBox(height: 24),
-        Text(
-          _registerMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول إلى المنصة',
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 16),
+        if (widget.popup) ...[
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('تسجيل الدخول')),
+              ButtonSegment(value: true, label: Text('حساب جديد')),
+            ],
+            selected: {_registerMode},
+            onSelectionChanged:
+                _busy ? null : (values) => setState(() => _registerMode = values.first),
+          ),
+          const SizedBox(height: 16),
+        ] else ...[
+          const SizedBox(height: 24),
+          Text(
+            _registerMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول إلى المنصة',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (_registerMode) ...[
           const Text('أنت مين؟ اختر نوع حسابك', style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -4208,13 +4309,15 @@ class _LoginPromptViewState extends State<LoginPromptView> {
                 : (_registerMode ? (_role == 'photographer' ? 'إنشاء حساب مصور' : 'إنشاء حساب عميل') : 'دخول')),
           ),
         ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: _busy ? null : () => setState(() => _registerMode = !_registerMode),
-          child: Text(_registerMode
-              ? 'عندك حساب بالفعل؟ سجّل الدخول'
-              : 'جديد على كادر؟ أنشئ حسابك كعميل أو مصور مجانًا'),
-        ),
+        if (!widget.popup) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _busy ? null : () => setState(() => _registerMode = !_registerMode),
+            child: Text(_registerMode
+                ? 'عندك حساب بالفعل؟ سجّل الدخول'
+                : 'جديد على كادر؟ أنشئ حسابك كعميل أو مصور مجانًا'),
+          ),
+        ],
       ],
     );
   }
