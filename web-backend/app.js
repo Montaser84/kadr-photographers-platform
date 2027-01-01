@@ -1487,6 +1487,10 @@
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
     document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";
+    // Signed in, the profile photo takes the Kadr logo's place at the
+    // top with the account name right after it; guests see the logo.
+    const brandBtn = document.getElementById("brand-home-btn");
+    if (brandBtn) brandBtn.hidden = !!state.user;
     const headerAccount = document.getElementById("header-account-btn");
     if (headerAccount) {
       headerAccount.hidden = !state.user;

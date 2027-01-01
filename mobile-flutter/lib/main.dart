@@ -1710,11 +1710,10 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         title: Row(
           children: [
-            const KadrLogoMark(),
-            const SizedBox(width: 10),
-            Text(widget.brandName, style: const TextStyle(fontWeight: FontWeight.w800)),
+            // Signed in, the profile photo takes the Kadr logo's place
+            // at the top with the account name right after it; guests
+            // see the logo and the brand name.
             if (widget.currentUser != null) ...[
-              const SizedBox(width: 12),
               PhotographerAvatar(
                 api: widget.api,
                 name: widget.currentUser!['name']?.toString() ?? '',
@@ -1733,6 +1732,10 @@ class _HomeShellState extends State<HomeShell> {
                       color: Color(0xFFD9A056)),
                 ),
               ),
+            ] else ...[
+              const KadrLogoMark(),
+              const SizedBox(width: 10),
+              Text(widget.brandName, style: const TextStyle(fontWeight: FontWeight.w800)),
             ],
           ],
         ),

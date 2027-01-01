@@ -3251,6 +3251,11 @@ def test_header_account_and_centered_dashboard_banner():
     assert "header-account-avatar" in app_js
     assert '<div class="dash-banner"><h1 class="hero-title dash-title">لوحة تحكم المصور</h1></div>' in app_js
     assert ".dash-banner" in style and "text-align: center" in style
+    # Signed in, the profile photo replaces the Kadr logo at the top
+    # with the account name right after it (site + app).
+    assert "brandBtn.hidden = !!state.user" in app_js
+    assert "profile photo takes the Kadr logo's place" in app_js
+    assert "profile photo takes the Kadr logo's place" in main_dart
     assert "ownAvatarUrl" in main_dart
     assert "isPhotog ? 'لوحة تحكم المصور'" in main_dart
     assert "textAlign: TextAlign.center" in main_dart
