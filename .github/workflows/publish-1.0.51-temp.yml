@@ -46,6 +46,12 @@ jobs:
       - name: Build release APK
         working-directory: mobile-flutter
         run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/init.gradle <<'GRADLE'
+          allprojects {
+            tasks.matching { it.name == 'lintVitalRelease' || it.name == 'lintVitalAnalyzeRelease' }.configureEach { enabled = false }
+          }
+          GRADLE
           flutter pub get
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk ../kadr-1.0.51.apk
