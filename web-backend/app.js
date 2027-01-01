@@ -560,7 +560,6 @@
     "صورة البروفايل": "Profile photo",
     "تغيير الصورة": "Change photo",
     "رفع صورة": "Upload photo",
-    "بتظهر صغيرة ودائرية جنب اسمك في الكارت والبروفايل والمحادثات.": "It appears small and round next to your name on cards, your profile and chats.",
     "رفع وإدارة الصور": "Upload and manage photos",
     "▶ فيديو": "▶ Video",
     "فيديو جديد": "New video",
@@ -2199,11 +2198,9 @@
     const profilePane = managePane + `
       <form id="dash-profile-form" class="panel-card">
         <h2 class="panel-title">بيانات البروفايل الأساسية</h2>
-        <div style="display:flex; align-items:center; gap:14px; margin-bottom:14px;">
-          ${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}
+        <div style="margin-bottom:14px;">
           <span>
             <strong style="display:block;">صورة البروفايل</strong>
-            <small style="opacity:.75;">بتظهر صغيرة ودائرية جنب اسمك في الكارت والبروفايل والمحادثات.</small>
             <span style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
               <label class="btn btn-outline btn-sm" style="cursor:pointer;">${p.avatar_url ? "تغيير الصورة" : "رفع صورة"}<input id="dp-avatar-file" type="file" accept="image/*" hidden /></label>
               ${p.avatar_url ? `<button type="button" class="btn btn-danger btn-sm" id="dp-avatar-remove">حذف الصورة</button>` : ""}
@@ -2366,7 +2363,10 @@
       <section class="hero">
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
           <div>
-            <h1 class="hero-title">لوحة تحكم المصور — ${esc(p.name)}</h1>
+            <div style="display:flex; align-items:center; gap:12px;">
+              <h1 class="hero-title" style="margin-bottom:0;">لوحة تحكم المصور — ${esc(p.name)}</h1>
+              ${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}
+            </div>
             <p class="hero-desc">عدّل بياناتك، باقاتك، صورك، ومواعيد التوفر وتظهر فوراً لكل العملاء.</p>
           </div>
           <span style="display:inline-flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-qr-profile="${esc(p.id)}" data-qr-name="${esc(p.name)}" aria-label="الباركود">${ICONS.qr}<span>الباركود</span></button><button type="button" class="btn btn-outline btn-sm" data-open-profile="${esc(p.id)}">معاينة بروفايلي العام</button></span>

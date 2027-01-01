@@ -4623,6 +4623,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_loading) return const Center(child: CircularProgressIndicator());
     final bookings = (_dash?['bookings'] as List<dynamic>? ?? []);
     final isPhotog = widget.user['role'] == 'photographer';
+    final myPhotographer =
+        Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
     final stats = Map<String, dynamic>.from((_dash?['stats'] as Map?) ?? {});
     final adminPhotographers = (_dash?['photographers'] as List<dynamic>? ?? []);
     final adminReviews = (_dash?['reviews'] as List<dynamic>? ?? []);
@@ -4762,10 +4764,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Profile photo right after the name in the greeting.
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(child: Text('أهلاً ${widget.user['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              Flexible(child: Text('أهلاً ${widget.user['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              if (isPhotog && myPhotographer.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                PhotographerAvatar(
+                  api: widget.api,
+                  name: myPhotographer['name']?.toString() ??
+                      widget.user['name']?.toString() ??
+                      '',
+                  avatarUrl: myPhotographer['avatar_url']?.toString(),
+                  radius: 22,
+                ),
+              ],
             ],
           ),
           if (isPhotog) ...[
@@ -4867,40 +4880,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Builder(builder: (context) {
               final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
               final hasAvatar = (me['avatar_url']?.toString() ?? '').isNotEmpty;
-              return Row(children: [
-                PhotographerAvatar(
-                  api: widget.api,
-                  name: me['name']?.toString() ?? widget.user['name']?.toString() ?? '',
-                  avatarUrl: me['avatar_url']?.toString(),
-                  radius: 30,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('صورة البروفايل',
-                          style: TextStyle(fontWeight: FontWeight.w800)),
-                      const Text('بتظهر صغيرة ودائرية جنب اسمك في الكارت والبروفايل والمحادثات.',
-                          style: TextStyle(fontSize: 12)),
-                      const SizedBox(height: 6),
-                      Wrap(spacing: 8, children: [
-                        OutlinedButton.icon(
-                          onPressed: _changeAvatar,
-                          icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                          label: Text(hasAvatar ? 'تغيير الصورة' : 'رفع صورة'),
-                        ),
-                        if (hasAvatar)
-                          TextButton.icon(
-                            onPressed: _removeAvatar,
-                            icon: const Icon(Icons.delete_outline, size: 18),
-                            label: const Text('حذف الصورة'),
-                          ),
-                      ]),
-                    ],
-                  ),
-                ),
-              ]);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('صورة البروفايل',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 8, children: [
+                    OutlinedButton.icon(
+                      onPressed: _changeAvatar,
+                      icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                      label: Text(hasAvatar ? 'تغيير الصورة' : 'رفع صورة'),
+                    ),
+                    if (hasAvatar)
+                      TextButton.icon(
+                        onPressed: _removeAvatar,
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('حذف الصورة'),
+                      ),
+                  ]),
+                ],
+              );
             }),
             const SizedBox(height: 8),
             KeyedSubtree(

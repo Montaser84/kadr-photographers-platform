@@ -2276,6 +2276,11 @@ def test_photographer_avatar_beside_name_card_profile_and_chat():
     assert "c.photographer_avatar" in app_js
     assert 'id="dp-avatar-file"' in app_js and "dp-avatar-remove" in app_js
     assert "صورة البروفايل" in app_js
+    # «أعمالي»: the photo sits after the name up top and the old
+    # explanation line is gone (web + app).
+    assert "بتظهر صغيرة ودائرية" not in app_js
+    hero = app_js[app_js.index("لوحة تحكم المصور — ${esc(p.name)}"):]
+    assert hero.index('avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")') < hero.index("hero-desc")
     css = (root / "style.css").read_text(encoding="utf-8")
     assert ".ph-avatar" in css and "border-radius: 50%" in css
     assert ".ph-name-row" in css
@@ -2288,6 +2293,9 @@ def test_photographer_avatar_beside_name_card_profile_and_chat():
     assert "p['avatar_url']" in dart and "_data['avatar_url']" in dart
     assert "c['photographer_avatar']" in dart
     assert "_changeAvatar" in dart and "_removeAvatar" in dart
+    assert "بتظهر صغيرة ودائرية" not in dart
+    greeting = dart[dart.index("Profile photo right after the name in the greeting"):]
+    assert greeting.index("أهلاً ${widget.user['name']}") < greeting.index("PhotographerAvatar(")
     assert "uploadImage" in dart and "ImagePicker" in dart
     pubspec = (root.parent / "mobile-flutter" / "pubspec.yaml").read_text(encoding="utf-8")
     assert "image_picker" in pubspec
