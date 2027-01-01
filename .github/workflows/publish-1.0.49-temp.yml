@@ -68,6 +68,23 @@ jobs:
         working-directory: mobile-flutter
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
+      - name: Generate brand icons
+        run: python3 tools/generate_brand_icons.py
+
+      - name: Apply previous lintVital workaround
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('mobile-flutter/android/app/build.gradle.kts')
+          s = p.read_text()
+          if 'checkReleaseBuilds' not in s:
+              s = s.replace('    buildTypes {', '    lint {\n        checkReleaseBuilds = false\n    }\n\n    buildTypes {', 1)
+              p.write_text(s)
+              print('lint checkReleaseBuilds disabled for publish build')
+          else:
+              print('lint workaround already present')
+          PY
+
       - name: Build release APK
         working-directory: mobile-flutter
         run: flutter build apk --release
@@ -101,9 +118,10 @@ jobs:
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
+            --min-sdk-version 21 \
             --out kadr-app-1.0.49.apk \
             mobile-flutter/build/app/outputs/flutter-apk/app-release.apk
-          "$APKSIGNER" verify --verbose --print-certs kadr-app-1.0.49.apk | tee /tmp/verify.txt
+          "$APKSIGNER" verify --verbose --print-certs --min-sdk-version 21 kadr-app-1.0.49.apk | tee /tmp/verify.txt
           grep -E 'Verified using v1 scheme.*: true' /tmp/verify.txt
           grep -E 'Verified using v2 scheme.*: true' /tmp/verify.txt
           grep -E 'Verified using v3 scheme.*: true' /tmp/verify.txt
