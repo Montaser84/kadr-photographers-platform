@@ -4243,6 +4243,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey _myProfileKey = GlobalKey();
   final GlobalKey _myPhotosKey = GlobalKey();
   final GlobalKey _myAvailabilityKey = GlobalKey();
+  DateTime _availMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  final Set<String> _availSelected = {};
   bool _loading = true;
   Timer? _visitorsLiveTimer;
 
@@ -4369,6 +4371,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
     return ok == true;
+  }
+
+  Future<void> _applyAvailability(String status) async {
+    if (_availSelected.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('حدد يوم واحد على الأقل')));
+      return;
+    }
+    try {
+      await widget.api.request('/api/me/availability/bulk', method: 'POST', body: {
+        'dates': _availSelected.toList()..sort(),
+        'status': status,
+        'note': '',
+      });
+      _availSelected.clear();
+      await _load();
+      await widget.onRefreshCatalog();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم تحديث مواعيد التوفر!')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
   }
 
   Future<void> _accountAction(String path, String method, String doneMessage) async {
@@ -5492,22 +5521,112 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Builder(builder: (context) {
               final me = Map<String, dynamic>.from((_dash?['photographer'] as Map?) ?? {});
               final avails = (me['availability'] as List<dynamic>?) ?? [];
-              if (avails.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: Text('كل الأيام القادمة متاحة للحجز.'),
-                );
-              }
-              return Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: avails.map((raw) {
-                    final a = Map<String, dynamic>.from(raw as Map);
-                    return Chip(label: Text('${a['date']} · ${a['status'] == 'booked' ? 'محجوز' : 'مشغول'}'));
-                  }).toList(),
-                ),
+              final statusByDate = <String, String>{
+                for (final raw in avails)
+                  (raw as Map)['date'].toString(): raw['status'].toString()
+              };
+              final freeDays = avails.where((a) => (a as Map)['status'] == 'available').toList();
+              final busyDays = avails.where((a) => (a as Map)['status'] != 'available').toList();
+              final daysInMonth = DateTime(_availMonth.year, _availMonth.month + 1, 0).day;
+              final firstWeekday = DateTime(_availMonth.year, _availMonth.month, 1).weekday % 7;
+              String iso(int d) =>
+                  '${_availMonth.year}-${_availMonth.month.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('حدد أيام كتير من التقويم وبعدين دوس متاح أو غير متاح، وكرر على قد ما تحب.'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: () => setState(() =>
+                            _availMonth = DateTime(_availMonth.year, _availMonth.month - 1)),
+                      ),
+                      Text('${_availMonth.year} / ${_availMonth.month}',
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      IconButton(
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: () => setState(() =>
+                            _availMonth = DateTime(_availMonth.year, _availMonth.month + 1)),
+                      ),
+                    ],
+                  ),
+                  GridView.count(
+                    crossAxisCount: 7,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 6,
+                    crossAxisSpacing: 6,
+                    children: [
+                      for (int i = 0; i < firstWeekday; i++) const SizedBox(),
+                      for (int d = 1; d <= daysInMonth; d++)
+                        Builder(builder: (_) {
+                          final date = iso(d);
+                          final st = statusByDate[date];
+                          final sel = _availSelected.contains(date);
+                          return OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              backgroundColor: sel
+                                  ? const Color(0xFFE8B34B)
+                                  : st == 'available'
+                                      ? Colors.green.withOpacity(0.25)
+                                      : st != null
+                                          ? Colors.red.withOpacity(0.25)
+                                          : null,
+                              foregroundColor: sel ? const Color(0xFF181816) : null,
+                            ),
+                            onPressed: () => setState(() {
+                              if (sel) {
+                                _availSelected.remove(date);
+                              } else {
+                                _availSelected.add(date);
+                              }
+                            }),
+                            child: Text('$d'),
+                          );
+                        }),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Text('${_availSelected.length} يوم محدد',
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    FilledButton(
+                      onPressed: () => _applyAvailability('available'),
+                      child: const Text('✅ متاح'),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                      onPressed: () => _applyAvailability('busy'),
+                      child: const Text('⛔ غير متاح'),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  const Text('الأيام الفاضية (متاح)',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  if (freeDays.isEmpty)
+                    const Text('لسه ما حددتش أيام فاضية')
+                  else
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final raw in freeDays)
+                        Chip(label: Text('${(raw as Map)['date']} · متاح')),
+                    ]),
+                  const SizedBox(height: 14),
+                  const Text('الأيام المش فاضية (غير متاح)',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  if (busyDays.isEmpty)
+                    const Text('لسه ما حددتش أيام مش فاضية')
+                  else
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final raw in busyDays)
+                        Chip(label: Text(
+                            "${(raw as Map)['date']} · ${raw['status'] == 'booked' ? 'محجوز' : 'مشغول'}")),
+                    ]),
+                ],
               );
             }),
             if (_featured?['enabled'] == true) ...[

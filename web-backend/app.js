@@ -282,6 +282,14 @@
     "رفع الصورة للسيرفر": "Upload photo to server",
     "حذف الصورة": "Delete photo",
     "إدارة مواعيد التوفر": "Manage availability",
+    "حدد أيام كتير من التقويم وبعدين دوس متاح أو غير متاح، وكرر على قد ما تحب.": "Pick as many days as you like from the calendar, then tap Available or Unavailable, and repeat whenever you want.",
+    "الأيام الفاضية (متاح)": "Free days (available)",
+    "الأيام المش فاضية (غير متاح)": "Busy days (unavailable)",
+    "✅ متاح": "✅ Available",
+    "⛔ غير متاح": "⛔ Unavailable",
+    "يوم محدد": "days selected",
+    "لسه ما حددتش أيام فاضية": "No free days marked yet",
+    "لسه ما حددتش أيام مش فاضية": "No busy days marked yet",
     "التاريخ": "Date",
     "ملاحظة": "Note",
     "مثال: حجز خارجي أو إجازة": "e.g. External booking or vacation",
@@ -1028,6 +1036,8 @@
     chatThread: null,
     alertsData: null,
     editingPackageId: null,
+    availMonth: null,
+    availSelected: [],
     token: savedToken,
     // Cached profile renders the correct chrome immediately on refresh;
     // it is revalidated against /api/auth/me before first render.
@@ -2407,25 +2417,48 @@
       </div>
     `;
 
+    const availAll = p.availability || [];
+    const freeDays = availAll.filter((a) => a.status === "available");
+    const busyDays = availAll.filter((a) => a.status !== "available");
+    const availStatusByDate = Object.fromEntries(availAll.map((a) => [a.date, a.status]));
+    if (!state.availMonth) { const n = new Date(); state.availMonth = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; }
+    const [avY, avM] = state.availMonth.split("-").map(Number);
+    const avFirst = new Date(avY, avM - 1, 1);
+    const avDaysInMonth = new Date(avY, avM, 0).getDate();
+    const avMonthName = avFirst.toLocaleDateString(document.documentElement.lang === "en" ? "en-US" : "ar-EG", { month: "long", year: "numeric" });
+    const avCells = [];
+    for (let i = 0; i < avFirst.getDay(); i++) avCells.push("<span></span>");
+    for (let d = 1; d <= avDaysInMonth; d++) {
+      const iso = `${avY}-${String(avM).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const st = availStatusByDate[iso];
+      const sel = state.availSelected.includes(iso);
+      const bg = sel ? "var(--accent,#e8b34b)" : st === "available" ? "rgba(46,160,67,.25)" : st ? "rgba(220,53,69,.25)" : "transparent";
+      const fg = sel ? "#181816" : "inherit";
+      avCells.push(`<button type="button" data-avail-day="${iso}" style="padding:10px 0;border:1px solid var(--border,#444);border-radius:10px;background:${bg};color:${fg};font-weight:${sel ? 800 : 600};cursor:pointer;">${d}</button>`);
+    }
+    const dayChip = (a, openable) => `<span class="avail-chip ${a.status === "booked" ? "booked" : a.status === "available" ? "open" : "busy"}"><span class="ltr-num">${esc(a.date)}</span> · ${esc(a.note || a.status)}${openable ? `<button type="button" data-open-date="${esc(a.date)}" style="border:0;background:none;color:inherit;font-weight:800;padding:0 3px;" title="فتح اليوم">✕</button>` : ""}</span>`;
     const availPane = `
       <div class="panel-card">
         <h2 class="panel-title">إدارة مواعيد التوفر</h2>
-        <form id="dash-avail-form" style="display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-bottom:16px;">
-          <div class="form-field" style="margin:0;"><label>التاريخ</label><input id="av-date" type="date" class="input" required /></div>
-          <div class="form-field" style="margin:0; flex:1; min-width:160px;"><label>ملاحظة</label><input id="av-note" class="input" placeholder="مثال: حجز خارجي أو إجازة" /></div>
-          <button type="submit" class="btn btn-accent">إغلاق اليوم (مشغول)</button>
-        </form>
-        <div class="avail-grid">
-          ${(p.availability || []).map((a) => `
-            <span class="avail-chip ${a.status === "booked" ? "booked" : "busy"}">
-              <span class="ltr-num">${esc(a.date)}</span> · ${esc(a.note || a.status)}
-              ${a.status !== "booked" ? `<button type="button" data-open-date="${esc(a.date)}" style="border:0; background:none; color:inherit; font-weight:800; padding:0 3px;" title="فتح اليوم">✕</button>` : ""}
-            </span>
-          `).join("") || `<span class="avail-chip open">كل الأيام متاحة حالياً</span>`}
+        <p style="font-size:0.88rem;color:var(--text-secondary);margin:0 0 12px;">حدد أيام كتير من التقويم وبعدين دوس متاح أو غير متاح، وكرر على قد ما تحب.</p>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <button type="button" class="btn btn-outline btn-sm" data-avail-month="-1">‹</button>
+          <strong>${esc(avMonthName)}</strong>
+          <button type="button" class="btn btn-outline btn-sm" data-avail-month="1">›</button>
         </div>
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:12px;">${avCells.join("")}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px;">
+          <strong><span class="ltr-num">${state.availSelected.length}</span> يوم محدد</strong>
+          <button type="button" class="btn btn-accent" data-avail-apply="available">✅ متاح</button>
+          <button type="button" class="btn btn-danger" data-avail-apply="busy">⛔ غير متاح</button>
+          <input id="av-note" class="input" placeholder="ملاحظة (اختياري)" style="flex:1;min-width:140px;" />
+        </div>
+        <h3 class="panel-title" style="font-size:1rem;">الأيام الفاضية (متاح)</h3>
+        <div class="avail-grid" style="margin-bottom:14px;">${freeDays.map((a) => dayChip(a, false)).join("") || `<span class="avail-chip open">لسه ما حددتش أيام فاضية</span>`}</div>
+        <h3 class="panel-title" style="font-size:1rem;">الأيام المش فاضية (غير متاح)</h3>
+        <div class="avail-grid">${busyDays.map((a) => dayChip(a, a.status !== "booked")).join("") || `<span class="avail-chip open">لسه ما حددتش أيام مش فاضية</span>`}</div>
       </div>
     `;
-
 
 
     const fd = state.featuredData;
@@ -2754,19 +2787,32 @@
       } catch (err) { toast(err.message); }
     }));
 
-    document.getElementById("dash-avail-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    document.querySelectorAll("[data-avail-day]").forEach((b) => b.addEventListener("click", () => {
+      const d = b.dataset.availDay;
+      state.availSelected = state.availSelected.includes(d)
+        ? state.availSelected.filter((x) => x !== d)
+        : [...state.availSelected, d];
+      renderDashboard();
+    }));
+    document.querySelectorAll("[data-avail-month]").forEach((b) => b.addEventListener("click", () => {
+      const [y, m] = state.availMonth.split("-").map(Number);
+      const dt = new Date(y, m - 1 + Number(b.dataset.availMonth), 1);
+      state.availMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+      renderDashboard();
+    }));
+    document.querySelectorAll("[data-avail-apply]").forEach((b) => b.addEventListener("click", async () => {
+      if (!state.availSelected.length) { toast("حدد يوم واحد على الأقل"); return; }
       try {
-        const res = await api("/api/me/availability", {
+        const res = await api("/api/me/availability/bulk", {
           method: "POST",
-          body: { date: document.getElementById("av-date").value, status: "busy", note: document.getElementById("av-note").value.trim() }
+          body: { dates: state.availSelected, status: b.dataset.availApply, note: document.getElementById("av-note")?.value.trim() || "" }
         });
         state.dashData.photographer = res.photographer;
+        state.availSelected = [];
         toast("تم تحديث مواعيد التوفر!");
         renderDashboard();
       } catch (err) { toast(err.message); }
-    });
-
+    }));
     document.querySelectorAll("[data-open-date]").forEach((b) => b.addEventListener("click", async () => {
       try {
         const res = await api("/api/me/availability", { method: "POST", body: { date: b.dataset.openDate, status: "available" } });

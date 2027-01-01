@@ -2285,6 +2285,12 @@ class AvailabilityReq(BaseModel):
     note: str = ""
 
 
+class AvailabilityBulkReq(BaseModel):
+    dates: list[str]
+    status: str  # 'available' | 'busy'
+    note: str = ""
+
+
 class ReviewCreateReq(BaseModel):
     author: Optional[str] = None
     rating: int = Field(ge=1, le=5)
@@ -3962,13 +3968,41 @@ def set_availability(req: AvailabilityReq, user: dict[str, Any] = Depends(requir
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", req.date):
         raise HTTPException(status_code=400, detail="تنسيق التاريخ يجب أن يكون YYYY-MM-DD")
     with get_db() as conn:
-        if req.status == "available":
-            conn.execute("DELETE FROM availability WHERE photographer_id = ? AND date = ?", (pid, req.date))
-        else:
-            conn.execute(
-                "INSERT OR REPLACE INTO availability (photographer_id, date, status, note) VALUES (?, ?, 'busy', ?)",
-                (pid, req.date, req.note.strip() or "غير متاح"),
-            )
+        _apply_availability(conn, pid, [req.date], req.status, req.note)
+        row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
+
+
+def _apply_availability(conn, pid, dates, status, note):
+    """Mark any number of days available (فاضي) or busy (مش فاضي).
+
+    Booked days are never overwritten. Available days are stored explicitly
+    so the photographer sees two fixed lists: free days and busy days.
+    """
+    if status not in ("available", "busy"):
+        raise HTTPException(status_code=400, detail="الحالة يجب أن تكون متاح أو غير متاح")
+    for d in dates:
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", d):
+            raise HTTPException(status_code=400, detail="تنسيق التاريخ يجب أن يكون YYYY-MM-DD")
+        existing = conn.execute(
+            "SELECT status FROM availability WHERE photographer_id = ? AND date = ?", (pid, d)
+        ).fetchone()
+        if existing and existing["status"] == "booked":
+            continue
+        conn.execute(
+            "INSERT OR REPLACE INTO availability (photographer_id, date, status, note) VALUES (?, ?, ?, ?)",
+            (pid, d, status, note.strip() or ("متاح" if status == "available" else "غير متاح")),
+        )
+
+
+@app.post("/api/me/availability/bulk")
+def set_availability_bulk(req: AvailabilityBulkReq, user: dict[str, Any] = Depends(require_photographer)):
+    pid = user["photographer_id"]
+    dates = sorted(set(req.dates))
+    if not dates:
+        raise HTTPException(status_code=400, detail="حدد يوم واحد على الأقل")
+    with get_db() as conn:
+        _apply_availability(conn, pid, dates, req.status, req.note)
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
         return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 

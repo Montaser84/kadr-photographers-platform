@@ -3399,3 +3399,26 @@ def test_profile_visits_counter_for_photographer():
     from pathlib import Path
     main_dart = (Path(__file__).resolve().parent.parent / "mobile-flutter" / "lib" / "main.dart").read_text(encoding="utf-8")
     assert "/visit" in main_dart and "زيارات بروفايلك" in main_dart
+
+
+def test_availability_bulk_many_days_free_and_busy_lists():
+    token = login("youssef@kadr.demo", "123456")
+    free = [future(200), future(201), future(202)]
+    busy = [future(210), future(211)]
+    res = client.post("/api/me/availability/bulk",
+                      json={"dates": free, "status": "available"}, headers=auth(token))
+    assert res.status_code == 200, res.text
+    res = client.post("/api/me/availability/bulk",
+                      json={"dates": busy, "status": "busy", "note": "إجازة"}, headers=auth(token))
+    assert res.status_code == 200, res.text
+    avails = {a["date"]: a["status"] for a in res.json()["photographer"]["availability"]}
+    assert all(avails[d] == "available" for d in free)
+    assert all(avails[d] == "busy" for d in busy)
+    # Repeat: flip one free day to busy and back, unlimited selections.
+    res = client.post("/api/me/availability/bulk",
+                      json={"dates": [free[0]], "status": "busy"}, headers=auth(token))
+    avails = {a["date"]: a["status"] for a in res.json()["photographer"]["availability"]}
+    assert avails[free[0]] == "busy"
+    res = client.post("/api/me/availability/bulk",
+                      json={"dates": [], "status": "busy"}, headers=auth(token))
+    assert res.status_code == 400
