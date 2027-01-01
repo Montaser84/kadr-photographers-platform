@@ -1616,6 +1616,48 @@
       : `<span class="ph-avatar ph-avatar-fallback ${cls}">${initial}</span>`;
   }
 
+
+  // Cover slider: the photographer's own uploaded photos moving
+  // automatically where the shared stock cover used to sit.
+  function coverPhotos(p) {
+    const photos = (p.cover_photos || []).filter(Boolean);
+    if (photos.length) return photos;
+    return p.cover ? [p.cover] : [];
+  }
+  function coverSliderHtml(p, cls) {
+    const photos = coverPhotos(p);
+    if (!photos.length) {
+      const initial = esc((p.name || "؟").trim().charAt(0) || "؟");
+      return `<div class="${cls} cover-empty"><span class="cover-empty-initial">${initial}</span></div>`;
+    }
+    if (photos.length === 1) {
+      return `<div class="${cls}"><img src="${esc(photos[0])}" alt="${esc(p.name)}" loading="lazy" /></div>`;
+    }
+    return `<div class="${cls} cover-slider" data-cover-slider>
+      ${photos.map((src, i) => `<img class="cover-slide ${i === 0 ? "active" : ""}" src="${esc(src)}" alt="${esc(p.name)}" loading="${i === 0 ? "eager" : "lazy"}" />`).join("")}
+      <span class="cover-dots">${photos.map((_, i) => `<i class="${i === 0 ? "active" : ""}"></i>`).join("")}</span>
+    </div>`;
+  }
+  let coverSliderTimer = null;
+  function startCoverSliders(scope) {
+    if (coverSliderTimer) { clearInterval(coverSliderTimer); coverSliderTimer = null; }
+    const sliders = [...(scope || document).querySelectorAll("[data-cover-slider]")];
+    if (!sliders.length) return;
+    coverSliderTimer = setInterval(() => {
+      if (document.hidden) return;
+      sliders.forEach((slider) => {
+        if (!slider.isConnected) return;
+        const slides = slider.querySelectorAll(".cover-slide");
+        const dots = slider.querySelectorAll(".cover-dots i");
+        if (slides.length < 2) return;
+        let idx = [...slides].findIndex((s) => s.classList.contains("active"));
+        idx = (idx + 1) % slides.length;
+        slides.forEach((s, i) => s.classList.toggle("active", i === idx));
+        dots.forEach((d, i) => d.classList.toggle("active", i === idx));
+      });
+    }, 3000);
+  }
+
   function renderCard(p) {
     const faved = state.favorites.has(p.id);
     // Showcase profiles show contact buttons only when a real number is
@@ -1625,7 +1667,7 @@
     return `
       <article class="photographer-card">
         <div class="card-media" data-open-profile="${esc(p.id)}">
-          <img src="${esc(p.cover)}" alt="${esc(p.name)}" loading="lazy" />
+          ${coverSliderHtml(p, "card-cover")}
           <div class="media-overlay-top">
             <span class="media-tag">${p.is_featured ? "⭐ مصور مميز · " : ""}${esc(specialtiesLabel(p))}${p.is_showcase ? " · عرض مبدئي" : ""}</span>
             <button type="button" class="fav-btn ${faved ? "active" : ""}" data-toggle-fav="${esc(p.id)}" aria-label="حفظ">${ICONS.heart(faved)}</button>
@@ -1789,6 +1831,7 @@
     document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", async () => { state.category = b.dataset.cat; await loadPhotographers(); renderDirectory(); }));
     document.getElementById("reset-filters-btn")?.addEventListener("click", async () => { state.query = ""; state.category = "all"; state.country = "all"; state.city = "الكل"; state.area = ""; state.minPrice = ""; state.maxPrice = ""; state.verifiedOnly = false; state.minRating = ""; saveLocationChoice("manual"); await loadPhotographers(); renderDirectory(); });
     bindCardActions();
+    startCoverSliders();
   }
 
   function isVideoItem(it) {
@@ -1901,7 +1944,7 @@
         </div>
         <div class="profile-hero-grid">
           <div class="profile-main-card">
-            <div class="profile-cover"><img src="${esc(p.cover)}" alt="${esc(p.name)}" /></div>
+            ${coverSliderHtml(p, "profile-cover")}
             <div class="profile-info">
               <div class="profile-title-row">
                 <span class="ph-name-row" style="gap:12px;">${avatarHtml(p.name, p.avatar_url, "ph-avatar-lg")}<h1 class="profile-name">${esc(p.name)} ${p.verified ? ICONS.verified : ""} ${coopBadge(p.cooperative, p.cooperative_label, p.cooperative_color)}</h1></span>
@@ -1987,6 +2030,7 @@
       } catch (err) { toast(err.message); }
     });
     bindCardActions();
+    startCoverSliders();
   }
 
   function renderBookings() {

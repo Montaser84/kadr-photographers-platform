@@ -1576,6 +1576,47 @@ def seed_data(conn: sqlite3.Connection, showcase: bool = False):
         )
 
 
+
+# The six stock images that used to be assigned as every new real
+# photographer's cover (by first specialty), so all wedding
+# photographers showed the same wedding photo, etc. They are only
+# for the temporary showcase profiles now; a real photographer's
+# cover/slider comes from the photos they uploaded themselves.
+STOCK_COVER_URLS = {
+    "./assets/wedding_hero.webp",
+    "./assets/portrait_hero.webp",
+    "./assets/product_hero.webp",
+    "./assets/family_hero.webp",
+    "./assets/arch_hero.webp",
+    "./assets/events_hero.webp",
+}
+
+
+def own_cover_photos(conn: sqlite3.Connection, pid: str, is_showcase: bool) -> list[str]:
+    """The photographer's own uploaded photos, newest first (max 10).
+
+    Stock images auto-inserted at registration are excluded for real
+    photographers; showcase profiles keep their seeded gallery.
+    """
+    rows = conn.execute(
+        "SELECT image_url, media_type FROM portfolio_items WHERE photographer_id = ? ORDER BY id DESC",
+        (pid,),
+    ).fetchall()
+    photos = []
+    for x in rows:
+        url = x["image_url"] or ""
+        mtype = x["media_type"] if "media_type" in x.keys() and x["media_type"] in ("photo", "video") else media_type_for_url(url)
+        if mtype != "photo" or not url:
+            continue
+        if not is_showcase and url in STOCK_COVER_URLS:
+            continue
+        if url not in photos:
+            photos.append(url)
+        if len(photos) >= 10:
+            break
+    return photos
+
+
 def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_details: bool = False, include_hidden_packages: bool = False) -> dict[str, Any]:
     import json
 
@@ -1589,6 +1630,8 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         (pid,),
     ).fetchone()
     featured_until = featured_active_until(row, featured_config(conn)["enabled"])
+    is_showcase = bool(row["is_showcase"]) if "is_showcase" in row.keys() else False
+    cover_photos = own_cover_photos(conn, pid, is_showcase)
     data = {
         "id": pid,
         "user_id": row["user_id"],
@@ -1623,7 +1666,13 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
         "created_at": row["created_at"],
         "bio": row["bio"],
         "gear": [g.strip() for g in (row["gear"] or "").split(",") if g.strip()],
-        "cover": row["cover_url"],
+        # Cover/slider: the photographer's own uploaded photos, never
+        # the shared stock image. Falls back to their avatar, then ""
+        # (the UI shows their initial). Showcase keeps its seeded cover.
+        "cover_photos": cover_photos,
+        "cover": cover_photos[0] if cover_photos else (
+            row["cover_url"] if is_showcase else ((row["avatar_url"] or "") if "avatar_url" in row.keys() else "")
+        ),
         "avatar_url": (row["avatar_url"] or "") if "avatar_url" in row.keys() else "",
         # QR code is generated automatically from the profile link, so
         # every photographer (new or existing) has one from day one.
@@ -1659,6 +1708,7 @@ def serialize_photographer(conn: sqlite3.Connection, row: sqlite3.Row, include_d
              "media_type": (x["media_type"] if "media_type" in x.keys() and x["media_type"] in ("photo", "video")
                             else media_type_for_url(x["image_url"]))}
             for x in p_items
+            if is_showcase or x["image_url"] not in STOCK_COVER_URLS
         ]
         data["packages"] = [
             {
@@ -2854,15 +2904,7 @@ def register(req: RegisterReq):
             photographer_id = f"{slug}-{user_id}"
             specs = normalize_specialties(req.specialties, req.specialty)
             spec = specs[0]
-            cover_map = {
-                "weddings": "./assets/wedding_hero.webp",
-                "portrait": "./assets/portrait_hero.webp",
-                "products": "./assets/product_hero.webp",
-                "family": "./assets/family_hero.webp",
-                "architecture": "./assets/arch_hero.webp",
-                "events": "./assets/events_hero.webp",
-            }
-            cover = cover_map[spec]
+            cover = ""  # own photos become the cover/slider once uploaded
             conn.execute(
                 """
                 INSERT INTO photographers
@@ -2886,10 +2928,6 @@ def register(req: RegisterReq):
                     cover,
                     now,
                 ),
-            )
-            conn.execute(
-                "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at) VALUES (?, ?, ?, ?)",
-                (photographer_id, cover, f"أعمال {req.name.strip()}", now),
             )
             import json
             base = max(500, int(req.basic_price_egp or 2000))
@@ -3443,15 +3481,7 @@ def create_my_photographer_profile(
         photographer_id = f"{slug}-{user['id']}"
         specs = normalize_specialties(req.specialties, req.specialty)
         spec = specs[0]
-        cover_map = {
-            "weddings": "./assets/wedding_hero.webp",
-            "portrait": "./assets/portrait_hero.webp",
-            "products": "./assets/product_hero.webp",
-            "family": "./assets/family_hero.webp",
-            "architecture": "./assets/arch_hero.webp",
-            "events": "./assets/events_hero.webp",
-        }
-        cover = cover_map[spec]
+        cover = ""  # own photos become the cover/slider once uploaded
         conn.execute(
             """
             INSERT INTO photographers
@@ -3475,10 +3505,6 @@ def create_my_photographer_profile(
                 cover,
                 now,
             ),
-        )
-        conn.execute(
-            "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at) VALUES (?, ?, ?, ?)",
-            (photographer_id, cover, f"أعمال {name}", now),
         )
         base = max(500, int(req.basic_price_egp or 2000))
         conn.execute(
@@ -3778,6 +3804,13 @@ def add_portfolio_photo(req: PortfolioAddReq, user: dict[str, Any] = Depends(req
             "INSERT INTO portfolio_items (photographer_id, image_url, title, created_at, media_type) VALUES (?, ?, ?, ?, ?)",
             (pid, req.image_url, req.title.strip() or "عمل جديد", now, media_type),
         )
+        if media_type == "photo" and req.image_url not in STOCK_COVER_URLS:
+            # Their own photo replaces any empty/shared-stock cover.
+            conn.execute(
+                "UPDATE photographers SET cover_url = ? WHERE id = ? AND (cover_url = '' OR cover_url IN (%s))"
+                % ",".join("?" * len(STOCK_COVER_URLS)),
+                (req.image_url, pid, *sorted(STOCK_COVER_URLS)),
+            )
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
         return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 
@@ -3786,8 +3819,15 @@ def add_portfolio_photo(req: PortfolioAddReq, user: dict[str, Any] = Depends(req
 def delete_portfolio_photo(item_id: int, user: dict[str, Any] = Depends(require_photographer)):
     pid = user["photographer_id"]
     with get_db() as conn:
+        item = conn.execute(
+            "SELECT image_url FROM portfolio_items WHERE id = ? AND photographer_id = ?", (item_id, pid)
+        ).fetchone()
         conn.execute("DELETE FROM portfolio_items WHERE id = ? AND photographer_id = ?", (item_id, pid))
         row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
+        if item and row and row["cover_url"] == item["image_url"]:
+            nxt = own_cover_photos(conn, pid, bool(row["is_showcase"]) if "is_showcase" in row.keys() else False)
+            conn.execute("UPDATE photographers SET cover_url = ? WHERE id = ?", (nxt[0] if nxt else "", pid))
+            row = conn.execute("SELECT * FROM photographers WHERE id = ?", (pid,)).fetchone()
         return {"photographer": serialize_photographer(conn, row, include_details=True, include_hidden_packages=True)}
 
 

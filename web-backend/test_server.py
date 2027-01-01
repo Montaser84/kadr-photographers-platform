@@ -3284,3 +3284,32 @@ def test_photographer_profile_does_not_overflow_screen():
     assert "grid-template-columns: minmax(0, 1fr); }" in style
     # App profile name/badges wrap instead of overflowing the row.
     assert "crossAxisAlignment: WrapCrossAlignment.center" in main_dart
+
+
+def test_cover_slider_uses_photographers_own_photos_not_stock():
+    # Two wedding photographers must not share the stock wedding cover.
+    ids = []
+    for i in (1, 2):
+        res = client.post("/api/auth/register", json={
+            "name": f"مصور غلاف {i}", "email": f"cover-slider-{i}@example.com",
+            "password": "secret123", "role": "photographer", "phone": f"0101234567{i}",
+            "national_id": f"2900101123401{i}", "specialty": "weddings", "city": "القاهرة",
+        })
+        assert res.status_code == 200, res.text
+        ids.append((res.json()["user"]["photographer_id"], res.json()["token"]))
+    for pid, _ in ids:
+        profile = client.get(f"/api/photographers/{pid}").json()["photographer"]
+        assert profile["cover"] == ""
+        assert profile["cover_photos"] == []
+        assert all(item["src"] not in server.STOCK_COVER_URLS for item in profile["portfolio"])
+    # Uploaded own photos become the slider, newest first.
+    pid, token = ids[0]
+    for n in (1, 2):
+        res = client.post("/api/me/portfolio", headers=auth(token),
+                          json={"image_url": f"./uploads/own-{n}.jpg", "title": f"عمل {n}"})
+        assert res.status_code == 200, res.text
+    profile = client.get(f"/api/photographers/{pid}").json()["photographer"]
+    assert profile["cover_photos"] == ["./uploads/own-2.jpg", "./uploads/own-1.jpg"]
+    assert profile["cover"] == "./uploads/own-2.jpg"
+    listed = client.get("/api/photographers").json()["photographers"]
+    assert next(p for p in listed if p["id"] == pid)["cover_photos"] == profile["cover_photos"]

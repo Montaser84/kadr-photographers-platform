@@ -3207,6 +3207,73 @@ class _AdminSupportThreadScreenState extends State<AdminSupportThreadScreen> {
   }
 }
 
+
+// Auto-moving slider of the photographer's own uploaded photos,
+// shown where the shared stock cover used to sit.
+class CoverSlider extends StatefulWidget {
+  final ApiClient api;
+  final List<String> photos;
+  final String name;
+  const CoverSlider({super.key, required this.api, required this.photos, required this.name});
+  @override
+  State<CoverSlider> createState() => _CoverSliderState();
+}
+
+class _CoverSliderState extends State<CoverSlider> {
+  final _controller = PageController();
+  Timer? _timer;
+  int _index = 0;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.photos.length > 1) {
+      _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+        if (!mounted || !_controller.hasClients) return;
+        _index = (_index + 1) % widget.photos.length;
+        _controller.animateToPage(_index, duration: const Duration(milliseconds: 600), curve: Curves.easeInOut);
+      });
+    }
+  }
+  @override
+  void dispose() { _timer?.cancel(); _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    if (widget.photos.isEmpty) return const SizedBox.shrink();
+    return Column(children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: widget.photos.length,
+            onPageChanged: (i) => setState(() => _index = i),
+            itemBuilder: (_, i) => Image.network(
+              widget.api.resolveMediaUrl(widget.photos[i]),
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: const Center(child: Icon(Icons.photo_camera, size: 36)),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (widget.photos.length > 1) ...[
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < widget.photos.length; i++)
+            Container(
+              width: 7, height: 7, margin: const EdgeInsets.symmetric(horizontal: 2.5),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: i == _index ? const Color(0xFFD9A056) : Colors.grey.shade400),
+            ),
+        ]),
+      ],
+      const SizedBox(height: 14),
+    ]);
+  }
+}
+
 class ProfileScreen extends StatefulWidget {
   final ApiClient api;
   final Map<String, dynamic> summary;
@@ -3489,6 +3556,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                CoverSlider(
+                  api: widget.api,
+                  name: _data['name'].toString(),
+                  photos: ((_data['cover_photos'] as List<dynamic>? ?? [])
+                      .map((e) => e.toString()).where((e) => e.isNotEmpty).toList()),
+                ),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
