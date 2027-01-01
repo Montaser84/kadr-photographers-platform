@@ -13,7 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:video_player/video_player.dart';
 
-const String kAppVersion = '1.0.50';
+const String kAppVersion = '1.0.51';
 
 /// Download URL for the newest published release. From 1.0.48 the APK
 /// file name carries its version (kadr-app-1.0.48.apk); older releases
