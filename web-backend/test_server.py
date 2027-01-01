@@ -3257,6 +3257,12 @@ def test_header_account_and_centered_dashboard_banner():
     assert "profile photo takes the Kadr logo's place" in app_js
     assert "profile photo takes the Kadr logo's place" in main_dart
     assert "ownAvatarUrl" in main_dart
+    # Header text beside the icon: guests «كادر», signed in
+    # «كادر - اسم المصور» (site + app).
+    assert 'id="brand-title-text">كادر</span>' in index
+    assert '`${tr(state.settings.brand_name || "كادر")} - ${state.user.name}`' in app_js
+    assert "'${widget.brandName} - ${widget.currentUser!['name']?.toString() ?? ''}'" in main_dart
+    assert "Text(widget.brandName," in main_dart
     assert "isPhotog ? 'لوحة تحكم المصور'" in main_dart
     assert "textAlign: TextAlign.center" in main_dart
 

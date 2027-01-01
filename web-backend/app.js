@@ -1487,8 +1487,9 @@
     // One-click demo logins exist only in explicit demo mode (local trials).
     document.getElementById("demo-box").hidden = !state.settings.demo_mode;
     document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";
-    // Signed in, the profile photo takes the Kadr logo's place at the
-    // top with the account name right after it; guests see the logo.
+    // Guests see the logo with «كادر» beside it. Signed in, the profile
+    // photo takes the Kadr logo's place at the top with
+    // «كادر - اسم المصور» right after it.
     const brandBtn = document.getElementById("brand-home-btn");
     if (brandBtn) brandBtn.hidden = !!state.user;
     const headerAccount = document.getElementById("header-account-btn");
@@ -1499,7 +1500,8 @@
           ? state.dashData.photographer
           : state.photographers.find((p) => p.id === state.user.photographer_id);
         document.getElementById("header-account-avatar").innerHTML = avatarHtml(state.user.name, ownProfile?.avatar_url);
-        document.getElementById("header-account-name").textContent = state.user.name;
+        document.getElementById("header-account-name").textContent =
+          `${tr(state.settings.brand_name || "كادر")} - ${state.user.name}`;
       }
     }
     // Logout lives only at the end of the side menu: the bottom bar

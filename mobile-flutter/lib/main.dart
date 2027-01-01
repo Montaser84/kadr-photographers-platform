@@ -1710,9 +1710,9 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         title: Row(
           children: [
-            // Signed in, the profile photo takes the Kadr logo's place
-            // at the top with the account name right after it; guests
-            // see the logo and the brand name.
+            // Guests see the logo with «كادر» beside it. Signed in, the
+            // profile photo takes the Kadr logo's place at the top with
+            // «كادر - اسم المصور» right after it.
             if (widget.currentUser != null) ...[
               PhotographerAvatar(
                 api: widget.api,
@@ -1723,7 +1723,7 @@ class _HomeShellState extends State<HomeShell> {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  widget.currentUser!['name']?.toString() ?? '',
+                  '${widget.brandName} - ${widget.currentUser!['name']?.toString() ?? ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
