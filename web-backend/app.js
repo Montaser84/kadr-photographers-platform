@@ -269,6 +269,12 @@
     "اختر صورة أو فيديو (JPG / PNG / WebP / MP4)": "Choose a photo or video (JPG / PNG / WebP / MP4)",
     "عنوان الصورة أو الفيديو": "Photo or video title",
     "الفيديو لحد 50 ميجابايت، والصورة لحد 8 ميجابايت": "Videos up to 50 MB, photos up to 8 MB",
+    "حد رفع الفيديو للمصور (أدمن بس)": "Photographer's video upload limit (admin only)",
+    "كل مصور بيبدأ بحد 50 ميجابايت للفيديو الواحد. اكتب الحد الجديد بالميجا للمصور ده بس.": "Every photographer starts at 50 MB per video. Write the new limit in MB for this photographer only.",
+    "زوّد حد الفيديو": "Raise the video limit",
+    "الحد الجديد بالميجا": "New limit in MB",
+    "اكتب حد 50 ميجا أو أكتر": "Write a limit of 50 MB or more",
+    "حجم الصورة يجب ألا يتجاوز 8 ميجابايت": "Photo size must not exceed 8 MB",
     "فيديو": "Video",
     "أعمال المعرض": "Portfolio items",
     "زيارات بروفايلك": "Your profile visits",
@@ -742,6 +748,10 @@
     [/^تم تحديد مكانك: (.+?)، (.+)$/, (m) => `Location detected: ${tr(m[1])}, ${tr(m[2])}`],
     [/^⚪ أوف · آخر نشاط (.+)$/, (m) => `⚪ Offline · Last active ${m[1]}`],
     [/^مميز حاليًا حتى (.+)$/, (m) => `Currently featured until ${m[1]}`],
+    [/^الفيديو لحد (\d+) ميجابايت، والصورة لحد 8 ميجابايت$/, (m) => `Videos up to ${m[1]} MB, photos up to 8 MB`],
+    [/^الحد الحالي: (\d+) ميجابايت للفيديو الواحد$/, (m) => `Current limit: ${m[1]} MB per video`],
+    [/^تم تحديث حد الفيديو للمصور لـ (\d+) ميجابايت$/, (m) => `Photographer's video limit updated to ${m[1]} MB`],
+    [/^حجم الفيديو يجب ألا يتجاوز (\d+) ميجابايت$/, (m) => `Video size must not exceed ${m[1]} MB`],
     [/^ينتهي: (.+)$/, (m) => `Ends: ${m[1]}`],
     [/^(\d+) يوم · (.+)$/, (m) => `${m[1]} days · ${tr(m[2])}`],
     [/^(\d+) يوم — (.+)$/, (m) => `${m[1]} days — ${tr(m[2])}`],
@@ -2068,6 +2078,16 @@
               <div class="fact-cell"><strong>${fmtPriceHtml(p.min_price_egp)}</strong><span>يبدأ السعر</span></div>
               <div class="fact-cell"><strong class="ltr-num">+${p.shoots_completed}</strong><span>جلسة منفّذة</span></div>
             </div>
+            ${can("settings") && !p.is_showcase ? `
+            <form id="admin-video-limit-form" class="panel-card" style="margin-top:14px; padding:14px;">
+              <h3 class="panel-title" style="margin:0 0 8px; font-size:1rem;">🎬 حد رفع الفيديو للمصور (أدمن بس)</h3>
+              <p style="margin:0 0 10px; font-size:0.88rem; color:var(--text-secondary);">الحد الحالي: ${Number(p.video_upload_limit_mb) || 50} ميجابايت للفيديو الواحد</p>
+              <p style="margin:0 0 10px; font-size:0.82rem; color:var(--text-muted);">كل مصور بيبدأ بحد 50 ميجابايت للفيديو الواحد. اكتب الحد الجديد بالميجا للمصور ده بس.</p>
+              <div style="display:flex; gap:8px; align-items:end;">
+                <div class="form-field" style="margin:0; flex:1;"><label for="admin-video-limit-mb">الحد الجديد بالميجا</label><input id="admin-video-limit-mb" type="number" min="50" step="1" inputmode="numeric" class="input ltr-num" value="${Number(p.video_upload_limit_mb) || 50}" required /></div>
+                <button type="submit" class="btn btn-accent">زوّد حد الفيديو</button>
+              </div>
+            </form>` : ""}
           </aside>
         </div>
 
@@ -2086,6 +2106,20 @@
     document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { state.profileTab = b.dataset.ptab; renderProfile(p); }));
     document.querySelectorAll("[data-open-reviews]").forEach((b) => b.addEventListener("click", () => { state.profileTab = "reviews"; renderProfile(p); document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }));
     document.getElementById("review-login-btn")?.addEventListener("click", () => openModal("auth-modal"));
+    document.getElementById("admin-video-limit-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const limitMb = Math.floor(Number(document.getElementById("admin-video-limit-mb").value));
+      if (!Number.isFinite(limitMb) || limitMb < 50) { toast("اكتب حد 50 ميجا أو أكتر"); return; }
+      try {
+        const res = await api(`/api/admin/photographers/${encodeURIComponent(p.id)}/video-upload-limit`, {
+          method: "PUT", body: { video_upload_limit_mb: limitMb }
+        });
+        p.video_upload_limit_mb = res.video_upload_limit_mb;
+        if (state.selectedProfile?.id === p.id) state.selectedProfile = p;
+        toast(`تم تحديث حد الفيديو للمصور لـ ${res.video_upload_limit_mb} ميجابايت`);
+        renderProfile(p);
+      } catch (err) { toast(err.message); }
+    });
     document.querySelectorAll("[data-lb]").forEach((b) => b.addEventListener("click", () => {
       state.lightboxItems = p.portfolio; state.lightboxIndex = Number(b.dataset.lb); openLightbox();
     }));
@@ -2407,7 +2441,7 @@
       <div class="panel-card">
         <h2 class="panel-title">رفع صورة أو فيديو إلى معرض أعمالك</h2>
         <form id="dash-upload-form" class="form-grid" style="align-items:end;">
-          <div class="form-field" style="margin:0;"><label>اختر صورة أو فيديو (JPG / PNG / WebP / MP4)</label><input id="up-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" class="input" required /><small>الفيديو لحد 50 ميجابايت، والصورة لحد 8 ميجابايت</small></div>
+          <div class="form-field" style="margin:0;"><label>اختر صورة أو فيديو (JPG / PNG / WebP / MP4)</label><input id="up-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" class="input" required /><small>الفيديو لحد ${Number(p.video_upload_limit_mb) || 50} ميجابايت، والصورة لحد 8 ميجابايت</small></div>
           <div class="form-field" style="margin:0;"><label>عنوان الصورة أو الفيديو</label><input id="up-title" class="input" placeholder="مثال: جلسة تصوير في القاهرة" /></div>
           <button type="submit" class="btn btn-accent">رفع للسيرفر</button>
         </form>
@@ -2774,6 +2808,16 @@
       e.preventDefault();
       const file = document.getElementById("up-file").files?.[0];
       if (!file) return;
+      const videoLimitMb = Number(state.dashData?.photographer?.video_upload_limit_mb) || 50;
+      const isVideoFile = /\.(mp4|webm|mov)$/i.test(file.name || "") || (file.type || "").startsWith("video/");
+      if (isVideoFile && file.size > videoLimitMb * 1024 * 1024) {
+        toast(`حجم الفيديو يجب ألا يتجاوز ${videoLimitMb} ميجابايت`);
+        return;
+      }
+      if (!isVideoFile && file.size > 8 * 1024 * 1024) {
+        toast("حجم الصورة يجب ألا يتجاوز 8 ميجابايت");
+        return;
+      }
       try {
         const fd = new FormData();
         fd.append("file", file);
