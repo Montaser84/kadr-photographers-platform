@@ -1,0 +1,79 @@
+name: Publish Kadr 1.0.52
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-1.0.52-temp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.9
+          cache: true
+      - name: Build signed APK
+        working-directory: mobile-flutter
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          grep -q '^version: 1\.0\.52+' pubspec.yaml
+          flutter --version
+          flutter pub get
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/kadr-release.jks
+            cat > android/key.properties <<EOF
+          storeFile=kadr-release.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS:-kadr}
+          keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+          EOF
+            echo "Using release signing key from secrets."
+          else
+            echo "No keystore secret; using committed debug-signed fallback."
+          fi
+          flutter build apk --release
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v1.0.52 >/dev/null 2>&1; then
+            echo "Release v1.0.52 already exists; refusing to overwrite it."
+            exit 1
+          fi
+          APK=mobile-flutter/build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          cp "$APK" "$RUNNER_TEMP/kadr-1.0.52.apk"
+          (cd "$RUNNER_TEMP" && sha256sum kadr-1.0.52.apk > kadr-1.0.52.apk.sha256)
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          كادر 1.0.52
+
+          ما الجديد في 1.0.52:
+          - تحسين تنبيهات المصورين مع زر لمعاينة الملف الشخصي.
+          - فتح محادثة الدعم مع المصور في نافذة منبثقة، وإصلاح زر إغلاق المحادثة ليغلق النافذة بشكل واضح.
+          - إضافة باقة تخزين 50 MB، وإزالة حقل حد التخزين اليدوي مع الإبقاء على باقات إضافة التخزين.
+          - بطاقة العملاء المسجلين تفتح ملفات العملاء المسجلين.
+
+          التثبيت: حمّل kadr-1.0.52.apk وثبّته فوق النسخة الحالية (نفس التوقيع، بياناتك محفوظة).
+          EOF
+          gh release create v1.0.52 "$RUNNER_TEMP/kadr-1.0.52.apk" "$RUNNER_TEMP/kadr-1.0.52.apk.sha256" --title "كادر 1.0.52" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          gh release view v1.0.52
