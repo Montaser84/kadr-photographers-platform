@@ -78,8 +78,7 @@
     "يعمل على Android 7.0 فأحدث · على آيفون: أضف الموقع إلى الشاشة الرئيسية من Safari": "Works on Android 7.0 or newer · On iPhone: add this site to your Home Screen from Safari",
     // Auth modal
     "تسجيل الدخول أو إنشاء حساب": "Log in or create an account",
-    "أهلًا بيك في كادر 👋 سجّل دخولك أو اعمل حساب جديد، أو اقفل من علامة ✕ فوق وكمل تصفح من غير تسجيل.": "Welcome to Kadr 👋 Log in or create a new account, or close with the ✕ at the top and keep browsing without signing up.",
-    "كمل تصفح من غير تسجيل": "Keep browsing without signing up",
+    "أهلًا بيك في كادر 👋 سجّل دخولك أو اعمل حساب جديد.": "Welcome to Kadr 👋 Log in or create a new account.",
     "إغلاق": "Close",
     "تسجيل الدخول": "Log in",
     "حساب جديد": "New account",
@@ -3433,7 +3432,7 @@
   function closeModal(id) { document.getElementById(id).hidden = true; document.body.style.overflow = ""; }
   // Entry popup for guests only: whoever enters the site sees the
   // login / new-account page, but it is never mandatory — the ✕ at
-  // the top (or «كمل تصفح من غير تسجيل») closes it and browsing
+  // the top closes it and browsing
   // continues as a guest. Anyone already signed in never sees it,
   // and it shows once per browser session so closing it is respected
   // while moving around the site.

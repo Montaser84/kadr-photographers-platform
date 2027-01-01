@@ -3479,11 +3479,12 @@ def test_guest_auth_popup_optional_and_hidden_when_signed_in():
     index = client.get("/").text
     app_js = client.get("/app.js").text
     # The popup is the login / new-account page with an X on top and a
-    # clear way to keep browsing without signing up (not mandatory).
+    # X on top to close it (not mandatory, no guest button).
     assert 'id="auth-modal"' in index
     assert 'id="auth-tab-login"' in index and 'id="auth-tab-register"' in index
     assert 'class="icon-btn auth-close-btn" data-close-modal="auth-modal"' in index
-    assert "كمل تصفح من غير تسجيل" in index
+    assert "كمل تصفح من غير تسجيل" not in index
+    assert 'id="auth-guest-btn"' not in index
     # It opens on entry for guests only: a signed-in visitor (saved
     # user/token) never sees it, and closing it is remembered for the
     # rest of the browser session.
