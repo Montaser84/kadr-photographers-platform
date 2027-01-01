@@ -1489,7 +1489,7 @@
     document.getElementById("header-auth-btn").textContent = state.user ? state.user.name.split(" ")[0] : "دخول / تسجيل";
     // Guests see the logo with «كادر» beside it. Signed in, the profile
     // photo takes the Kadr logo's place at the top with
-    // «كادر - اسم المصور» right after it.
+    // «كادر - أول اسم» right after it, with the first name fully visible.
     const brandBtn = document.getElementById("brand-home-btn");
     if (brandBtn) brandBtn.hidden = !!state.user;
     const headerAccount = document.getElementById("header-account-btn");
@@ -1500,8 +1500,9 @@
           ? state.dashData.photographer
           : state.photographers.find((p) => p.id === state.user.photographer_id);
         document.getElementById("header-account-avatar").innerHTML = avatarHtml(state.user.name, ownProfile?.avatar_url);
+        const firstName = (state.user.name || "").trim().split(/\s+/)[0] || "";
         document.getElementById("header-account-name").textContent =
-          `${tr(state.settings.brand_name || "كادر")} - ${state.user.name}`;
+          `${tr(state.settings.brand_name || "كادر")} - ${firstName}`;
       }
     }
     // Logout lives only at the end of the side menu: the bottom bar
