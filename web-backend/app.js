@@ -364,6 +364,7 @@
     "واتساب": "WhatsApp",
     "واتساب الدعم": "WhatsApp support",
     "شات الدعم": "Support chat",
+    "دوس على مربع أي مصور وهيفتح الشات اللي بينك وبينه على طول.": "Tap any photographer's box to open your chat with them right away.",
     "ابعت رسالتك وفريق كادر هيرد عليك هنا. المحادثة خاصة بيك وبفريق الإدارة بس.": "Send your message and the Kadr team will reply here. This chat is private between you and the admin team.",
     "اسمك (اختياري)": "Your name (optional)",
     "اكتب رسالتك هنا...": "Type your message...",
@@ -381,6 +382,7 @@
     "اختر محادثة للرد عليها": "Pick a conversation to reply",
     "اكتب الرد هنا...": "Type your reply...",
     "إرسال الرد": "Send reply",
+    "بيانات التواصل": "Contact details",
     "إغلاق المحادثة": "Close conversation",
     "فتح المحادثة": "Reopen conversation",
     "مغلقة": "Closed",
@@ -1301,6 +1303,36 @@
       renderSupportMessages();
       toast("تم إرسال رسالتك، هنرد عليك هنا");
     } catch (err) { toast(err.message); }
+  }
+
+
+  // Admin support thread popup: tapping a conversation box in
+  // «شات الدعم» opens the chat with that photographer right away,
+  // instead of rendering it far below the list on mobile.
+  function renderAdminSupportModal() {
+    const thread = state.adminSupportThread;
+    const conv = thread?.conversation;
+    if (!conv) return;
+    const title = document.getElementById("admin-support-modal-title");
+    if (title) title.textContent = conv.display_name || tr("شات الدعم");
+    const contact = document.getElementById("admin-support-modal-contact");
+    if (contact) {
+      const bits = [conv.contact_phone, conv.contact_email].filter(Boolean).join(" · ");
+      contact.textContent = bits ? `${tr("بيانات التواصل")}: ${bits}` : "";
+      contact.hidden = !bits;
+    }
+    const box = document.getElementById("admin-support-modal-messages");
+    if (box) {
+      box.innerHTML = (thread.messages || []).map((m) => supportMsgHtml(m, "admin")).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+    const toggle = document.getElementById("admin-support-modal-toggle");
+    if (toggle) toggle.textContent = conv.status === "closed" ? tr("فتح المحادثة") : tr("إغلاق المحادثة");
+  }
+  function openAdminSupportModal() {
+    renderAdminSupportModal();
+    openModal("admin-support-modal");
+    document.getElementById("admin-support-modal-input")?.focus();
   }
 
   // ---- Direct client<->photographer chat + saved alerts ----
@@ -3133,6 +3165,7 @@
     const supportThread = state.adminSupportThread;
     const supportPane = can("support") ? `
       <h3 style="margin:0 0 10px;">شات الدعم ${state.adminSupportData?.unread_total ? `(<span class="ltr-num">${state.adminSupportData.unread_total}</span> غير مقروءة)` : ""}</h3>
+      <p style="margin:0 0 10px; font-size:0.88rem; color:var(--text-secondary);">دوس على مربع أي مصور وهيفتح الشات اللي بينك وبينه على طول.</p>
       <div class="admin-support-layout">
         <div class="bookings-list">
           ${supportConvs.map((c) => `
@@ -3337,8 +3370,7 @@
         state.adminSupportThread = await api(`/api/admin/support/conversations/${b.dataset.supportConv}`);
         state.adminSupportData = await api("/api/admin/support/conversations");
         renderAdmin();
-        const box = document.getElementById("admin-support-messages");
-        if (box) box.scrollTop = box.scrollHeight;
+        openAdminSupportModal();
       } catch (err) { toast(err.message); }
     }));
     document.getElementById("admin-support-send")?.addEventListener("click", async () => {
@@ -3907,6 +3939,27 @@
     document.getElementById("chat-back-btn")?.addEventListener("click", openChatList);
     document.getElementById("floating-support-btn")?.addEventListener("click", openSupport);
     document.getElementById("support-send-btn")?.addEventListener("click", sendSupport);
+    document.getElementById("admin-support-modal-send")?.addEventListener("click", async () => {
+      const input = document.getElementById("admin-support-modal-input");
+      const body = input.value.trim();
+      if (!body || !state.adminSupportThread?.conversation) return;
+      try {
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${state.adminSupportThread.conversation.id}/reply`, { method: "POST", body: { body } });
+        state.adminSupportData = await api("/api/admin/support/conversations");
+        input.value = "";
+        toast(tr("تم إرسال الرد"));
+        renderAdminSupportModal();
+      } catch (err) { toast(err.message); }
+    });
+    document.getElementById("admin-support-modal-toggle")?.addEventListener("click", async () => {
+      const conv = state.adminSupportThread?.conversation;
+      if (!conv) return;
+      try {
+        state.adminSupportThread = await api(`/api/admin/support/conversations/${conv.id}/status`, { method: "PUT", body: { status: conv.status === "closed" ? "open" : "closed" } });
+        state.adminSupportData = await api("/api/admin/support/conversations");
+        renderAdminSupportModal();
+      } catch (err) { toast(err.message); }
+    });
     document.getElementById("support-input")?.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendSupport(); }
     });
