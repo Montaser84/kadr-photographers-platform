@@ -80,6 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           LATEST_BEFORE=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          case "$LATEST_BEFORE" in v*) ;; *) LATEST_BEFORE="" ;; esac
           echo "latest before: $LATEST_BEFORE"
           cat > release-notes.md <<'EOF'
           ## كادر 1.0.41
@@ -90,6 +91,7 @@ jobs:
           حمّل ملف `kadr-app-release.apk` المرفق وثبّته على موبايلك.
           EOF
           REL_ID=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .id 2>/dev/null || true)
+          case "$REL_ID" in ''|*[!0-9]*) REL_ID="" ;; esac
           if [ -n "$REL_ID" ]; then
             echo "release exists id=$REL_ID, updating"
             gh api -X PATCH "repos/$GH_REPO/releases/$REL_ID" -f name="Kadr 1.0.41" -F body=@release-notes.md -F draft=false -F prerelease=false -f make_latest=false --jq .html_url
@@ -98,6 +100,7 @@ jobs:
           fi
           gh release upload "$TAG" kadr-app-release.apk --clobber
           LATEST_AFTER=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          case "$LATEST_AFTER" in v*) ;; *) LATEST_AFTER="" ;; esac
           echo "latest after: $LATEST_AFTER"
           if [ "$LATEST_AFTER" = "$TAG" ] && [ -n "$LATEST_BEFORE" ] && [ "$LATEST_BEFORE" != "$TAG" ]; then
             echo "restoring Latest to $LATEST_BEFORE"
