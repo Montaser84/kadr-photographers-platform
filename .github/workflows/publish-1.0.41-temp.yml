@@ -13,7 +13,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -21,69 +21,67 @@ jobs:
       TARGET_SHA: 0873b309024cc2566277ede1c2cd5bf3a838c579
       ALL_BRANCHES: "temp-build-kadr-1.0.41-0873b30 temp-build-kadr-1.0.41-0873b30-b temp-build-kadr-1.0.41-0873b30-c temp-build-kadr-1.0.41-0873b30-d temp-build-kadr-1.0.41-0873b30-e temp-build-kadr-1.0.41-0873b30-f temp-build-kadr-1.0.41-0873b30-g temp-build-kadr-1.0.41-0873b30-h temp-build-kadr-1.0.41-0873b30-i temp-build-kadr-1.0.41-0873b30-j temp-build-kadr-1.0.41-0873b30-k temp-build-kadr-1.0.41-0873b30-l temp-build-kadr-1.0.41-0873b30-m temp-build-kadr-1.0.41-0873b30-n temp-build-kadr-1.0.41-0873b30-o temp-build-kadr-1.0.41-0873b30-p temp-build-kadr-1.0.41-0873b30-q temp-build-kadr-1.0.41-0873b30-r temp-build-kadr-1.0.41-0873b30-s temp-build-kadr-1.0.41-0873b30-t temp-build-kadr-1.0.41-0873b30-u temp-build-kadr-1.0.41-0873b30-v temp-build-kadr-1.0.41-0873b30-w temp-build-kadr-1.0.41-0873b30-x temp-build-kadr-1.0.41-0873b30-y temp-build-kadr-1.0.41-0873b30-z"
     steps:
-      - name: Build same commit, wait earlier publishes, create release
+      - name: Cancel stale temp builds for 1.0.41
         shell: bash
         run: |
           set -uo pipefail
-          earlier_active() {
-            out=$(for st in in_progress queued; do gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | [.id,.name,.head_branch,.display_title] | @tsv' 2>/dev/null || true; done)
-            if [ -z "$out" ]; then echo 999; return; fi
-            printf '%s\n' "$out" | awk -F '\t' -v self="$GITHUB_RUN_ID" '
-              $1==self {next}
-              $2 ~ /[Pp]ublish|[Rr]elease/ && $2 ~ /1\.0\.([0-9]|[123][0-9]|40)([^0-9]|$)/ {c++; next}
-              $2=="Build Kadr APK" && ($3 ~ /^(temp-build-kadr-1\.0\.([0-9]|[123][0-9]|40)-|v1\.0\.([0-9]|[123][0-9]|40)$)/ || $4 ~ /\(app 1\.0\.([0-9]|[123][0-9]|40)\)/) {c++}
-              END {print c+0}'
-          }
-          echo "Original Build Kadr APK run 52964624933 for $TARGET_SHA was cancelled; rerunning on same commit via parallel temp branches"
-          rm -rf /tmp/repo; git init -q /tmp/repo
-          git -C /tmp/repo remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" || true
-          git -C /tmp/repo fetch -q --depth=1 origin "$TARGET_SHA" || true
-          for br in $ALL_BRANCHES; do git -C /tmp/repo push -q origin "$TARGET_SHA:refs/heads/$br" 2>/dev/null || true; done
-          BUILD_BRANCHES=""
-          for br in $ALL_BRANCHES; do
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$br" --jq .commit.sha 2>/dev/null | grep -E '^[0-9a-f]{40}$' || echo unknown)
-            echo "$br at $sha"
-            if [ "$sha" = "$TARGET_SHA" ]; then BUILD_BRANCHES="$BUILD_BRANCHES $br"; fi
+          for st in in_progress queued; do
+            gh api "repos/$GH_REPO/actions/runs?status=$st&per_page=100" --jq '.workflow_runs[] | select(.name=="Build Kadr APK") | select(.head_branch | startswith("temp-build-kadr-1.0.41-")) | .id' 2>/dev/null || true
+          done | sort -u | while read -r id; do
+            [ -n "$id" ] && gh run cancel "$id" || true
           done
-          echo "using branches:$BUILD_BRANCHES"
-          test -n "$BUILD_BRANCHES" || exit 1
-          BUILD_ID=""
-          for i in $(seq 1 240); do
-            for br in $BUILD_BRANCHES; do
-              row=$(gh run list --workflow build-apk.yml --branch "$br" --limit 30 --json databaseId,headSha,status,conclusion --jq "[.[] | select(.headSha==\"$TARGET_SHA\")] | if length==0 then \"\" else ((map(select(.conclusion==\"success\")) | first) // first | [.databaseId,.status,(.conclusion // \"\")] | @tsv) end" 2>/dev/null || true)
-              case "$row" in *$'\t'*) ;; *) row="" ;; esac
-              id=""; st=""; concl=""
-              if [ -n "$row" ]; then IFS=$(printf '\t') read -r id st concl <<< "$row"; fi
-              echo "check $i $br run=${id:-none} status=${st:-none} conclusion=${concl:-none}"
-              if [ "$st" = completed ] && [ "$concl" = success ]; then BUILD_ID="$id"; break; fi
-              if [ -z "$id" ] || [ "$st" = completed ]; then
-                echo "dispatching Build Kadr APK on $br ($TARGET_SHA)"
-                gh workflow run build-apk.yml --ref "$br" >/dev/null 2>&1 || echo "dispatch deferred (rate limit?)"
-              fi
-            done
-            if [ -n "$BUILD_ID" ]; then break; fi
-            if [ "$i" = 240 ]; then echo "Build Kadr APK did not succeed in time"; exit 1; fi
-            sleep 60
-          done
-          echo "BUILD_ID=$BUILD_ID"
-          rm -rf artifact
-          for a in $(seq 1 30); do
-            if gh run download "$BUILD_ID" --name kadr-app-release.apk --dir artifact; then break; fi
-            echo "artifact download retry $a"; sleep 60
-          done
-          APK=$(find artifact -name kadr-app-release.apk -print -quit)
-          test -n "$APK" || exit 1
-          ls -l "$APK"
-          sha256sum "$APK"
-          test "$(stat -c%s "$APK")" -gt 10000000 || exit 1
-          for i in $(seq 1 240); do
-            n=$(earlier_active)
-            echo "earlier publish/build active: $n (check $i)"
-            if [ "$n" = 0 ]; then break; fi
-            if [ "$i" = 240 ]; then echo "earlier publishes still active"; exit 1; fi
-            sleep 60
-          done
-          cat > notes.md <<'EOF'
+          echo "stale temp builds cancel requested"
+      - name: Check out target commit
+        uses: actions/checkout@v4
+        with:
+          ref: 0873b309024cc2566277ede1c2cd5bf3a838c579
+          fetch-depth: 1
+      - name: Verify commit and app version
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          grep -E '^version: 1\.0\.41\+' mobile-flutter/pubspec.yaml
+          git log -1 --oneline
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Flutter version
+        run: flutter --version
+      - name: Install dependencies and analyze
+        working-directory: mobile-flutter
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+      - name: Generate brand icons
+        run: |
+          pip install Pillow
+          python3 tools/generate_brand_icons.py
+      - name: Build release APK
+        working-directory: mobile-flutter
+        run: flutter build apk --release
+      - name: Stage APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp mobile-flutter/build/app/outputs/flutter-apk/app-release.apk kadr-app-release.apk
+          ls -l kadr-app-release.apk
+          sha256sum kadr-app-release.apk
+          test "$(stat -c%s kadr-app-release.apk)" -gt 10000000
+      - name: Create release without taking Latest, upload APK, clean temp branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          LATEST_BEFORE=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          echo "latest before: $LATEST_BEFORE"
+          cat > release-notes.md <<'EOF'
           ## كادر 1.0.41
 
           - نقطة حمرا بالرقم على مربع «إجمالي الحسابات» في لوحة الإدارة بالموقع والتطبيق: الرقم هو عدد الحسابات اللي اتسجلت من آخر مرة فتحت قائمة الحسابات، وبتتصفر أول ما تفتحها.
@@ -91,25 +89,25 @@ jobs:
 
           حمّل ملف `kadr-app-release.apk` المرفق وثبّته على موبايلك.
           EOF
-          for a in $(seq 1 30); do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" "$APK" --clobber && gh release edit "$TAG" --title "Kadr 1.0.41" --notes-file notes.md --latest --draft=false --prerelease=false && break
-            else
-              gh release create "$TAG" "$APK" --target "$TARGET_SHA" --title "Kadr 1.0.41" --notes-file notes.md --latest && break
-            fi
-            echo "release retry $a"; sleep 60
-            if [ "$a" = 30 ]; then exit 1; fi
+          REL_ID=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .id 2>/dev/null || true)
+          if [ -n "$REL_ID" ]; then
+            echo "release exists id=$REL_ID, updating"
+            gh api -X PATCH "repos/$GH_REPO/releases/$REL_ID" -f name="Kadr 1.0.41" -F body=@release-notes.md -F draft=false -F prerelease=false -f make_latest=false --jq .html_url
+          else
+            gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$TARGET_SHA" -f name="Kadr 1.0.41" -F body=@release-notes.md -F draft=false -F prerelease=false -f make_latest=false --jq .html_url
+          fi
+          gh release upload "$TAG" kadr-app-release.apk --clobber
+          LATEST_AFTER=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          echo "latest after: $LATEST_AFTER"
+          if [ "$LATEST_AFTER" = "$TAG" ] && [ -n "$LATEST_BEFORE" ] && [ "$LATEST_BEFORE" != "$TAG" ]; then
+            echo "restoring Latest to $LATEST_BEFORE"
+            PREV_ID=$(gh api "repos/$GH_REPO/releases/tags/$LATEST_BEFORE" --jq .id)
+            gh api -X PATCH "repos/$GH_REPO/releases/$PREV_ID" -f make_latest=true --jq .tag_name
+          fi
+          gh release view "$TAG" --json tagName,name,isDraft,isPrerelease,url,assets
+          gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '{tag_name,target_commitish,name,draft,prerelease,html_url,assets:[.assets[]|{name,size,browser_download_url}]}'
+          echo "latest final: $(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          for b in $ALL_BRANCHES; do
+            git push origin --delete "$b" || true
           done
-          for i in $(seq 1 60); do
-            gh release edit "$TAG" --latest >/dev/null 2>&1 || true
-            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null | grep -E '^v[0-9.]+$' || echo none)
-            n=$(earlier_active)
-            echo "latest guard $i: latest=$latest earlier_active=$n"
-            if [ "$latest" = "$TAG" ] && [ "$n" = 0 ] && [ "$i" -ge 12 ]; then break; fi
-            sleep 30
-          done
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null | grep -E '^v[0-9.]+$' || echo none)
-          echo "final latest: $latest"
-          test "$latest" = "$TAG" || exit 1
-          for br in $ALL_BRANCHES; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$br" >/dev/null 2>&1 || true; done
-          gh release view "$TAG" --json tagName,name,isLatest,isDraft,isPrerelease,url,assets,targetCommitish
+          echo "temp branches cleanup attempted"
